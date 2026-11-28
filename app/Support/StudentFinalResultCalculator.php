@@ -76,7 +76,8 @@ class StudentFinalResultCalculator
 
         $attendancePercentage = (float) ($report['annualAttendance']['percentage'] ?? 0);
         $failedByPoints = $report['annualComponents']
-            ->filter(fn (array $summary): bool => ! ComponentApprovalCriteria::evaluate($summary, $passingPoints)['passed'])
+            ->filter(fn (array $summary): bool => $summary['total_periods'] > 0
+                && ! ComponentApprovalCriteria::evaluate($summary, $passingPoints)['passed'])
             ->map(fn (array $summary): array => $this->componentSummary($summary, $passingPoints))
             ->values();
 

@@ -111,9 +111,12 @@ class TechnicalItineraryTest extends TestCase
         $report = app(StudentReportCardBuilder::class)->build($regular->fresh());
         $this->assertCount(2, $report['courses']);
         $this->assertCount(3, $report['annualComponents']);
+        $completionComponent = $course->components()->where('name', 'Técnico em Móveis componente 2026')->firstOrFail();
+        $this->assertSame(0, $report['annualComponents']->firstWhere('component.id', $completionComponent->id)['total_periods']);
         $this->assertTrue(app(StudentTechnicalItinerary::class)->independentCourses($person)->isEmpty());
         $history = app(UnifiedStudentHistorySynchronizer::class)->synchronize($person, $school->id, auth()->user()->person_id, 'medio');
         $this->assertCount(2, $history->years->first()->records);
+        $this->assertTrue($history->years->first()->records->contains('curriculum_component_id', $completionComponent->id));
         $this->assertNull($regular->fresh()->technical_itinerary_course_id);
     }
 

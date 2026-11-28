@@ -295,7 +295,13 @@ class StudentReportCardBuilder
             ];
         })->values();
 
-        $annualComponents = $this->annualComponentSummary($components, $periodReports);
+        $annualComponents = $this->annualComponentSummary($components, $periodReports)
+            ->filter(fn (array $summary): bool => $summary['total_periods'] > 0
+                // A matriz técnica vinculada pode ter períodos em outro calendário.
+                // O histórico usa o período do próprio componente para apurar o ano de conclusão.
+                || ($summary['component']->course?->stage === AcademicCourse::STAGE_TECHNICAL
+                    && $summary['component']->course->academic_year_id !== $academicYear->id))
+            ->values();
         // Horas efetivamente cursadas em componente sem correspondência na
         // matriz de destino continuam como aproveitamento, sem criar exigência
         // curricular ou nota fictícia nessa matriz.
@@ -479,6 +485,6 @@ class StudentReportCardBuilder
                 'total_periods' => $periodComponentReports->count(),
                 'attendance' => $attendance,
             ];
-        })->filter(fn (array $summary): bool => $summary['total_periods'] > 0)->values();
+        })->values();
     }
 }
