@@ -65,6 +65,8 @@ html[data-theme="outlook-dark"] #content > .sge-bottom-bar .sge-topbar-icon-butt
 }
 #sidebarToggleControl {
     margin-right: 0 !important;
+}
+#content > .sge-bottom-bar .sge-topbar-home {
     background: var(--sge-logo-surface) !important;
 }
 .sge-bottom-bar .dropdown .dropdown-menu {
@@ -200,6 +202,13 @@ html[data-theme="beaba"] #accordionSidebar { --sge-scrollbar-ink: var(--sge-crea
     font-weight: 700;
     text-transform: none;
     white-space: nowrap;
+}
+.btn.sge-sidebar-close {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-inline-start: auto;
+    padding: 0;
+    color: var(--identity-nav-ink, var(--aurora-nav-ink, var(--sge-cream)));
 }
 .sge-page-header {
     display: flex;

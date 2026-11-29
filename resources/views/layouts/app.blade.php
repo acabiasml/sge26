@@ -39,14 +39,15 @@
         <div class="sge-sidebar-shell">
         <nav class="navbar-nav bg-gradient-primary sidebar sidebar-dark accordion" id="accordionSidebar" aria-label="{{ __('navigation.main_menu') }}">
             <div class="sge-sidebar-header">
-                <button id="sidebarBrandControl" class="sidebar-brand" type="button" aria-controls="accordionSidebar"
-                    aria-label="Beabá · {{ __('navigation.toggle_sidebar') }}"
-                    data-expand-label="Beabá · {{ __('navigation.expand_sidebar') }}" data-collapse-label="Beabá · {{ __('navigation.collapse_sidebar') }}"
-                    data-close-label="Beabá · {{ __('navigation.close_sidebar') }}">
+                <a id="sidebarBrandLink" class="sidebar-brand" href="{{ route('dashboard') }}"
+                    aria-label="Beabá · {{ __('navigation.home') }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif>
                     <span class="sge-sidebar-logo">
                         <img src="{{ asset('brand/logo.png') }}" width="642" height="840" alt="" decoding="async">
                     </span>
                     <span class="sge-sidebar-name">Beabá</span>
+                </a>
+                <button id="sidebarCloseControl" class="btn sge-sidebar-close d-lg-none" type="button" aria-label="{{ __('navigation.close_sidebar') }}">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
 
@@ -75,13 +76,6 @@
                 $academicRoutineActive = request()->routeIs('enrollments.*') || request()->routeIs('classes.enrollments.*') || request()->routeIs('attendance-justifications.*') || request()->routeIs('teacher-diaries.*') || request()->routeIs('student-histories.*') || ($studentLifeActive && ! $ownStudentLifeActive);
                 $documentsMenuActive = request()->routeIs('credential-registry.*', 'document-signatures.*') || request()->routeIs('document-issuance.*') || request()->routeIs('official-documents.*') || request()->routeIs('documents.verify', 'documents.verify.*');
             @endphp
-
-            <div class="nav-item {{ request()->routeIs('dashboard') ? 'active' : '' }}">
-                <a class="nav-link" href="{{ route('dashboard') }}">
-                    <i class="fas fa-fw fa-home" aria-hidden="true"></i>
-                    <span>{{ __('navigation.home') }}</span>
-                </a>
-            </div>
 
             <div class="sidebar-heading">{{ __('navigation.my_space') }}</div>
 
@@ -319,9 +313,15 @@
                 <nav class="navbar navbar-expand navbar-light bg-white topbar sge-bottom-bar" aria-label="{{ __('navigation.utility_bar') }}">
                     <ul class="navbar-nav mx-auto sge-topbar-controls">
                         <li class="nav-item d-lg-none">
-                            <button id="sidebarToggleControl" class="btn btn-link sge-sidebar-toggle" type="button" aria-label="Beabá · {{ __('navigation.open_sidebar') }}"
-                                aria-controls="accordionSidebar" aria-expanded="false" title="Beabá · {{ __('navigation.open_sidebar') }}">
+                            <a class="nav-link sge-topbar-icon-button sge-topbar-home" href="{{ route('dashboard') }}"
+                                aria-label="Beabá · {{ __('navigation.home') }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif>
                                 <img src="{{ asset('brand/logo.png') }}" width="24" height="32" alt="" decoding="async">
+                            </a>
+                        </li>
+                        <li class="nav-item d-lg-none">
+                            <button id="sidebarToggleControl" class="nav-link btn btn-link sge-topbar-icon-button sge-sidebar-toggle" type="button"
+                                aria-controls="accordionSidebar" aria-expanded="false" aria-label="{{ __('navigation.open_sidebar') }}" title="{{ __('navigation.open_sidebar') }}">
+                                <i class="fas fa-bars" aria-hidden="true"></i>
                             </button>
                         </li>
                         @php

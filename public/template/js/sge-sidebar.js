@@ -4,7 +4,8 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         const toggle = document.getElementById('sidebarToggleControl');
-        const brand = document.getElementById('sidebarBrandControl');
+        const brand = document.getElementById('sidebarBrandLink');
+        const close = document.getElementById('sidebarCloseControl');
         const sidebar = document.getElementById('accordionSidebar');
         const menuItems = sidebar?.querySelector('.sge-sidebar-items');
         const content = document.getElementById('content-wrapper');
@@ -51,12 +52,6 @@
                 control.setAttribute('aria-expanded', String(!compact && expanded));
             });
             toggle.setAttribute('aria-expanded', String(!desktop.matches && open));
-            brand.setAttribute('aria-expanded', String(open));
-            const brandLabel = desktop.matches
-                ? (open ? brand.dataset.collapseLabel : brand.dataset.expandLabel)
-                : brand.dataset.closeLabel;
-            brand.setAttribute('aria-label', brandLabel);
-            brand.title = brandLabel;
             if (backdrop) backdrop.hidden = desktop.matches || !open;
             if (!desktop.matches && open) {
                 if (focusMenu) brand.focus();
@@ -79,20 +74,15 @@
             mobileOpen = true;
             render({ focusMenu: true });
         });
-        brand.addEventListener('click', (event) => {
-            if (!desktop.matches || root.hasAttribute('data-sidebar-expanded')) {
-                closeMenu();
-                return;
-            }
-            cancelHover();
-            keyboardInside = event.detail === 0;
-            touchOpen = event.pointerType === 'touch';
-            pointerInside = !keyboardInside && !touchOpen;
-            render();
-        });
+        close?.addEventListener('click', closeMenu);
         backdrop?.addEventListener('click', closeMenu);
         document.addEventListener('pointerdown', (event) => {
-            if (touchOpen && !sidebar.contains(event.target)) closeMenu({ restoreFocus: false });
+            if (touchOpen && !sidebar.contains(event.target)) {
+                closeMenu({ restoreFocus: false });
+            } else if (desktop.matches && event.pointerType === 'touch' && menuItems.contains(event.target)) {
+                touchOpen = true;
+                render();
+            }
         });
         sidebar.addEventListener('pointerenter', (event) => {
             if (desktop.matches && pointerInside && event.pointerType !== 'touch') cancelHover();
