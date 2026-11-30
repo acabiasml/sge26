@@ -50,8 +50,11 @@ final class HistoryFormationWorkloads
             $hours = $history->components->where('formation', $formation)->flatMap(fn ($component) => $component->records->where('student_academic_history_year_id', $year->id))->pluck('workload_hours')->filter(fn ($value) => $value !== null);
             $result[$formation] = $hours->isNotEmpty() ? round($hours->sum(), 2) : null;
         }
-        if (count($formations) === 1 && $result[$formations[0]] === null && $year->workload_hours !== null) {
-            $result[$formations[0]] = (float) $year->workload_hours;
+        if (count($formations) === 1 && $year->workload_hours !== null) {
+            $subtotal = $result[$formations[0]];
+            if ($subtotal === null || ($subtotal === 0.0 && $year->source !== 'system' && $year->transcript_mode === 'detailed' && $year->workload_hours > 0)) {
+                $result[$formations[0]] = (float) $year->workload_hours;
+            }
         }
 
         return $result;
@@ -68,11 +71,11 @@ final class HistoryFormationWorkloads
                 if (! $year->displaysCompletedWorkload()) {
                     continue;
                 }
-                if ($year->transcript_mode === 'summary' && $year->source !== 'system') {
+                if ($year->source !== 'system') {
                     $completed = $hours;
                 } else {
                     $values = $history->components->where('formation', $formation)->flatMap(fn ($component) => $component->records->where('student_academic_history_year_id', $year->id))->map(fn ($record) => $record->completedWorkloadHours($year))->filter(fn ($value) => $value !== null);
-                    $completed = $values->isEmpty() ? ($year->source !== 'system' && count(self::formations($history, $year)) === 1 ? $hours : null) : $values->sum();
+                    $completed = $values->isEmpty() ? null : $values->sum();
                 }
                 if ($completed !== null) {
                     $totals[$formation]['completed'] = round(($totals[$formation]['completed'] ?? 0) + $completed, 2);
@@ -89,11 +92,16 @@ final class HistoryFormationWorkloads
             return null;
         }
 
+        $recordedTotal = $year->source !== 'system' ? $year->completedWorkloadHours() : null;
+        if ($year->transcript_mode === 'detailed' && $recordedTotal > 0) {
+            return $recordedTotal;
+        }
+
         $hours = array_column($totals, 'completed');
         if ($hours !== [] && ! in_array(null, $hours, true)) {
             return round(array_sum($hours), 2);
         }
 
-        return $year->source !== 'system' ? $year->completedWorkloadHours() : null;
+        return $recordedTotal;
     }
 }

@@ -302,7 +302,7 @@ class HistoryMatrixTest extends TestCase
             'Formação Geral Básica' => 800, 'Parte Diversificada' => 120, 'Parte Complementar' => 80.5,
         ]]);
         $summary->id = 1;
-        $detail = new StudentAcademicHistoryYear(['label' => '7º Ano', 'transcript_mode' => 'detailed', 'workload_hours' => 900]);
+        $detail = new StudentAcademicHistoryYear(['source' => 'external', 'label' => '7º Ano', 'transcript_mode' => 'detailed', 'workload_hours' => 950]);
         $detail->id = 2;
         $history->setRelation('years', collect([$summary, $detail]));
         $history->setRelation('components', collect([
@@ -325,10 +325,41 @@ class HistoryMatrixTest extends TestCase
         $formations = array_map(fn (\DOMAttr $attribute) => $attribute->value, iterator_to_array($xpath->query('//tr/@data-formation-subtotal'), false));
         $this->assertSame(['Formação Geral Básica', 'Parte Diversificada', 'Parte Complementar'], $formations);
         $this->assertSame('1.000,5', $xpath->evaluate('normalize-space(//tr[td/strong[text()="Carga horária cursada total (h)"]]/td[2])'));
-        $this->assertSame('900', $xpath->evaluate('normalize-space(//tr[td/strong[text()="Carga horária cursada total (h)"]]/td[3])'));
+        $this->assertSame('950', $xpath->evaluate('normalize-space(//tr[td/strong[text()="Carga horária cursada total (h)"]]/td[3])'));
+        $this->assertSame('800', $xpath->evaluate('normalize-space(//tr[@data-formation-subtotal="Formação Geral Básica"]/td[3])'));
+        $this->assertSame('100', $xpath->evaluate('normalize-space(//tr[@data-formation-subtotal="Parte Diversificada"]/td[3])'));
         $this->assertStringStartsWith('%PDF-', app(StudentAcademicHistoryPdf::class)->make(array_replace(
             $this->paginatedHistoryData(1), ['history' => $history],
         ))->output());
+    }
+
+    public function test_elementary_history_uses_entered_total_for_external_year_with_zero_component_hours(): void
+    {
+        $history = new StudentAcademicHistory(['education_stage' => 'fundamental']);
+        $external = new StudentAcademicHistoryYear([
+            'source' => 'external', 'label' => '1º Ano', 'transcript_mode' => 'detailed', 'final_result' => 'Aprovado', 'workload_hours' => 800,
+        ]);
+        $external->id = 1;
+        $system = new StudentAcademicHistoryYear([
+            'source' => 'system', 'label' => '2º Ano', 'transcript_mode' => 'detailed', 'final_result' => 'Aprovado', 'workload_hours' => 900,
+        ]);
+        $system->id = 2;
+        $component = new StudentAcademicHistoryComponent(['formation' => 'Formação Geral Básica', 'name' => 'Matemática', 'knowledge_area' => 'Matemática']);
+        $component->setRelation('records', collect([
+            new StudentAcademicHistoryRecord(['student_academic_history_year_id' => 1, 'score_label' => '8', 'workload_hours' => 0]),
+            new StudentAcademicHistoryRecord(['student_academic_history_year_id' => 2, 'workload_hours' => 900, 'completed_workload_hours' => 0]),
+        ]));
+        $history->setRelation('years', collect([$external, $system]))->setRelation('components', collect([$component]));
+
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.view('reports.partials.basic-history-matrix', compact('history'))->render());
+        $xpath = new \DOMXPath($document);
+        $subtotal = '//tr[@data-formation-subtotal="Formação Geral Básica"]';
+        $total = '//tr[td/strong[text()="Carga horária cursada total (h)"]]';
+        $this->assertSame('800', $xpath->evaluate("normalize-space({$subtotal}/td[2])"));
+        $this->assertSame('800', $xpath->evaluate("normalize-space({$total}/td[2])"));
+        $this->assertSame('0', $xpath->evaluate("normalize-space({$subtotal}/td[3])"));
+        $this->assertSame('0', $xpath->evaluate("normalize-space({$total}/td[3])"));
     }
 
     public function test_planned_and_completed_hours_are_separate_and_current_year_hours_are_hidden(): void
