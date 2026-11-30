@@ -6,10 +6,12 @@ use App\Models\IssuedDocument;
 use App\Models\Person;
 use App\Models\PersonSchoolRole;
 use App\Models\School;
+use App\Models\SchoolClass;
 use App\Models\StudentAcademicHistory;
 use App\Models\StudentAcademicHistoryComponent;
 use App\Models\StudentAcademicHistoryRecord;
 use App\Models\StudentAcademicHistoryYear;
+use App\Models\StudentEnrollment;
 use App\Models\User;
 use App\Support\StudentAcademicHistoryPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -101,21 +103,35 @@ class HistoryMatrixTest extends TestCase
         $history = new StudentAcademicHistory(['education_stage' => 'fundamental', 'title' => 'Histórico Escolar']);
         $history->setRelation('school', null);
         $years = collect(range(1, 9))->map(function ($number) {
-            $year = new StudentAcademicHistoryYear(['label' => $number.'º Ano', 'grade_phase' => 'ESTUDO '.$number, 'transcript_mode' => 'summary', 'final_result' => 'Aprovado', 'school_name' => str_repeat('Escola Municipal de Educação ', 9)]);
+            $year = new StudentAcademicHistoryYear([
+                'label' => $number.'º Ano', 'grade_phase' => 'ESTUDO '.$number, 'transcript_mode' => 'summary',
+                'final_result' => 'Aprovado', 'attendance_label' => '98,90%', 'school_name' => str_repeat('Escola Municipal de Educação ', 9),
+            ]);
             $year->id = $number;
 
             return $year;
         });
+        $years->first()->setRelation('enrollment', (new StudentEnrollment)->setRelation('schoolClass', new SchoolClass(['name' => 'ESTUDO 1'])));
+        $years->last()->setRelation('enrollment', (new StudentEnrollment)->setRelation('schoolClass', new SchoolClass(['name' => 'Turma B'])));
         $history->setRelation('years', $years);
         $component = new StudentAcademicHistoryComponent(['name' => 'COMPONENTE FINAL', 'formation' => 'Parte Diversificada', 'knowledge_area' => 'Linguagens']);
         $component->setRelation('records', collect());
         $history->setRelation('components', collect([$component]));
         $issued = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'PREVIA']);
         $issued->setRelation('issuedBy', null);
-        $pdf = Pdf::loadView('reports.student-academic-history', [
+        $data = [
             'history' => $history, 'person' => new Person(['full_name' => 'Estudante de teste']),
             'issuedDocument' => $issued, 'verificationUrl' => 'https://ctjj.org/verificar/PREVIA', 'letterhead' => ['lines' => ['Escola de teste']],
-        ]);
+        ];
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.view('reports.student-academic-history', $data)->render());
+        $xpath = new \DOMXPath($document);
+        $rows = '//table[contains(@class, "studies-table")]/tbody/tr[@data-pdf-content="history"]';
+        $this->assertSame(9, $xpath->query($rows.'/td[4][normalize-space(.) = "Aprovado"]')->length);
+        $this->assertSame(1, $xpath->query($rows.'/td[1][br and contains(., "Turma B")]')->length);
+        $this->assertSame(1, $xpath->query($rows.'/td[1][normalize-space(.) = "ESTUDO 1"]')->length);
+
+        $pdf = Pdf::loadView('reports.student-academic-history', $data);
         $matrixPage = null;
         $studiesPage = null;
         $headers = [];

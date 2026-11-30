@@ -87,15 +87,20 @@
             'modality' => 'EPT',
             'result' => $period->ends_at?->copy()->endOfDay()->isPast() ? 'Concluído' : ($period->starts_at?->isFuture() ? 'A cursar' : 'Cursando'),
         ])
-        : $history->years->map(fn ($year) => [
-            'year' => collect([$year->year, $year->grade_phase ?: $year->label])->filter()->join(' — '),
-            'class' => $history->education_stage === 'fundamental' ? $year->enrollment?->schoolClass?->name : null,
-            'school' => $year->school_name,
-            'location' => collect([$year->city, mb_strtoupper($year->state ?? '', 'UTF-8'), $year->country])->filter()->join(' / '),
-            'modality' => $year->modality,
-            'result' => $year->final_result,
-            'attendance' => $year->attendance_label,
-        ]);
+        : $history->years->map(function ($year) use ($history) {
+            $grade = $year->grade_phase ?: $year->label;
+            $class = $history->education_stage === 'fundamental' ? $year->enrollment?->schoolClass?->name : null;
+            $normalize = fn (?string $label): string => \Illuminate\Support\Str::of($label ?? '')->replace('°', 'º')->squish()->lower()->toString();
+
+            return [
+                'year' => collect([$year->year, $grade])->filter()->join(' — '),
+                'class' => $normalize($class) !== $normalize($grade) ? $class : null,
+                'school' => $year->school_name,
+                'location' => collect([$year->city, mb_strtoupper($year->state ?? '', 'UTF-8'), $year->country])->filter()->join(' / '),
+                'modality' => $year->modality,
+                'result' => $year->final_result,
+            ];
+        });
     if ($studyRows->isEmpty()) {
         $studyRows = collect([[]]);
     }
@@ -198,7 +203,7 @@
                     <td style="width: {{ $studyWidths[0] }}%">{{ $study['year'] ?: '-' }}@if(filled($study['class'] ?? null))<br>{{ $study['class'] }}@endif</td>
                     <td style="width: {{ $studyWidths[1] }}%"><strong>{{ $study['school'] ?: '-' }}</strong>@if($study['location']) — {{ $study['location'] }}@endif</td>
                     <td style="width: {{ $studyWidths[2] }}%">{{ $study['modality'] ?: '-' }}</td>
-                    <td style="width: {{ $studyWidths[3] }}%">{{ $study['result'] ?: '-' }}@if(filled($study['attendance'] ?? null))<br>{{ __('Frequência') }} {{ $study['attendance'] }}@endif</td>
+                    <td style="width: {{ $studyWidths[3] }}%">{{ $study['result'] ?: '-' }}</td>
                 @else
                     <td colspan="4">Nenhum estudo registrado.</td>
                 @endif
