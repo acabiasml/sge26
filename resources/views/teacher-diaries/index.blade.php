@@ -5,8 +5,8 @@
 
 @section('page-actions')
     @if($canIssueApprovalOverview)
-        <a class="btn btn-sm btn-outline-primary" href="{{ route('document-issuance.index', ['type' => 'class-approval-overview']) }}">
-            <i class="fas fa-chart-line mr-1" aria-hidden="true"></i>{{ __('Panorama de aprovação da turma') }}
+        <a class="btn btn-sm btn-outline-primary shadow-sm sge-icon-action" href="{{ route('document-issuance.index', ['type' => 'class-approval-overview']) }}" aria-label="{{ __('Panorama de aprovação da turma') }}" title="{{ __('Panorama de aprovação da turma') }}">
+            <i class="fas fa-chart-line" aria-hidden="true"></i>
         </a>
     @endif
     <a class="btn btn-sm btn-outline-primary shadow-sm sge-icon-action" href="{{ route('teacher-schedules.index') }}" aria-label="{{ __('Abrir meu horário docente') }}" title="{{ __('Meu horário') }}">
