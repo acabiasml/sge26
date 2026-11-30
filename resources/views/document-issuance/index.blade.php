@@ -58,7 +58,7 @@
                                         data-score-view="{{ ! empty($type['score_view']) ? 'true' : 'false' }}"
                                         data-month="{{ ! empty($type['month']) ? 'true' : 'false' }}"
                                         data-attendance-scope="{{ ! empty($type['attendance_scope']) ? 'true' : 'false' }}"
-                                        @selected(old('type') === $key)>
+                                        @selected(old('type', request()->query('type')) === $key)>
                                         {{ __($type['label']) }}
                                     </option>
                                 @endforeach
@@ -539,7 +539,7 @@
                 selectedTarget.focus();
             };
 
-            const renderResults = (targets, append = false, hasMore = false) => {
+            const renderResults = (targets, append, hasMore, focusResult) => {
                 if (!append) results.replaceChildren();
 
                 if (!targets.length && !results.childElementCount) {
@@ -593,10 +593,10 @@
                 moreButton.hidden = !hasMore;
                 const count = results.childElementCount;
                 status.textContent = `${count} ${count === 1 ? @js(__('resultado encontrado')) : @js(__('resultados encontrados'))}${hasMore ? @js(__(' · Há mais pessoas disponíveis.')) : '.'}`;
-                (append ? firstNewResult : results.querySelector('button'))?.focus();
+                if (focusResult) (append ? firstNewResult : results.querySelector('button'))?.focus();
             };
 
-            const searchTargets = async (append = false) => {
+            const searchTargets = async (append = false, focusResult = true) => {
                 if (!typeSelect.value) return;
                 const term = queryInput.value.trim();
                 if (append && term !== lastSearchTerm) return searchTargets();
@@ -636,7 +636,7 @@
                     }
                     const payload = await response.json();
                     if (append) currentPage++;
-                    renderResults(payload.targets || [], append, payload.has_more === true);
+                    renderResults(payload.targets || [], append, payload.has_more === true, focusResult);
                 } catch (error) {
                     if (error.name !== 'AbortError') {
                         status.textContent = error.message || @js(__('Não foi possível concluir a busca.'));
@@ -709,6 +709,7 @@
             typeSelect.addEventListener('change', () => {
                 searchController?.abort();
                 updateType();
+                if (typeSelect.value === 'class-approval-overview') searchTargets(false, false);
                 if (['direct', 'listing', 'own_enrollment'].includes(targetKind())) searchTargets();
             });
             attendanceScopeOptions.querySelectorAll('input[name="attendance_scope"]').forEach((input) => {
@@ -748,6 +749,7 @@
             });
 
             updateType();
+            if (typeSelect.value === 'class-approval-overview') searchTargets(false, false);
         })();
     </script>
 @endpush

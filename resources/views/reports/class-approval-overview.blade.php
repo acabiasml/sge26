@@ -65,7 +65,7 @@ th { background: #eee; }
     $summary = $row['summary'];
     $progress = $summary['overview'];
 @endphp
-<tr><td class="student-name">{{ $report['student']->full_name }}</td>
+<tr><td class="student-name">{{ $report['studentName'] }}</td>
 @php $attendance = $teacherComponentScope ? $summary['attendance'] : $report['annualAttendance']; @endphp
 <td class="number">{{ $attendance['percentage'] === null ? '—' : number_format($attendance['percentage'], 1, ',', '.').'%' }}@unless($teacherComponentScope)<br><small>Mín. {{ $report['minimumAttendance'] }}%</small>@endunless</td>
 @foreach($endedPeriods as $endedPeriod)

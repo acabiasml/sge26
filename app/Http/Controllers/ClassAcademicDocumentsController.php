@@ -163,25 +163,19 @@ class ClassAcademicDocumentsController extends Controller
 
     public function approvalOverview(Request $request, SchoolClass $class, StudentReportCardBuilder $builder): Response
     {
-        [$academicYear, $enrollments] = $this->classContext($request, $class, true);
-        $teacherComponentIds = $request->user()->canManageSchool($academicYear->school_id)
-            ? null
-            : TeacherAccess::assignments($request->user())
-                ->where('school_class_id', $class->id)
-                ->pluck('curriculum_component_id');
+        [$academicYear, $enrollments, $teacherComponentIds] = $this->classContext($request, $class, allowTeacher: true);
         $today = now('America/Cuiaba')->toDateString();
         $reports = $enrollments->map(function (StudentEnrollment $enrollment) use ($builder, $teacherComponentIds, $today): array {
-            $report = $builder->build($enrollment);
-            if ($teacherComponentIds !== null) {
-                $report['annualComponents'] = $report['annualComponents']
-                    ->filter(fn (array $summary): bool => $teacherComponentIds->contains($summary['component']->id))
-                    ->values();
-            }
-            $report['annualComponents'] = $report['annualComponents']->map(fn (array $summary): array => $summary + [
-                'overview' => ComponentApprovalCriteria::forOverview($summary, (float) $report['passingPoints'], $today),
-            ]);
+            $report = $builder->build($enrollment, $teacherComponentIds);
 
-            return $report;
+            return [
+                'studentName' => $report['student']->full_name,
+                'annualComponents' => $report['annualComponents']->map(fn (array $summary): array => $summary + [
+                    'overview' => ComponentApprovalCriteria::forOverview($summary, (float) $report['passingPoints'], $today),
+                ]),
+                'annualAttendance' => $teacherComponentIds === null ? $report['annualAttendance'] : null,
+                'minimumAttendance' => $teacherComponentIds === null ? $report['minimumAttendance'] : null,
+            ];
         });
         $issuedDocument = $this->issuedDocument($request, $class, 'class-approval-overview',
             'Panorama de aprovação da turma', $enrollments->count(), 'numeros');
@@ -260,7 +254,7 @@ class ClassAcademicDocumentsController extends Controller
     }
 
     /**
-     * @return array{0: AcademicYear, 1: Collection<int, StudentEnrollment>}
+     * @return array{0: AcademicYear, 1: Collection<int, StudentEnrollment>, 2: Collection<int, int>|null}
      */
     private function classContext(Request $request, SchoolClass $class, bool $allowTeacher = false): array
     {
@@ -268,9 +262,14 @@ class ClassAcademicDocumentsController extends Controller
         $academicYear = $class->academicYear;
 
         abort_unless($academicYear, 404);
-        abort_unless($request->user()->canManageSchool($academicYear->school_id)
-            || ($allowTeacher && TeacherAccess::assignments($request->user())
-                ->where('school_class_id', $class->id)->exists()), 403);
+        $teacherComponentIds = null;
+        if (! $request->user()->canManageSchool($academicYear->school_id)) {
+            abort_unless($allowTeacher, 403);
+            $teacherComponentIds = TeacherAccess::assignments($request->user())
+                ->where('school_class_id', $class->id)
+                ->pluck('curriculum_component_id');
+            abort_if($teacherComponentIds->isEmpty(), 403);
+        }
 
         $enrollments = StudentEnrollment::query()
             ->with('student.contacts')
@@ -280,7 +279,7 @@ class ClassAcademicDocumentsController extends Controller
             ->sortBy(fn (StudentEnrollment $enrollment): string => Str::ascii($enrollment->student?->full_name ?? ''))
             ->values();
 
-        return [$academicYear, $enrollments];
+        return [$academicYear, $enrollments, $teacherComponentIds];
     }
 
     private function scoreView(Request $request): string

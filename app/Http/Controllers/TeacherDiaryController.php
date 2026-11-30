@@ -26,6 +26,7 @@ use App\Support\DiaryListSummary;
 use App\Support\DiaryPeriodStatus;
 use App\Support\PdfLetterhead;
 use App\Support\PdfMetadata;
+use App\Support\TeacherAccess;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -78,6 +79,7 @@ class TeacherDiaryController extends Controller
         return view('teacher-diaries.index', [
             'diaries' => $diaries,
             'isManagement' => false,
+            'canIssueApprovalOverview' => TeacherAccess::assignments($user)->exists(),
         ]);
     }
 

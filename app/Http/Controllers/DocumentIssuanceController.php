@@ -513,17 +513,24 @@ class DocumentIssuanceController extends Controller
     {
         if (! $user->canManagePeople()) {
             $allowed = [];
+            $isTeacher = $user->currentView() === PersonSchoolRole::ROLE_TEACHER;
             if ($user->hasTeachingDiaries()) {
-                $allowed = ['teacher-diary', 'attendance-sheet', 'teacher-schedule', 'class-approval-overview'];
+                $allowed = ['teacher-diary', 'attendance-sheet', 'teacher-schedule'];
             }
-            if ($user->currentView() === PersonSchoolRole::ROLE_TEACHER) {
+            if ($isTeacher) {
                 $allowed[] = 'person-record';
             }
             if ($user->hasStudentMap()) {
                 $allowed[] = 'student-schedule';
             }
 
-            return collect(self::DOCUMENT_TYPES)->only($allowed)->all();
+            $types = collect(self::DOCUMENT_TYPES)->only($allowed)->all();
+            if ($isTeacher && TeacherAccess::assignments($user)->exists()) {
+                $types['class-approval-overview'] = self::DOCUMENT_TYPES['class-approval-overview'];
+                $types['class-approval-overview']['description'] = 'Escolha uma turma para consultar o desempenho nos componentes que você leciona.';
+            }
+
+            return $types;
         }
 
         return collect(self::DOCUMENT_TYPES)

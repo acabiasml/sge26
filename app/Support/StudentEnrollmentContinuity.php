@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 final class StudentEnrollmentContinuity
 {
     /** @return Collection<int, StudentEnrollment> */
-    public function previous(StudentEnrollment $enrollment): Collection
+    public function previous(StudentEnrollment $enrollment, bool $withinClass = false): Collection
     {
         $enrollment->loadMissing('schoolClass.academicYear', 'courses');
         $year = $enrollment->schoolClass->academicYear;
@@ -22,6 +22,7 @@ final class StudentEnrollmentContinuity
             ->where('person_id', $enrollment->person_id)
             ->where('id', '!=', $enrollment->id)
             ->where('status', StudentEnrollment::STATUS_TRANSFERRED)
+            ->when($withinClass, fn ($query) => $query->where('school_class_id', $enrollment->school_class_id))
             ->whereDate('enrolled_at', '<=', $until)
             ->whereDate('transferred_at', '<=', $until)
             ->whereHas('schoolClass.academicYear', fn ($query) => $query->where('reference_year', $year->reference_year))

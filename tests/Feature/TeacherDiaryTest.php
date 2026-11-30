@@ -153,6 +153,14 @@ class TeacherDiaryTest extends TestCase
 
         $this->actingAs($manager)->get(route('enrollments.report-card.show', $returned))->assertOk()->assertSee('Escola fictícia');
         $this->get(route('enrollments.individual-record.pdf', $returned))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        $returnClass->componentAssignments()->create(['curriculum_component_id' => $component->id, 'teacher_person_id' => $teacher->person_id, 'active' => true]);
+        $points = null;
+        View::composer('reports.class-approval-overview', function ($view) use (&$points): void {
+            $points = $view->getData()['reports']->sole()['annualComponents']->sole()['points'];
+        });
+        $this->actingAs($teacher)->get(route('classes.approval-overview.pdf', $returnClass))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertSame(22.0, $points);
     }
 
     public function test_returning_student_in_another_network_school_keeps_previous_period_by_series_and_component(): void
@@ -3408,7 +3416,12 @@ class TeacherDiaryTest extends TestCase
             'school_class_id' => $class->id, 'curriculum_component_id' => $otherComponent->id,
             'teacher_person_id' => $otherTeacher->person_id, 'active' => true,
         ]);
+        $teacher->person->schoolRoles()->create(['school_id' => $year->school_id, 'role' => PersonSchoolRole::ROLE_MANAGER, 'active' => true]);
+        $teacher->update(['preferred_role_view' => PersonSchoolRole::ROLE_TEACHER]);
         $unassignedClass = $year->classes()->create(['name' => 'Turma não atribuída', 'active' => true]);
+        $unassignedClass->componentAssignments()->create([
+            'curriculum_component_id' => $component->id, 'teacher_person_id' => $otherTeacher->person_id, 'active' => true,
+        ]);
         $url = route('classes.approval-overview.pdf', $class);
         $componentIds = [];
         View::composer('reports.class-approval-overview', function ($view) use (&$componentIds): void {
@@ -3417,13 +3430,23 @@ class TeacherDiaryTest extends TestCase
         $this->actingAs($teacher)->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->assertSame([$component->id], $componentIds);
         $this->get(route('classes.approval-overview.pdf', $unassignedClass))->assertForbidden();
-        $this->get(route('document-issuance.index'))->assertOk()->assertSee('value="class-approval-overview"', false);
+        $shortcut = route('document-issuance.index', ['type' => 'class-approval-overview']);
+        $this->get(route('teacher-diaries.index'))->assertOk()->assertSee('href="'.$shortcut.'"', false);
+        $response = $this->get($shortcut)->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(1, $xpath->query('//select[@id="document-type"]/optgroup/option[@value="class-approval-overview" and @selected]')->length);
         $this->getJson(route('document-issuance.targets', ['type' => 'class-approval-overview']))
             ->assertOk()->assertJsonCount(1, 'targets')->assertJsonPath('targets.0.id', $class->id);
         $this->get(route('document-issuance.issue', [
             'type' => 'class-approval-overview', 'target_id' => $unassignedClass->id,
         ]))->assertNotFound();
+        $this->get(route('document-issuance.issue', [
+            'type' => 'class-approval-overview', 'target_id' => $class->id,
+        ]))->assertRedirectContains($url);
         $this->actingAs($manager)->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertEqualsCanonicalizing([$component->id, $otherComponent->id], $componentIds);
         $this->assertDatabaseHas('issued_documents', ['type' => 'class-approval-overview', 'school_id' => $year->school_id]);
         $this->actingAs($manager)->get(route('document-issuance.index'))->assertOk()->assertSee('value="class-approval-overview"', false);
         $this->actingAs($manager)->get(route('document-issuance.issue', [

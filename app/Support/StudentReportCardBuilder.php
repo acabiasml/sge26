@@ -27,12 +27,12 @@ class StudentReportCardBuilder
     /**
      * @return array<string, mixed>
      */
-    public function build(StudentEnrollment $enrollment): array
+    public function build(StudentEnrollment $enrollment, ?Collection $classComponentIds = null): array
     {
-        $report = $this->buildEnrollment($enrollment);
-        $report = $this->includePreviousEnrollments($report);
+        $report = $this->buildEnrollment($enrollment, $classComponentIds);
+        $report = $this->includePreviousEnrollments($report, $classComponentIds);
 
-        if (! $report['courses']->contains('stage', AcademicCourse::STAGE_HIGH_SCHOOL)) {
+        if ($classComponentIds !== null || ! $report['courses']->contains('stage', AcademicCourse::STAGE_HIGH_SCHOOL)) {
             return $report;
         }
 
@@ -76,16 +76,19 @@ class StudentReportCardBuilder
      * @param  array<string, mixed>  $report
      * @return array<string, mixed>
      */
-    private function includePreviousEnrollments(array $report): array
+    private function includePreviousEnrollments(array $report, ?Collection $classComponentIds = null): array
     {
-        $previous = $this->continuity->previous($report['enrollment']);
+        $previous = $this->continuity->previous(
+            $report['enrollment'],
+            withinClass: $classComponentIds !== null,
+        );
 
         if ($previous->isEmpty()) {
             return $report;
         }
 
         foreach ($previous as $source) {
-            $sourceReport = $this->buildEnrollment($source);
+            $sourceReport = $this->buildEnrollment($source, $classComponentIds);
             foreach ($report['periodReports'] as $periodIndex => $periodReport) {
                 $sourcePeriod = $sourceReport['periodReports']->first(
                     fn (array $item): bool => (int) $item['period']->position === (int) $periodReport['period']->position
@@ -132,7 +135,7 @@ class StudentReportCardBuilder
     /**
      * @return array<string, mixed>
      */
-    private function buildEnrollment(StudentEnrollment $enrollment): array
+    private function buildEnrollment(StudentEnrollment $enrollment, ?Collection $classComponentIds = null): array
     {
         $enrollment->load([
             'student',
@@ -158,6 +161,7 @@ class StudentReportCardBuilder
         $courses = $enrollment->courses->sortBy('name')->values();
         $components = $courses
             ->flatMap(fn ($course) => $course->components->where('active', true))
+            ->when($classComponentIds !== null, fn (Collection $components) => $components->whereIn('id', $classComponentIds))
             ->unique('id')
             ->sortBy([
                 [fn (CurriculumComponent $component): string => $component->area?->name ?? 'Área não definida', 'asc'],
@@ -305,7 +309,7 @@ class StudentReportCardBuilder
         // Horas efetivamente cursadas em componente sem correspondência na
         // matriz de destino continuam como aproveitamento, sem criar exigência
         // curricular ou nota fictícia nessa matriz.
-        $attendanceCredits = $enrollment->reclassified_from_enrollment_id
+        $attendanceCredits = $classComponentIds === null && $enrollment->reclassified_from_enrollment_id
             ? $allConvalidations->whereNotIn('curriculum_component_id', $componentIds)
                 ->filter(fn ($c) => $c->verified_diary_attended_minutes !== null && $c->attendance_lessons > 0)
                 ->groupBy('curriculum_component_id')->map(function ($credits) use ($periods): array {

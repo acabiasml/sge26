@@ -4,6 +4,11 @@
 @section('page-title', $isManagement ? __('Diários das escolas') : __('Meus diários'))
 
 @section('page-actions')
+    @if($canIssueApprovalOverview)
+        <a class="btn btn-sm btn-outline-primary" href="{{ route('document-issuance.index', ['type' => 'class-approval-overview']) }}">
+            <i class="fas fa-chart-line mr-1" aria-hidden="true"></i>{{ __('Panorama de aprovação da turma') }}
+        </a>
+    @endif
     <a class="btn btn-sm btn-outline-primary shadow-sm sge-icon-action" href="{{ route('teacher-schedules.index') }}" aria-label="{{ __('Abrir meu horário docente') }}" title="{{ __('Meu horário') }}">
         <i class="fas fa-calendar-alt" aria-hidden="true"></i>
     </a>

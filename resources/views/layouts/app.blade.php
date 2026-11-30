@@ -72,7 +72,7 @@
                     || request()->routeIs('people.contacts.*')
                     || request()->routeIs('people.roles.*');
                 $personalMenuActive = request()->routeIs('profile.*') || request()->routeIs('student-diaries.*') || $ownStudentLifeActive || request()->routeIs('teacher-schedules.*');
-                $schoolManagementActive = request()->routeIs('management-substitutions.*', 'technical-programs.*', 'courses.*', 'free-courses.*', 'free-course-certificates.*', 'credential-archive.*') || request()->routeIs('schools.*') || request()->routeIs('academic-years.*') || $peopleRegistryActive || request()->routeIs('data-quality.*');
+                $schoolManagementActive = request()->routeIs('management-substitutions.*', 'technical-programs.*', 'courses.*', 'free-courses.*', 'free-course-certificates.*', 'credential-archive.*') || request()->routeIs('schools.*') || request()->routeIs('academic-years.*') || $peopleRegistryActive;
                 $academicRoutineActive = request()->routeIs('enrollments.*') || request()->routeIs('classes.enrollments.*') || request()->routeIs('attendance-justifications.*') || request()->routeIs('teacher-diaries.*') || request()->routeIs('student-histories.*') || ($studentLifeActive && ! $ownStudentLifeActive);
                 $documentsMenuActive = request()->routeIs('credential-registry.*', 'document-signatures.*') || request()->routeIs('document-issuance.*') || request()->routeIs('official-documents.*') || request()->routeIs('documents.verify', 'documents.verify.*');
             @endphp
@@ -142,14 +142,18 @@
                                     <span>{{ __('navigation.people') }}</span>
                                 </a>
                                 <a class="collapse-item {{ request()->routeIs('management-substitutions.*') ? 'active' : '' }}" href="{{ route('management-substitutions.index') }}"><i class="fas fa-user-clock" aria-hidden="true"></i><span>{{ __('Substituições na gestão') }}</span></a>
-                                <a class="collapse-item {{ request()->routeIs('data-quality.*') ? 'active' : '' }}" href="{{ route('data-quality.index') }}">
-                                    <i class="fas fa-clipboard-check" aria-hidden="true"></i>
-                                    <span>{{ __('navigation.compliance') }}</span>
-                                </a>
                             @endif
                         </div>
                     </div>
                 </div>
+                @if ($canManagePeople)
+                    <div class="nav-item {{ request()->routeIs('data-quality.*') ? 'active' : '' }}">
+                        <a class="nav-link" href="{{ route('data-quality.index') }}" @if(request()->routeIs('data-quality.*')) aria-current="page" @endif>
+                            <i class="fas fa-fw fa-clipboard-check" aria-hidden="true"></i>
+                            <span>{{ __('navigation.compliance') }}</span>
+                        </a>
+                    </div>
+                @endif
             @endif
 
             @if ($hasTeachingArea && ! $canManagePeople)

@@ -1179,11 +1179,22 @@ class AdminScreensTest extends TestCase
             'active' => true,
         ]);
 
-        $this->actingAs($manager)
-            ->get(route('data-quality.index', ['school_id' => $laura->id]))
+        $profile = $this->actingAs($manager)->get(route('profile.edit'))->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$profile->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(1, $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " nav-item ")]/a[@href="'.route('data-quality.index').'"]')->length);
+
+        $this->get(route('data-quality.index', ['school_id' => $laura->id]))
             ->assertOk()
             ->assertSee('Pessoa Visível Gestão')
             ->assertDontSee('Pessoa Oculta Gestão');
+
+        $teacher = $this->userWithRole(PersonSchoolRole::ROLE_TEACHER, $liceu->id);
+        $this->actingAs($teacher)->get(route('profile.edit'))
+            ->assertOk()->assertDontSee('href="'.route('data-quality.index').'"', false);
+        $this->get(route('data-quality.index'))->assertForbidden();
+        $this->get(route('data-quality.pdf'))->assertForbidden();
     }
 
     public function test_dashboard_shows_active_month_calendars_grouped_by_school_for_administrator(): void
