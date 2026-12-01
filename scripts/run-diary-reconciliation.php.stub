@@ -1,130 +1,108 @@
 <?php
 
-ini_set('memory_limit', '512M');
+use App\Models\DiaryAttendanceRecord;
+use App\Models\DiaryContent;
+use App\Models\SchoolClassComponent;
+use App\Support\DocumentedDiaryImporter;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+$mode = 'dry-run';
+$expected = '';
+$apply = $mode === 'apply';
+if (! $apply) {
+    DB::statement('SET TRANSACTION READ ONLY');
+}
 try {
-$config = json_decode(file_get_contents('scripts/diary-reconciliation.json'), true, flags: JSON_THROW_ON_ERROR);
-if (($config['operation'] ?? '') === 'external-history-clock-hours') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) { throw new RuntimeException('Modo inválido.'); }
-    $result = app(App\Support\ExternalHistoryClockHourConversion::class)->convert(
-        $config['person_id'], $config['history_id'], $config['year_id'],
-        $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
+    $result = DB::transaction(function () use ($apply, $mode, $expected) {
+        $require = static function (bool $condition, string $message): void {
+            if (! $condition) {
+                throw new RuntimeException($message);
+            }
+        };
+        $assignments = SchoolClassComponent::query()->whereKey([572, 581])->orderBy('id')
+            ->with(['schoolClass.academicYear.periods', 'schoolClass.enrollments.courses', 'component.course'])
+            ->when($apply, fn ($query) => $query->lockForUpdate())->get()->keyBy('id');
+        $source = $assignments->get(572);
+        $target = $assignments->get(581);
+        $require($source && $target && $source->teacher_person_id === 600 && $target->teacher_person_id === 600
+            && $source->school_class_id === 48 && $target->school_class_id === 16
+            && $source->curriculum_component_id === 557 && $target->curriculum_component_id === 562
+            && $source->component->name === $target->component->name
+            && $source->schoolClass->academicYear->school_id === 1 && $target->schoolClass->academicYear->school_id === 1
+            && $target->schoolClass->academicYear->reference_year === 2026 && $target->active, 'Origem ou destino divergente.');
+        $targetYear = $target->schoolClass->academicYear;
+        $periods = $targetYear->periods->whereIn('position', [1, 2, 3]);
+        $require($periods->count() === 3, 'Calendário do destino divergente.');
+        $start = $periods->min('starts_at')->toDateString();
+        $end = $periods->max('ends_at')->toDateString();
+        $scope = fn ($query) => $query->where('school_class_id', $source->school_class_id)
+            ->where('curriculum_component_id', $source->curriculum_component_id)->whereBetween('class_date', [$start, $end]);
+        $calls = DiaryAttendanceRecord::query()->where($scope)->when($apply, fn ($query) => $query->lockForUpdate())->orderBy('class_date')->get();
+        $contents = DiaryContent::query()->where($scope)->when($apply, fn ($query) => $query->lockForUpdate())->orderBy('class_date')->get();
+        $dateOf = fn ($row) => $row->class_date->toDateString();
+        $require($calls->count() === 20 && $calls->count() === $calls->unique($dateOf)->count()
+            && $contents->pluck('class_date')->map->toDateString()->all() === $calls->pluck('class_date')->map->toDateString()->all(),
+            'As datas de chamada e conteúdo do diário de origem divergem da conferência.');
+        $contentByDate = $contents->keyBy($dateOf);
+        $sessions = $calls->map(function ($call) use ($dateOf, $contentByDate, $require) {
+            $date = $dateOf($call);
+            $content = $contentByDate->get($date);
+            $require($call->teacher_person_id === 600 && $call->lesson_count > 0 && $content->academic_period_id === $call->academic_period_id
+                && trim(strip_tags(html_entity_decode($content->content))) !== '', 'Chamada ou conteúdo de origem incompleto.');
+            return ['date' => $date, 'lesson_count' => $call->lesson_count, 'content' => $content->content];
+        });
+        $course = $target->component->course;
+        $periodReport = [];
+        $eligibles = collect();
+        foreach ($sessions as $session) {
+            $date = CarbonImmutable::parse($session['date']);
+            $period = $periods->first(fn ($candidate) => $date->betweenIncluded($candidate->starts_at, $candidate->ends_at));
+            $require($period !== null, 'A data do diário de origem não consta nos três bimestres do destino.');
+            $enrollments = $target->schoolClass->enrollments->filter(fn ($enrollment) => $enrollment->includesAttendanceDate($date));
+            $require($enrollments->isNotEmpty() && $enrollments->every(fn ($enrollment) => $enrollment->courses->contains('id', $course->id)),
+                'O diário inclui uma data sem matrícula ou com vínculo fora da oferta.');
+            $eligibles = $eligibles->merge($enrollments->pluck('person_id'));
+            $stat = $periodReport[$period->position] ?? ['dates' => 0, 'lessons' => 0, 'entries' => 0];
+            $stat['dates']++;
+            $stat['lessons'] += $session['lesson_count'];
+            $stat['entries'] += $enrollments->count();
+            $periodReport[$period->position] = $stat;
+        }
+        $sourceHash = hash('sha256', json_encode([$source->id, $calls->modelKeys(), $contents->modelKeys(), $sessions], JSON_THROW_ON_ERROR));
+        $manifest = [
+            'format' => 'documented-diary-import-v1', 'source_sha256' => $sourceHash,
+            'source_file' => 'Beabá — Segurança do Trabalho, Meio Ambiente e Saúde, Liceu, diário 572 da turma 2025–2026, aulas de 2026',
+            'diaries' => [[
+                'assignment_id' => $target->id, 'teacher_person_id' => $target->teacher_person_id,
+                'class_id' => $target->school_class_id, 'component_id' => $target->curriculum_component_id,
+                'school_id' => $targetYear->school_id, 'reference_year' => $targetYear->reference_year,
+                'expected_hours' => $sessions->sum('lesson_count') * $course->class_hour_minutes / 60,
+                'sessions' => $sessions->all(),
+            ]],
+        ];
+        $importer = app(DocumentedDiaryImporter::class);
+        $result = $importer->reconcile($manifest, $apply, $apply ? $expected : null);
+        $stats = $result['diaries'][0]['stats'];
+        if ($apply || $mode === 'verify') {
+            $pending = $apply ? $importer->reconcile($manifest)['diaries'][0]['stats'] : $stats;
+            $require($pending['calls_to_create'] === 0 && $pending['contents_to_create'] === 0
+                && $pending['contents_to_fill'] === 0 && $pending['entries_to_create'] === 0,
+                'A conferência encontrou lançamentos ainda pendentes.');
+            $require($pending['existing_entries_preserved'] === array_sum(array_column($periodReport, 'entries')),
+                'O total de presenças diverge dos vínculos nas datas das aulas.');
+            $result['verified_stats'] = $pending;
+        }
+        $result['mode'] = $mode;
+        return $result + ['source_assignment' => $source->id, 'target_class' => $target->schoolClass->name,
+            'first' => $start, 'last' => $end, 'periods' => $periodReport, 'students_in_sessions' => $eligibles->unique()->count(),
+            'dates' => $sessions->pluck('date')->all()];
+    });
     echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (($config['operation'] ?? '') === 'non-school-day-diary-removal') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) { throw new RuntimeException('Modo inválido.'); }
-    $result = app(App\Support\NonSchoolDayDiaryRemoval::class)->remove(
-        $config['school_id'], $config['reference_year'], $config['targets'],
-        $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
-    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (($config['operation'] ?? '') === 'technical-matrix-workloads') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) { throw new RuntimeException('Modo inválido.'); }
-    $result = app(App\Support\TechnicalMatrixWorkloadCorrection::class)->correct(
-        $config['matrix'], $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
-    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (($config['operation'] ?? '') === 'management-grade-default') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) { throw new RuntimeException('Modo inválido.'); }
-    $result = app(App\Support\ManagementGradeDefault::class)->complete(
-        $config['school_id'], $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
-    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (($config['operation'] ?? '') === 'first-period-reclassification-repair'
-    && ! Illuminate\Support\Facades\Schema::hasColumn('student_period_convalidations', 'verified_diary_attended_minutes')) {
-    Illuminate\Support\Facades\Artisan::call('migrate', ['--path' => 'database/migrations/2026_11_14_000001_allow_verified_attendance_only_credits.php', '--force' => true]);
-}
-if (($config['operation'] ?? '') === 'class-period-end-correction') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) { throw new RuntimeException('Modo inválido.'); }
-    $result = app(App\Support\SchoolClassPeriodEndCorrection::class)->correct(
-        $config['school_id'], $config['reference_year'], $config['class_ids'],
-        $config['expected_end_period_id'], $config['new_end_period_id'],
-        $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
-    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (($config['operation'] ?? '') === 'english-component-unification') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) { throw new RuntimeException('Modo inválido.'); }
-    $result = app(App\Support\EnglishComponentUnifier::class)->unify(
-        $config['keep_component_id'], $config['remove_component_id'], $config['period_loads'],
-        $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
-    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (($config['operation'] ?? '') === 'english-semester-schedule') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) { throw new RuntimeException('Modo inválido.'); }
-    $result = app(App\Support\EnglishSemesterScheduleCorrection::class)->correct(
-        $config['schedule_id'], $config['source_assignment_id'], $config['target_assignment_id'], $config['weekly_total'],
-        $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
-    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (($config['operation'] ?? '') === 'technical-grade-completion') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) { throw new RuntimeException('Modo inválido.'); }
-    $result = app(App\Support\TechnicalGradeCompleter::class)->complete(
-        $config['course_ids'], $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
-    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (($config['operation'] ?? '') === 'school-year-class-hours') {
-    if (! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) {
-        throw new RuntimeException('Modo de correção inválido.');
-    }
-    $result = app(App\Support\SchoolYearClassHourCorrection::class)->correct(
-        $config['school_id'], $config['reference_year'], $config['class_hour_minutes'],
-        $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-    );
-    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    return;
-}
-if (! preg_match('/^[a-f0-9]{32}$/', $config['transport_key_id'] ?? '')
-    || ! in_array($config['mode'] ?? '', ['dry-run', 'apply'], true)) {
-    throw new RuntimeException('Configuração inválida.');
-}
-$envelope = json_decode(file_get_contents('scripts/diary-reconciliation.encrypted.json'), true, flags: JSON_THROW_ON_ERROR);
-$private = file_get_contents(storage_path('app/private/diary-reconciliation/'.$config['transport_key_id'].'.pem'));
-if (! openssl_private_decrypt(base64_decode($envelope['key'], true), $key, $private, OPENSSL_PKCS1_OAEP_PADDING)) {
-    throw new RuntimeException('Não foi possível abrir o transporte privado.');
-}
-$plaintext = openssl_decrypt(base64_decode($envelope['ciphertext'], true), 'aes-256-gcm', $key, OPENSSL_RAW_DATA,
-    base64_decode($envelope['nonce'], true), base64_decode($envelope['tag'], true));
-if ($plaintext === false) {
-    throw new RuntimeException('O manifesto não passou na verificação de integridade.');
-}
-$manifest = json_decode($plaintext, true, flags: JSON_THROW_ON_ERROR);
-$service = match ($config['operation'] ?? '') {
-    'documented-diary-import' => App\Support\DocumentedDiaryImporter::class,
-    'diary-batch' => App\Support\LegacyDiaryBatchReconciler::class,
-    'technical-legacy-enrollments' => App\Support\TechnicalLegacyEnrollmentRestorer::class,
-    'enrollment-non-renewal' => App\Support\EnrollmentNonRenewalCorrection::class,
-    'verified-matrix-correction' => App\Support\VerifiedMatrixCorrection::class,
-    'verified-legacy-approval' => App\Support\VerifiedLegacyOutcomeCorrection::class,
-    'first-period-reclassification-repair' => App\Support\FirstPeriodReclassificationRepair::class,
-    'administrative-diary-reconstruction' => App\Support\AdministrativeDiaryReconstruction::class,
-    default => App\Support\LegacyClassDiaryReconciler::class,
-};
-$result = app($service)->reconcile(
-    $manifest, $config['mode'] === 'apply', $config['expected_snapshot_sha256'] ?? null,
-);
-echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 } catch (Throwable $error) {
-    echo json_encode(['mode' => 'error', 'exception' => get_class($error), 'message' => $error->getMessage(),
-        'trace' => array_map(fn ($frame) => ['file' => basename($frame['file'] ?? ''), 'line' => $frame['line'] ?? null,
-            'class' => $frame['class'] ?? null, 'function' => $frame['function'] ?? null], array_slice($error->getTrace(), 0, 12)),
-    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    echo json_encode(['mode' => 'error', 'message' => $error->getMessage()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 }

@@ -44,7 +44,7 @@ jobs:
       - run: python -m pip install 'paramiko==3.5.1'
       - name: Conferir alvo e executar o modo autorizado
         env:
-          EXPECTED_COMMIT: ${{ github.sha }}
+          EXPECTED_COMMIT: 9867b2b391975a8a44e83ad62ccc2a12af659976
           HOSTINGER_CONNECTION: ${{ secrets.HOSTINGER_CONNECTION }}
           HOSTINGER_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
         run: python scripts/run-diary-reconciliation.py
