@@ -1,53 +1,57 @@
 <?php
 
+use App\Models\CurriculumComponent;
 use App\Models\DiaryAttendanceRecord;
 use App\Models\DiaryContent;
+use App\Models\Person;
 use App\Models\SchoolClassComponent;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-
 DB::statement('SET TRANSACTION READ ONLY');
 DB::beginTransaction();
 try {
-    $schoolId = 1;
-    $teacherId = 600;
-    $year = 2026;
-    $assignments = SchoolClassComponent::query()
-        ->whereHas('schoolClass.academicYear', fn ($query) => $query->where('school_id', $schoolId)->where('reference_year', $year))
-        ->where(fn ($query) => $query->where('teacher_person_id', $teacherId)
-            ->orWhereHas('component', fn ($component) => $component->where('name', 'like', '%Segurança%')))
-        ->with(['schoolClass.academicYear.periods', 'schoolClass.courses', 'component.course', 'teacher:id,full_name'])
-        ->orderBy('id')->get();
-    $rows = $assignments->map(function ($assignment) use ($teacherId) {
-        $class = $assignment->schoolClass;
-        $component = $assignment->component;
-        $scope = fn ($query) => $query->where('school_class_id', $class->id)->where('curriculum_component_id', $component->id);
-        $calls = DiaryAttendanceRecord::where($scope)->with('entries')->orderBy('class_date')->get();
-        $contents = DiaryContent::where($scope)->orderBy('class_date')->get();
-        $session = static fn ($row) => ['date' => $row->class_date->toDateString(), 'period_id' => $row->academic_period_id];
-        return [
-            'assignment_id' => $assignment->id, 'active' => $assignment->active && $class->active && $component->active,
-            'teacher_id' => $assignment->teacher_person_id, 'teacher' => $assignment->teacher?->full_name,
-            'class_id' => $class->id, 'class' => $class->name, 'calendar_id' => $class->academicYear->id,
-            'component_id' => $component->id, 'component' => $component->name, 'course' => $component->course?->name,
-            'course_linked' => $class->courses->contains('id', $component->academic_course_id),
-            'minutes_per_lesson' => $component->course?->class_hour_minutes,
-            'periods' => $class->academicYear->periods->map->only(['id', 'position', 'name', 'starts_at', 'ends_at'])->values(),
-            'calls' => $calls->map(fn ($record) => $session($record) + ['lessons' => $record->lesson_count,
-                'entries_count' => $record->entries->count(),
-                'not_full_presence' => $record->entries->reject(fn ($entry) => $entry->status === DiaryAttendanceRecord::STATUS_PRESENT
-                    && $entry->attended_lessons === $record->lesson_count)->count()]),
-            'contents' => $contents->map(fn ($content) => $session($content) + [
-                'filled' => Str::squish(strip_tags((string) $content->content)) !== '',
-                'content' => $assignment->teacher_person_id === $teacherId ? $content->content : null]),
+    $teachers = Person::where('full_name', 'like', '%Flor%ncia%')->get(['id', 'full_name']);
+    $teacherIds = $teachers->pluck('id');
+    $relatedName = fn ($query) => $query->where('name', 'like', '%Segurança%')->orWhere('name', 'like', '%Normas%')->orWhere('name', 'like', '%Saúde%');
+    $relatedYear = fn ($query) => $query->whereBetween('reference_year', [2024, 2026]);
+    $candidateAssignments = SchoolClassComponent::query()
+        ->whereHas('schoolClass.academicYear', $relatedYear)
+        ->where(fn ($query) => $query->whereIn('teacher_person_id', $teacherIds)
+            ->orWhere(fn ($related) => $related->whereHas('schoolClass.academicYear', fn ($year) => $year->where('school_id', 1))
+                ->whereHas('component', $relatedName)))
+        ->with('schoolClass.academicYear.school', 'component.course', 'teacher:id,full_name')->orderBy('id')->get();
+    $metadata = fn ($class, $component) => [
+        'school_id' => $class->academicYear->school_id, 'school' => $class->academicYear->school?->name,
+        'year' => $class->academicYear->reference_year, 'class_id' => $class->id, 'class' => $class->name,
+        'component_id' => $component->id, 'component' => $component->name, 'course' => $component->course?->name,
+    ];
+    $assignments = $candidateAssignments->map(function ($assignment) use ($metadata) {
+        $scope = fn ($query) => $query->where('school_class_id', $assignment->school_class_id)->where('curriculum_component_id', $assignment->curriculum_component_id);
+        return $metadata($assignment->schoolClass, $assignment->component) + [
+            'assignment_id' => $assignment->id, 'teacher' => $assignment->teacher?->full_name,
+            'calls' => DiaryAttendanceRecord::where($scope)->count(), 'contents' => DiaryContent::where($scope)->count(),
         ];
     });
-    echo json_encode(['as_of' => now('America/Cuiaba')->toIso8601String(), 'school_id' => $schoolId, 'year' => $year,
-        'assignments' => $rows], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    $callSources = DiaryAttendanceRecord::query()->whereIn('teacher_person_id', $teacherIds)
+        ->whereHas('schoolClass.academicYear', $relatedYear)
+        ->select('school_class_id', 'curriculum_component_id')->selectRaw('count(*) as calls, min(class_date) as first, max(class_date) as last')
+        ->groupBy('school_class_id', 'curriculum_component_id')->with('schoolClass.academicYear.school', 'component.course')->get()
+        ->map(fn ($record) => $metadata($record->schoolClass, $record->component) + $record->only(['calls', 'first', 'last']));
+    $liceuComponents = CurriculumComponent::where($relatedName)
+        ->whereHas('course.academicYear', fn ($query) => $query->where('school_id', 1)->where('reference_year', 2026))
+        ->with('course.classes')->get()->map(fn ($component) => [
+            'id' => $component->id, 'name' => $component->name, 'course' => $component->course->name,
+            'classes' => $component->course->classes->map->only(['id', 'name', 'active'])->values(),
+        ]);
+    $unmatched = DiaryContent::whereHas('schoolClass.academicYear', fn ($query) => $query->where('school_id', 1)->where('reference_year', 2026))
+        ->whereHas('component', $relatedName)->select('school_class_id', 'curriculum_component_id')->selectRaw('count(*) as contents')
+        ->groupBy('school_class_id', 'curriculum_component_id')->with('schoolClass.academicYear.school', 'component.course')->get()
+        ->map(fn ($record) => $metadata($record->schoolClass, $record->component) + $record->only(['contents']));
+    echo json_encode(['as_of' => now('America/Cuiaba')->toIso8601String(), 'teachers' => $teachers, 'assignments' => $assignments,
+        'call_sources' => $callSources, 'liceu_components' => $liceuComponents, 'related_content' => $unmatched], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 } finally {
     DB::rollBack();
 }
