@@ -3095,5 +3095,7 @@
     "Selecione a UF de nascimento.": "Seleziona lo stato federato di nascita.",
     "Informe o título de eleitor ou o motivo da dispensa.": "Inserisci il numero della tessera elettorale o il motivo dell’esenzione.",
     "Corrigir dados na ficha do estudante": "Correggi i dati nella scheda dello studente",
-    "Registrar e Imprimir": "Registra e stampa"
+    "Registrar e Imprimir": "Registra e stampa",
+    "O histórico não foi registrado": "Il certificato scolastico non è stato registrato",
+    "Confira o salvamento do histórico": "Verifica il salvataggio del certificato scolastico"
 }

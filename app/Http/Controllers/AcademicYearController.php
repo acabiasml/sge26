@@ -102,7 +102,7 @@ class AcademicYearController extends Controller
 
         if ($academicYear->periods()->exists()) {
             return redirect()->route('schools.academic-years.index', $academicYear->school_id)
-                ->with('status', __('Não é possível excluir um ano letivo que possui períodos associados.'));
+                ->with('error', __('Não é possível excluir um ano letivo que possui períodos associados.'));
         }
 
         $schoolId = $academicYear->school_id;

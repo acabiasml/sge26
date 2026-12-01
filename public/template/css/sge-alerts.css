@@ -29,3 +29,18 @@
 
 .sge-highlight-modal .modal-content { border-top: .35rem solid var(--sge-orange); box-shadow: 0 1.5rem 5rem color-mix(in srgb, var(--sge-shadow-ink) 25%, transparent); }
 .sge-highlight-modal .modal-header, .sge-highlight-modal .modal-body, .sge-highlight-modal .modal-footer { padding: 1.5rem; }
+
+.sge-operation-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(32rem, calc(100% - 2rem));
+    height: fit-content;
+    max-height: calc(100% - 2rem);
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+}
+.sge-operation-dialog:not([open]) { display: none; }
+.sge-operation-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.sge-operation-dialog .modal-header, .sge-operation-dialog .modal-footer { flex-shrink: 0; }
+.sge-operation-dialog .modal-body { min-height: 0; overflow: auto; overflow-wrap: anywhere; }

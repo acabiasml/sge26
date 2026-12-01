@@ -69,6 +69,23 @@ class UserOperationFailureTest extends TestCase
         $this->assertDatabaseHas('user_operation_failures', ['message' => 'Não foi possível salvar a chamada.', 'status_code' => 409]);
     }
 
+    public function test_operation_errors_offer_a_dialog_and_field_errors_stay_in_the_validation_summary(): void
+    {
+        [$manager] = $this->user();
+        $url = route('audit-logs.index');
+        $modalTrigger = 'data-operation-alert="Não foi possível concluir esta ação."';
+
+        $this->actingAs($manager)->get($url)->assertOk()->assertDontSee($modalTrigger, false);
+
+        $this->from($url)->post('/test-failure/validation')->assertSessionHasErrors('name');
+        $this->get($url)->assertOk()->assertSee('data-validation-field="name"', false)
+            ->assertSee('Informe o nome antes de salvar.')->assertDontSee($modalTrigger, false);
+
+        $this->withSession(['error' => 'O registro não pôde ser concluído.'])
+            ->get($url)->assertOk()->assertSee($modalTrigger, false)
+            ->assertSee('role="alertdialog"', false)->assertSee('O registro não pôde ser concluído.');
+    }
+
     public function test_unexpected_exceptions_keep_the_reason_and_source_without_secrets_or_query_parameters(): void
     {
         [$user] = $this->user();

@@ -441,6 +441,7 @@
             saveButton.setAttribute('aria-busy', 'true');
             saveButton.textContent = config.saving;
             saveAlert.hidden = true;
+            let showBlockingAlert = true;
             try {
                 await draftRequest;
                 const sessionError = await renewEditorSession();
@@ -465,7 +466,10 @@
                     showSaveError([config.differentUser], true);
                 } else if (result.status === 422) {
                     const data = await result.json();
-                    const messages = Object.values(data.errors || {}).flat();
+                    const errors = data.errors || {};
+                    const messages = Object.values(errors).flat();
+                    showBlockingAlert = Object.keys(errors).some(field =>
+                        ['editor_snapshot', 'history', 'history_payload_complete', 'history_version'].includes(field));
                     showSaveError(messages.length ? messages : [data.message || config.saveError]);
                 } else if (result.ok && !result.redirected) {
                     const data = await result.json();
@@ -483,7 +487,10 @@
                 saveButton.disabled = false;
                 saveButton.removeAttribute('aria-busy');
                 saveButton.innerHTML = saveLabel;
-                if (!saveAlert.hidden) saveAlert.focus();
+                if (!saveAlert.hidden) {
+                    if (showBlockingAlert) saveAlert.dispatchEvent(new Event('beaba:show-operation-alert', {bubbles: true}));
+                    else saveAlert.focus();
+                }
                 if (!refreshSession) scheduleDraft();
             }
         });

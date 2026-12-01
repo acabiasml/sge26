@@ -584,7 +584,7 @@ class StudentAcademicHistoryController extends Controller
 
         $historyCompleteness = $this->issuanceCompleteness($history, $completeness);
         if ($official && ! $historyCompleteness['complete']) {
-            return redirect()->route('people.histories.show', [$person, $history])->with('status', $historyCompleteness['message']);
+            return redirect()->route('people.histories.show', [$person, $history])->with('error', $historyCompleteness['message']);
         }
 
         if ($official && ($identityErrors = OfficialDocumentCompliance::historyIdentityErrors($person))) {
@@ -593,16 +593,16 @@ class StudentAcademicHistoryController extends Controller
         }
 
         if ($official && ($message = OfficialDocumentCompliance::studentMessage($person, $request->boolean('confirm_missing_student_cpf')))) {
-            return redirect()->route('people.histories.show', [$person, $history])->with('status', $message);
+            return redirect()->route('people.histories.show', [$person, $history])->with('error', $message);
         }
 
         if (! $history->school) {
             return redirect()->route('people.histories.edit', [$person, $history])
-                ->with('status', __('Não é possível emitir histórico escolar sem escola relacionada ao documento.'));
+                ->with('error', __('Não é possível emitir histórico escolar sem escola relacionada ao documento.'));
         }
 
         if ($official && ($message = OfficialDocumentCompliance::schoolMessage($history->school))) {
-            return redirect()->route('schools.edit', $history->school)->with('status', $message);
+            return redirect()->route('schools.edit', $history->school)->with('error', $message);
         }
 
         $records = app(SchoolRecordPdf::class);

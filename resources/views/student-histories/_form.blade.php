@@ -372,9 +372,11 @@
     </div>
 </section>
 
-<div class="alert alert-danger mb-3" data-history-save-alert role="alert" tabindex="-1" hidden>
-    <div data-history-save-message></div>
-    <a href="{{ route('login') }}" target="_blank" rel="noopener" data-history-login hidden>{{ __('Entrar no Beabá em outra aba') }}</a>
+<div class="alert alert-danger mb-3" data-history-save-alert data-operation-alert="{{ __('Confira o salvamento do histórico') }}" role="alert" tabindex="-1" hidden>
+    <div data-operation-alert-content>
+        <div data-history-save-message></div>
+        <a href="{{ route('login') }}" target="_blank" rel="noopener" data-history-login hidden>{{ __('Entrar no Beabá em outra aba') }}</a>
+    </div>
 </div>
 <div class="sge-history-save-bar mb-4">
     <button type="button" class="btn btn-link text-danger" data-history-draft-discard @unless($draft) hidden @endunless>{{ __('Descartar rascunho') }}</button>

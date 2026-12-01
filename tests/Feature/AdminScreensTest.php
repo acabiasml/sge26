@@ -1734,6 +1734,7 @@ class AdminScreensTest extends TestCase
         $editPerson = route('people.edit', $student);
         $preparation = $this->get($prepare)->assertOk()
             ->assertSee('A emissão do histórico oficial está bloqueada')
+            ->assertDontSee('data-operation-alert="O histórico não foi registrado"', false)
             ->assertSee('Falta cadastrar o documento de identidade.')
             ->assertSee('Basta preencher os dados do documento.')
             ->assertSee('href="'.$editPerson.'#school-cin-confirmed"', false)
@@ -1743,6 +1744,9 @@ class AdminScreensTest extends TestCase
         $data = ['expected_version' => $preparation->viewData('version'), 'registry_book_id' => $book->id];
         $this->post($issue, $data + ['signature_mode' => 'physical', 'issuance_token' => (string) Str::uuid()])
             ->assertRedirect($prepare)->assertSessionHasErrorsIn('historyIdentity', ['school-cin-confirmed']);
+        $this->get($prepare)->assertOk()
+            ->assertSee('data-operation-alert="O histórico não foi registrado"', false)
+            ->assertSee('href="'.$editPerson.'#school-cin-confirmed"', false);
         $this->assertDatabaseMissing('issued_documents', ['type' => 'student-academic-history']);
 
         $student->update(['school_cin_confirmed' => true, 'birth_state' => null]);

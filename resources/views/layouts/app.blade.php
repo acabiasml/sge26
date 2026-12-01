@@ -287,7 +287,9 @@
                         </div>
                     @endif
                     @if (session('error'))
-                        <div data-operation-failure-recorded="{{ session('_operation_failure_id') }}" class="alert alert-danger" role="alert" aria-live="assertive">{{ session('error') }}</div>
+                        <div data-operation-failure-recorded="{{ session('_operation_failure_id') }}" class="alert alert-danger" role="alert" tabindex="-1" data-operation-alert="{{ __('navigation.validation_failed') }}">
+                            <p class="mb-0" data-operation-alert-content>{{ __(session('error')) }}</p>
+                        </div>
                     @endif
                     @if (session('workspace_temporary_password'))
                         <div data-no-failure-monitor class="alert alert-warning" role="alert" aria-live="assertive">
@@ -298,10 +300,14 @@
                     @endif
 
                     @if ($errors->any())
-                        <div data-operation-failure-recorded="{{ session('_operation_failure_id') }}" class="alert alert-danger sge-validation-summary" role="alert" tabindex="-1" data-validation-summary>
+                        @php
+                            $operationErrors = array_diff($errors->keys(), ['document', 'registry', 'registry_book_id', 'expected_version', 'history', 'period', 'academic_year', 'academic_period_id']) === [];
+                        @endphp
+                        <div data-operation-failure-recorded="{{ session('_operation_failure_id') }}" class="alert alert-danger sge-validation-summary" role="alert" tabindex="-1" data-validation-summary
+                            @if($operationErrors) data-operation-alert="@yield('operation-alert-title', __('navigation.validation_failed'))" @endif>
                             <strong>{{ __('navigation.validation_failed') }}</strong>
-                            <span>{{ __('navigation.check_fields') }}</span>
-                            <ul class="mb-0 mt-2 pl-4">
+                            @unless($operationErrors)<span>{{ __('navigation.check_fields') }}</span>@endunless
+                            <ul class="mb-0 mt-2 pl-4" data-operation-alert-content>
                                 @foreach ($errors->getMessages() as $field => $messages)
                                     @foreach ($messages as $error)
                                         <li><span data-validation-field="{{ $field }}">{{ __($error) }}</span></li>
@@ -461,6 +467,15 @@
     @include('layouts.partials.alert-details')
     @include('layouts.partials.highlighted-announcements')
     @include('layouts.partials.confirm-action')
+    <dialog id="operation-alert-dialog" class="modal-content sge-operation-dialog" role="alertdialog" aria-modal="true" aria-labelledby="operation-alert-title" aria-describedby="operation-alert-description" data-no-failure-monitor>
+        <div class="modal-header">
+            <h2 id="operation-alert-title" class="modal-title h5"></h2>
+        </div>
+        <div id="operation-alert-description" class="modal-body"></div>
+        <form method="dialog" class="modal-footer">
+            <button type="submit" class="btn btn-primary" autofocus>{{ __('Fechar') }}</button>
+        </form>
+    </dialog>
     <livewire:diary-alert-manager />
 
     <script src="{{ asset('template/vendor/jquery/jquery.min.js') }}"></script>
@@ -870,7 +885,7 @@
 
         const validationSummary = document.querySelector('[data-validation-summary]');
 
-        if (validationSummary) {
+        if (validationSummary && !validationSummary.hasAttribute('data-operation-alert')) {
             validationSummary.focus();
         }
 
@@ -1005,6 +1020,7 @@
         window.addEventListener('pageshow', () => resetSubmitLoading());
     </script>
     <script src="{{ asset('template/js/sge-form-accessibility.js') }}?v={{ filemtime(public_path('template/js/sge-form-accessibility.js')) }}"></script>
+    <script src="{{ asset('template/js/sge-operation-alert.js') }}?v={{ filemtime(public_path('template/js/sge-operation-alert.js')) }}"></script>
     @stack('scripts')
 </body>
 

@@ -98,7 +98,7 @@ class SchoolController extends Controller
 
         if ($school->roles()->exists()) {
             return redirect()->route('schools.index')
-                ->with('status', __('Não é possível excluir uma escola que possui vínculos cadastrados. Desative a escola se ela não estiver mais em uso.'));
+                ->with('error', __('Não é possível excluir uma escola que possui vínculos cadastrados. Desative a escola se ela não estiver mais em uso.'));
         }
 
         $school->delete();

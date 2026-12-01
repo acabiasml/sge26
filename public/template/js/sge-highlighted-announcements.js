@@ -23,5 +23,9 @@
         });
         dialog.modal('show');
     }
-    window.jQuery(next);
+    window.jQuery(() => {
+        const operationDialog = document.querySelector('.sge-operation-dialog[open]');
+        if (operationDialog) operationDialog.addEventListener('close', next, {once: true});
+        else next();
+    });
 })();

@@ -24,5 +24,5 @@
 </div>
 @endforeach
 @push('scripts')
-<script src="{{ asset('template/js/sge-highlighted-announcements.js') }}"></script>
+<script src="{{ asset('template/js/sge-highlighted-announcements.js') }}?v={{ filemtime(public_path('template/js/sge-highlighted-announcements.js')) }}"></script>
 @endpush
