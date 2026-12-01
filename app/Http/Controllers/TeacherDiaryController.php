@@ -633,7 +633,7 @@ class TeacherDiaryController extends Controller
         $academicYear = $course->academicYear;
         $period = $academicYear->periods()->findOrFail($request->integer('academic_period_id'));
         $this->ensureComponentActiveInPeriod($component, $period);
-        $this->ensurePeriodOpen($schoolClass, $component, $period);
+        $this->ensurePeriodOpen($request, $schoolClass, $component, $period);
         $assignment = SchoolClassComponent::query()->where('school_class_id', $schoolClass->id)->where('curriculum_component_id', $component->id)->firstOrFail();
         $enrollmentIds = $this->activeEnrollments($schoolClass)->pluck('id')->all();
         $attendanceEnrollments = StudentEnrollment::whereIn('id', $enrollmentIds)->get()->keyBy('id');
@@ -817,7 +817,7 @@ class TeacherDiaryController extends Controller
         $course = $component->course()->with('academicYear')->firstOrFail();
         $period = $course->academicYear->periods()->findOrFail($request->integer('academic_period_id'));
         $this->ensureComponentActiveInPeriod($component, $period);
-        $this->ensurePeriodOpen($schoolClass, $component, $period);
+        $this->ensurePeriodOpen($request, $schoolClass, $component, $period);
         $assignment = SchoolClassComponent::query()->where('school_class_id', $schoolClass->id)->where('curriculum_component_id', $component->id)->firstOrFail();
         if ($request->has('delete_dates') || $request->has('restore_dates')) {
             return $this->updateContentDates($request, $schoolClass, $component, $assignment, $period);
@@ -967,7 +967,7 @@ class TeacherDiaryController extends Controller
         $periodId = (int) $request->input('academic_period_id');
         $period = $course->academicYear->periods()->findOrFail($periodId);
         $this->ensureComponentActiveInPeriod($component, $period);
-        $this->ensurePeriodOpen($schoolClass, $component, $period);
+        $this->ensurePeriodOpen($request, $schoolClass, $component, $period);
         $assignment = SchoolClassComponent::query()
             ->where('school_class_id', $schoolClass->id)
             ->where('curriculum_component_id', $component->id)
@@ -1191,7 +1191,7 @@ class TeacherDiaryController extends Controller
         abort_unless($this->teacherCanAccess($request->user()->person_id, $assignment), 403);
     }
 
-    private function ensurePeriodOpen(SchoolClass $schoolClass, CurriculumComponent $component, AcademicPeriod $period): void
+    private function ensurePeriodOpen(Request $request, SchoolClass $schoolClass, CurriculumComponent $component, AcademicPeriod $period): void
     {
         $period->loadMissing('academicYear');
         $this->ensureAcademicYearIsOpen($period->academicYear);
@@ -1202,6 +1202,10 @@ class TeacherDiaryController extends Controller
 
         if ($this->periodIsConsolidated($period)) {
             throw ValidationException::withMessages(['academic_period_id' => __('Este período foi consolidado pela gestão. Reabra o período antes de novos lançamentos.')]);
+        }
+
+        if ($request->user()->canManageSchool($period->academicYear->school_id)) {
+            return;
         }
 
         $confirmed = DiaryPeriodConfirmation::query()->where([

@@ -2698,6 +2698,34 @@ class TeacherDiaryTest extends TestCase
             'contents' => ['2026-03-11' => 'Ajuste posterior.'],
         ])->assertSessionHasErrors('academic_period_id');
 
+        $this->actingAs($manager)->put(route('teacher-diaries.grades.update', [$class, $component]), [
+            'academic_period_id' => $period->id,
+            'scores' => [$assessment->id => [$enrollment->id => 9]],
+        ])->assertSessionHasNoErrors();
+        $this->put(route('teacher-diaries.attendance.batch-update', [$class, $component]), [
+            'academic_period_id' => $period->id,
+            'scheduled_dates' => ['2026-03-11'],
+            'lesson_counts' => ['2026-03-11' => 2],
+            'attendance' => ['2026-03-11' => [$enrollment->id => [1 => '1', 2 => '1']]],
+        ])->assertSessionHasNoErrors();
+        $this->put(route('teacher-diaries.contents.update', [$class, $component]), [
+            'academic_period_id' => $period->id,
+            'selected_dates' => ['2026-03-11'],
+            'contents' => ['2026-03-11' => 'Ajuste posterior pela gestão.'],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('diary_assessment_results', [
+            'diary_assessment_id' => $assessment->id,
+            'student_enrollment_id' => $enrollment->id,
+            'score' => 9,
+            'updated_by_person_id' => $manager->person_id,
+        ]);
+        $attendance = DiaryAttendanceRecord::query()->sole();
+        $this->assertSame(2, $attendance->lesson_count);
+        $this->assertSame(2, $attendance->entries()->sole()->attended_lessons);
+        $this->assertSame('Ajuste posterior pela gestão.', DiaryContent::query()->sole()->content);
+        $this->assertTrue(DiaryPeriodConfirmation::query()->sole()->confirmed);
+
         $this->actingAs($manager)->post(route('teacher-diaries.confirmation.reopen', [$class, $component]), [
             'academic_period_id' => $period->id,
             'reopen_reason' => 'Correção solicitada pela coordenação.',
@@ -2760,6 +2788,11 @@ class TeacherDiaryTest extends TestCase
         ]);
 
         $this->actingAs($teacher)->put(route('teacher-diaries.grades.update', [$class, $component]), [
+            'academic_period_id' => $period->id,
+            'scores' => [$assessment->id => [$enrollment->id => 9]],
+        ])->assertSessionHasErrors('academic_period_id');
+
+        $this->actingAs($manager)->put(route('teacher-diaries.grades.update', [$class, $component]), [
             'academic_period_id' => $period->id,
             'scores' => [$assessment->id => [$enrollment->id => 9]],
         ])->assertSessionHasErrors('academic_period_id');
