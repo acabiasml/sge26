@@ -11,8 +11,8 @@ require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
-$mode = 'dry-run';
-$expected = '';
+$mode = 'apply';
+$expected = 'c75755ef5de684124c42304c50cab67592c6704d9945236a22adc6e4a897fc9e';
 $apply = $mode === 'apply';
 if (! $apply) {
     DB::statement('SET TRANSACTION READ ONLY');
