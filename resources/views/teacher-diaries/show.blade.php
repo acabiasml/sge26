@@ -231,7 +231,9 @@
                             </table>
                             </x-livewire-table>
                         </div>
-                        <button class="btn btn-primary" type="submit" @disabled($activeEnrollmentCount === 0)>{{ __('Salvar notas') }}</button>
+                        <div class="sge-form-actions">
+                            <button class="btn btn-primary" type="submit" @disabled($activeEnrollmentCount === 0)>{{ __('Salvar notas') }}</button>
+                        </div>
                     </form>
                 @endif
             </div>

@@ -298,7 +298,7 @@
                                     </div>
                                     <div class="table-responsive">
                                         <x-livewire-table>
-                                        <table class="table table-sm table-bordered mb-3">
+                                        <table class="table table-sm table-bordered">
                                             <thead>
                                                 <tr>
                                                     <th>{{ __('Estudante') }}</th>
@@ -327,9 +327,11 @@
                                         </table>
                                         </x-livewire-table>
                                     </div>
-                                    <button class="btn btn-primary" type="submit" @disabled($consolidation?->consolidated)>
-                                        <i class="fas fa-save mr-1" aria-hidden="true"></i>{{ __('Salvar comportamento') }}
-                                    </button>
+                                    <div class="sge-form-actions">
+                                        <button class="btn btn-primary" type="submit" @disabled($consolidation?->consolidated)>
+                                            <i class="fas fa-save mr-1" aria-hidden="true"></i>{{ __('Salvar comportamento') }}
+                                        </button>
+                                    </div>
                                     @if($consolidation?->consolidated)
                                         <p class="small text-muted mt-2 mb-0">{{ __('Período consolidado. Reabra o período antes de alterar comportamento.') }}</p>
                                     @endif
