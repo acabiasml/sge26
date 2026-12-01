@@ -3086,5 +3086,14 @@
     "Atos autorizativos": "Atti autorizzativi",
     "Atos autorizativos atualizados.": "Atti autorizzativi aggiornati.",
     "Voltar ao cadastro da escola": "Torna alla scheda della scuola",
-    "Confira o ato, a publicação e a vigência em Atos autorizativos no cadastro da escola. Pendência: :authorization.": "Verifica l’atto, la pubblicazione e la validità negli Atti autorizzativi della scheda della scuola. Da verificare: :authorization."
+    "Confira o ato, a publicação e a vigência em Atos autorizativos no cadastro da escola. Pendência: :authorization.": "Verifica l’atto, la pubblicazione e la validità negli Atti autorizzativi della scheda della scuola. Da verificare: :authorization.",
+    "A emissão do histórico oficial está bloqueada por pendências na ficha do estudante.": "L’emissione del certificato scolastico ufficiale è bloccata perché mancano dati nella scheda dello studente.",
+    "Falta cadastrar o documento de identidade. Confirme a CIN com o CPF cadastrado ou informe o tipo e o número de outro documento oficial com foto. Basta preencher os dados do documento.": "Mancano i dati del documento d’identità. Conferma la CIN usando il CPF registrato oppure indica il tipo e il numero di un altro documento ufficiale con foto. Basta inserire i dati del documento.",
+    "Selecione a nacionalidade.": "Seleziona la nazionalità.",
+    "Informe a data de nascimento.": "Inserisci la data di nascita.",
+    "Informe o município de nascimento.": "Inserisci il comune di nascita.",
+    "Selecione a UF de nascimento.": "Seleziona lo stato federato di nascita.",
+    "Informe o título de eleitor ou o motivo da dispensa.": "Inserisci il numero della tessera elettorale o il motivo dell’esenzione.",
+    "Corrigir dados na ficha do estudante": "Correggi i dati nella scheda dello studente",
+    "Registrar e Imprimir": "Registra e stampa"
 }

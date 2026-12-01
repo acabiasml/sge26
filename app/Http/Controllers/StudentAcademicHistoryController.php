@@ -550,6 +550,7 @@ class StudentAcademicHistoryController extends Controller
         return view('credential-registry.history-prepare', ['person' => $person, 'history' => $history,
             'school' => $history->school, 'version' => HistoryDocumentVersion::of($history),
             'completeness' => $this->issuanceCompleteness($history, $completeness),
+            'identityErrors' => OfficialDocumentCompliance::historyIdentityErrors($person),
             'books' => app(CredentialRegistry::class)->digitalBooks($request->user(), $history->school, 'history')->get(),
             'recent' => IssuedDocument::where('person_id', $person->id)->where('school_id', $history->school_id)
                 ->where('type', 'student-academic-history')->where('payload->student_academic_history_id', $history->id)
@@ -586,6 +587,11 @@ class StudentAcademicHistoryController extends Controller
             return redirect()->route('people.histories.show', [$person, $history])->with('status', $historyCompleteness['message']);
         }
 
+        if ($official && ($identityErrors = OfficialDocumentCompliance::historyIdentityErrors($person))) {
+            throw ValidationException::withMessages($identityErrors)->errorBag('historyIdentity')
+                ->redirectTo(route('people.histories.prepare-official', [$person, $history]));
+        }
+
         if ($official && ($message = OfficialDocumentCompliance::studentMessage($person, $request->boolean('confirm_missing_student_cpf')))) {
             return redirect()->route('people.histories.show', [$person, $history])->with('status', $message);
         }
@@ -609,8 +615,7 @@ class StudentAcademicHistoryController extends Controller
             if (! hash_equals($version, $data['expected_version'])) {
                 throw ValidationException::withMessages(['expected_version' => 'O histórico mudou. Gere outra prévia e confira antes de emitir.']);
             }
-            if ($message = OfficialDocumentCompliance::historyIdentityMessage($person)
-                ?? $authorization['message']) {
+            if ($message = $authorization['message']) {
                 throw ValidationException::withMessages(['document' => $message]);
             }
         }

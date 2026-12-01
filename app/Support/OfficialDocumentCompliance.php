@@ -154,17 +154,37 @@ class OfficialDocumentCompliance
 
     public static function historyIdentityMessage(Person $student): ?string
     {
-        if (blank($student->schoolPhotoIdentification()) || blank($student->nationality) || blank($student->birth_city)
-            || blank($student->birth_state) || ! $student->birth_date) {
-            return __('Confira a identificação com foto, a nacionalidade e os dados de nascimento no cadastro da pessoa.');
+        $errors = self::historyIdentityErrors($student);
+
+        return $errors === [] ? null : implode(' ', $errors);
+    }
+
+    /** @return array<string, string> Mensagens por ID do campo na ficha da pessoa. */
+    public static function historyIdentityErrors(Person $student): array
+    {
+        $errors = [];
+        if (blank($student->schoolPhotoIdentification())) {
+            $errors['school-cin-confirmed'] = __('Falta cadastrar o documento de identidade. Confirme a CIN com o CPF cadastrado ou informe o tipo e o número de outro documento oficial com foto. Basta preencher os dados do documento.');
         }
-        $age = $student->birth_date->age;
-        if ($age >= 18 && $age < 70 && Str::contains(Str::lower(Str::ascii($student->nationality)), 'brasil')
+        if (blank($student->nationality)) {
+            $errors['nationality'] = __('Selecione a nacionalidade.');
+        }
+        if (! $student->birth_date) {
+            $errors['birth_date'] = __('Informe a data de nascimento.');
+        }
+        if (blank($student->birth_city)) {
+            $errors['birth_city'] = __('Informe o município de nascimento.');
+        }
+        if (blank($student->birth_state)) {
+            $errors['birth_state'] = __('Selecione a UF de nascimento.');
+        }
+        $age = $student->birth_date?->age;
+        if ($age >= 18 && $age < 70 && Str::contains(Str::lower(Str::ascii((string) $student->nationality)), 'brasil')
             && blank($student->school_voter_registration) && blank($student->school_voter_exemption)) {
-            return __('Informe o título de eleitor ou o motivo da dispensa na ficha do estudante.');
+            $errors['school_voter_registration'] = __('Informe o título de eleitor ou o motivo da dispensa.');
         }
 
-        return null;
+        return $errors;
     }
 
     public static function schoolMessage(School $school): ?string

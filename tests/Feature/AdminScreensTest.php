@@ -1718,7 +1718,7 @@ class AdminScreensTest extends TestCase
             ->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->assertDatabaseMissing('issued_documents', ['type' => 'student-academic-history']);
         Storage::fake('local');
-        $student->update(['school_cin_confirmed' => true, 'school_gender' => 'Feminino', 'school_voter_registration' => '123456789012']);
+        $student->update(['school_gender' => 'Feminino', 'school_voter_registration' => '123456789012']);
         foreach (['diretor' => 'Diretora de Teste', 'secretário' => 'Secretário de Teste'] as $position => $name) {
             Person::create(['full_name' => $name, 'active' => true])->schoolRoles()->create([
                 'school_id' => $school->id, 'role' => 'gestor', 'position' => $position, 'active' => true,
@@ -1729,18 +1729,41 @@ class AdminScreensTest extends TestCase
             'reference_year' => (int) now()->year, 'first_number' => 1, 'first_folio' => 1,
             'opened_on' => now('America/Cuiaba')->toDateString(), 'opening_term' => 'Abertura do livro de históricos.',
         ]);
-        $preparation = $this->get(route('people.histories.prepare-official', [$student, $history]))->assertOk()
-            ->assertSee('Gerar prévia temporária')->assertSee('Física')->assertSee('Digital')
-            ->assertSee('protocolo de recebimento assinado')->assertSee('HIST-1');
-        $data = ['expected_version' => $preparation->viewData('version'), 'registry_book_id' => $book->id];
+        $prepare = route('people.histories.prepare-official', [$student, $history]);
         $issue = route('people.histories.register-official', [$student, $history]);
+        $editPerson = route('people.edit', $student);
+        $preparation = $this->get($prepare)->assertOk()
+            ->assertSee('A emissão do histórico oficial está bloqueada')
+            ->assertSee('Falta cadastrar o documento de identidade.')
+            ->assertSee('Basta preencher os dados do documento.')
+            ->assertSee('href="'.$editPerson.'#school-cin-confirmed"', false)
+            ->assertDontSee('Selecione a nacionalidade.')
+            ->assertDontSee('Informe o município de nascimento.');
+        $this->get($editPerson)->assertOk()->assertSee('id="school-cin-confirmed"', false);
+        $data = ['expected_version' => $preparation->viewData('version'), 'registry_book_id' => $book->id];
+        $this->post($issue, $data + ['signature_mode' => 'physical', 'issuance_token' => (string) Str::uuid()])
+            ->assertRedirect($prepare)->assertSessionHasErrorsIn('historyIdentity', ['school-cin-confirmed']);
+        $this->assertDatabaseMissing('issued_documents', ['type' => 'student-academic-history']);
+
+        $student->update(['school_cin_confirmed' => true, 'birth_state' => null]);
+        $this->get($prepare)->assertOk()
+            ->assertSee('Selecione a UF de nascimento.')
+            ->assertSee('href="'.$editPerson.'#birth_state"', false)
+            ->assertDontSee('Falta cadastrar o documento de identidade.');
+
+        $student->update(['birth_state' => 'MT']);
+        $preparation = $this->get($prepare)->assertOk()
+            ->assertDontSee('A emissão do histórico oficial está bloqueada')
+            ->assertSee('Gerar prévia temporária')->assertSee('Física')->assertSee('Digital')
+            ->assertSee('Registrar e Imprimir')->assertSee('protocolo de recebimento assinado')->assertSee('HIST-1');
+        $data['expected_version'] = $preparation->viewData('version');
         $this->post($issue, $data + ['signature_mode' => 'physical', 'issuance_token' => (string) Str::uuid()])->assertRedirectContains('/livro-digital/registros/');
         $this->post($issue, $data + ['signature_mode' => 'digital', 'issuance_token' => (string) Str::uuid()])->assertRedirectContains('/livro-digital/registros/');
         $this->assertDatabaseCount('credential_registrations', 2);
         $digital = IssuedDocument::where('type', 'student-academic-history')->latest('id')->firstOrFail();
         $this->assertNotNull($digital->file_sha256);
         $this->get(route('credential-registry.entry', $digital->registration))->assertOk()
-            ->assertSee('VALIDAR do ITI')->assertSee('protocolo assinado');
+            ->assertSee('Abrir PDF original')->assertSee('VALIDAR do ITI')->assertSee('protocolo assinado');
         $this->get(route('credential-registry.original', $digital->registration))->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
         $elementaryEnrollment->update(['transferred_at' => '2025-12-18']);
