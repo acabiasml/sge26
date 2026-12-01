@@ -180,7 +180,7 @@
                         @method('PUT')
                         <input type="hidden" name="academic_period_id" value="{{ $period->id }}">
                         <div class="table-responsive">
-                            <x-livewire-table>
+                            <x-livewire-table per-page="0">
                             <table class="table table-sm table-bordered" style="table-layout:fixed; min-width:{{ 440 + $assessments->count() * 140 }}px">
                                 <colgroup><col style="width:240px">@foreach($assessments as $assessment)<col>@endforeach<col style="width:200px"></colgroup>
                                 <thead>

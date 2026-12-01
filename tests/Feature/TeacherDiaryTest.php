@@ -2292,6 +2292,34 @@ class TeacherDiaryTest extends TestCase
         ]);
     }
 
+    public function test_grade_entry_displays_all_students_without_pagination(): void
+    {
+        [$teacher, , $class, $component, $period] = $this->diaryScenario();
+
+        for ($index = 1; $index <= 10; $index++) {
+            $student = Person::query()->create(['full_name' => "Estudante de Teste {$index}"]);
+            $class->enrollments()->create([
+                'person_id' => $student->id,
+                'enrolled_at' => '2026-02-01',
+                'status' => StudentEnrollment::STATUS_ENROLLED,
+                'type' => StudentEnrollment::TYPE_REGULAR,
+            ])->courses()->attach($component->academic_course_id);
+        }
+
+        $response = $this->actingAs($teacher)
+            ->get(route('teacher-diaries.show', [$class, $component, 'period' => $period->id]))
+            ->assertOk();
+
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+        $xpath = new \DOMXPath($document);
+        $grades = $xpath->query('//section[@id="section-notas"]')->item(0);
+        $this->assertNotNull($grades);
+        $this->assertSame(11, $xpath->query('.//tbody/tr', $grades)->length);
+        $this->assertSame(11, $xpath->query('.//input[starts-with(@name, "scores[") and not(@disabled)]', $grades)->length);
+        $this->assertSame(0, $xpath->query('.//*[contains(@x-data, "sgeTable(")]', $grades)->length);
+    }
+
     public function test_management_configures_assessments_and_teacher_launches_grades_and_attendance(): void
     {
         [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();
