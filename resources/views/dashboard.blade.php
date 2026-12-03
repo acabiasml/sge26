@@ -62,18 +62,6 @@
                         </div>
                         <a class="btn btn-primary" href="{{ route('support.admin.index', ['situacao' => 'waiting']) }}">{{ __('dashboard.open_support_queue') }}</a>
                     </section>
-
-                    @if ($complianceSchools->isNotEmpty())
-                        <section class="sge-home-panel sge-home-stacked" aria-labelledby="home-compliance-title">
-                            <h2 id="home-compliance-title">{{ __('dashboard.school_pending_registrations') }}</h2>
-                            <ul class="sge-home-rows">
-                                @foreach ($complianceSchools as $unit)
-                                    <li><a href="{{ route('data-quality.index', ['school_id' => $unit->school_id]) }}">{{ $unit->school->name }}</a>
-                                        <span>{{ trans_choice('dashboard.pending_registrations', $unit->pending_count) }}</span></li>
-                                @endforeach
-                            </ul>
-                        </section>
-                    @endif
                 @endif
 
                 @if ($manage && $teacherLastAccess !== null)
@@ -159,45 +147,30 @@
                     </section>
                 @endif
 
-                <section class="sge-home-panel sge-home-stacked" aria-labelledby="announcements-heading">
-                    <div class="sge-home-section-heading">
-                        <div class="sge-home-card-heading">
-                            <span class="sge-home-icon" aria-hidden="true"><i class="fas fa-bell"></i></span>
-                            <h2 id="announcements-heading">{{ __('dashboard.unread_announcements') }}</h2>
-                        </div>
-                        <a href="{{ route('announcements.received') }}">{{ __('dashboard.view_announcements') }}</a>
-                    </div>
-                    @foreach ($announcements as $announcement)
-                        <details class="sge-home-notice" data-home-announcement="{{ $announcement->id }}">
-                            <summary>{{ $announcement->title }}<small>{{ $announcement->school?->name ?? __('dashboard.global') }}</small></summary>
-                            <p class="sge-home-notice-body">{{ $announcement->body }}</p>
-                            <form method="POST" action="{{ route('announcements.seen', $announcement) }}">
-                                @csrf
-                                <input type="hidden" name="voltar" value="1">
-                                <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('dashboard.mark_announcement_read') }}</button>
-                            </form>
-                        </details>
-                    @endforeach
-                    <p data-home-announcements-empty @if ($announcements->isNotEmpty()) hidden @endif>{{ __('dashboard.no_unread_announcements') }}</p>
-                </section>
-
-                <section class="sge-home-panel sge-home-stacked" aria-labelledby="home-events-title">
-                    <div class="sge-home-card-heading">
-                        <span class="sge-home-icon" aria-hidden="true"><i class="fas fa-clock"></i></span>
-                        <h2 id="home-events-title">{{ __('dashboard.upcoming_events') }}</h2>
-                    </div>
-                    @if ($upcomingEvents->isNotEmpty())
+                @if ($admin && $complianceSchools->isNotEmpty())
+                    <section class="sge-home-panel sge-home-stacked" aria-labelledby="home-compliance-title">
+                        <h2 id="home-compliance-title">{{ __('dashboard.school_pending_registrations') }}</h2>
                         <ul class="sge-home-rows">
-                            @foreach ($upcomingEvents as $event)
-                                <li><div><strong>{{ $event->title ?: __($event->label()) }}</strong><small>{{ $event->academicYear->school->name }}</small></div>
-                                    <time datetime="{{ $event->date->toDateString() }}">{{ $event->date->format('d/m') }}</time></li>
+                            @foreach ($complianceSchools as $unit)
+                                <li><a href="{{ route('data-quality.index', ['school_id' => $unit->school_id]) }}">{{ $unit->school->name }}</a>
+                                    <span>{{ trans_choice('dashboard.pending_registrations', $unit->pending_count) }}</span></li>
                             @endforeach
                         </ul>
-                    @else
-                        <p>{{ __('dashboard.no_upcoming_events') }}</p>
-                    @endif
-                </section>
+                    </section>
+                @endif
+
+                @unless ($admin)
+                    @include('dashboard._announcements')
+                    @include('dashboard._upcoming-events')
+                @endunless
             </div>
         </div>
+
+        @if ($admin)
+            <div class="sge-home-content sge-home-admin-secondary">
+                @include('dashboard._upcoming-events')
+                @include('dashboard._announcements')
+            </div>
+        @endif
     </div>
 @endsection

@@ -38,12 +38,14 @@
 }
 .sge-home-date i { color: var(--sge-home-accent); font-size: 1rem; }
 .sge-home-date strong { display: block; color: var(--sge-text); font-size: .95rem; }
-.sge-home-content { display: grid; gap: 1rem; align-items: start; }
+.sge-home-content { display: grid; column-gap: 1rem; align-items: start; }
 .sge-home-agenda, .sge-home-work { min-width: 0; }
 .sge-home-agenda { container-type: inline-size; }
 @container (min-width: 55rem) {
     .sge-home-content { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+    .sge-home-admin-secondary { align-items: stretch; }
 }
+.sge-home-admin-secondary > .sge-home-panel { justify-content: flex-start; }
 .sge-home-panel {
     display: flex;
     align-items: center;
