@@ -10,6 +10,9 @@ use App\Models\SupportConversation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Session\DatabaseSessionHandler;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -64,7 +67,7 @@ class SupportChatTest extends TestCase
         ])->assertNoContent();
         $this->assertNotNull($conversation->messages()->findOrFail($replyId)->read_at);
 
-        $this->travel(46)->seconds();
+        $this->travel(91)->seconds();
         $this->getJson($userState)->assertOk()->assertJsonPath('online', false);
     }
 
@@ -252,11 +255,61 @@ class SupportChatTest extends TestCase
         $online = $this->openConversation($requester);
         $this->assertFalse($online->messages()->where('is_automatic', true)->exists());
 
-        $this->travel(46)->seconds();
+        $this->travel(91)->seconds();
         $this->postJson(route('support.user.reply', $conversation), [
             'body' => 'Tem alguma novidade?', 'request_id' => (string) Str::uuid(),
         ])->assertCreated();
         $this->assertSame(2, $conversation->messages()->where('is_automatic', true)->count());
+    }
+
+    public function test_any_page_in_the_administrator_view_can_report_team_presence(): void
+    {
+        $administrator = $this->administrator();
+        $requester = User::factory()->create();
+        $presence = route('support.admin.presence');
+        $profile = route('profile.edit');
+
+        $this->postJson($presence)->assertUnauthorized();
+        $this->actingAs($requester)->get($profile)->assertOk()->assertDontSee('data-support-presence-url');
+        $this->postJson($presence)->assertForbidden();
+
+        $this->actingAs($administrator)->get($profile)->assertOk()->assertSee('data-support-presence-url="'.$presence.'"', false);
+        $lastAccess = $administrator->fresh()->last_access_at;
+        $this->travel(2)->minutes();
+        $this->postJson($presence)->assertNoContent();
+        $this->assertEquals($lastAccess, $administrator->fresh()->last_access_at);
+
+        $this->actingAs($requester)->getJson(route('support.user.state'))->assertOk()->assertJsonPath('online', true);
+        $this->assertFalse($this->openConversation($requester)->messages()->where('is_automatic', true)->exists());
+
+        $this->travel(70)->seconds();
+        $this->actingAs($administrator)->postJson($presence)->assertNoContent();
+        $this->travel(70)->seconds();
+        $this->actingAs($requester)->getJson(route('support.user.state'))->assertOk()->assertJsonPath('online', true);
+        $this->travel(21)->seconds();
+        $this->getJson(route('support.user.state'))->assertOk()->assertJsonPath('online', false);
+    }
+
+    public function test_presence_does_not_renew_the_administrator_login_session(): void
+    {
+        config(['session.driver' => 'database']);
+        $administrator = $this->administrator();
+        $presence = route('support.admin.presence');
+        $sessionId = Str::random(40);
+        $handler = new DatabaseSessionHandler(DB::connection(), 'sessions', config('session.lifetime'), app());
+        $handler->write($sessionId, serialize([Auth::guard('web')->getName() => $administrator->id]));
+        $lastActivity = DB::table('sessions')->where('id', $sessionId)->value('last_activity');
+        $this->withCredentials()->withCookie(config('session.cookie'), $sessionId);
+
+        $this->travel(119)->minutes();
+        $this->postJson($presence)->assertNoContent();
+        $this->assertSame($lastActivity, DB::table('sessions')->where('id', $sessionId)->value('last_activity'));
+
+        Auth::forgetGuards();
+        $this->app['session']->forgetDrivers();
+        $this->app->forgetInstance('session.store');
+        $this->travel(2)->minutes();
+        $this->postJson($presence)->assertUnauthorized();
     }
 
     private function openConversation(User $user): SupportConversation

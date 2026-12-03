@@ -26,7 +26,7 @@ class SupportChatController extends Controller
 
     private const HISTORY_SIZE = 50;
 
-    private const PRESENCE_SECONDS = 45;
+    private const PRESENCE_SECONDS = 90;
 
     public function index(Request $request): View
     {
@@ -249,12 +249,19 @@ class SupportChatController extends Controller
         }
 
         if ($admin && ($data['presence'] ?? false)) {
-            $now = now();
-            DB::table('users')->where('id', $request->user()->id)
-                ->where(fn (QueryBuilder $query) => $query->whereNull('support_available_at')
-                    ->orWhere('support_available_at', '<=', $now->copy()->subSeconds(15)))
-                ->update(['support_available_at' => $now]);
+            return $this->presence($request);
         }
+
+        return response()->noContent();
+    }
+
+    public function presence(Request $request): Response
+    {
+        $now = now();
+        DB::table('users')->where('id', $request->user()->id)
+            ->where(fn (QueryBuilder $query) => $query->whereNull('support_available_at')
+                ->orWhere('support_available_at', '<=', $now->copy()->subSeconds(15)))
+            ->update(['support_available_at' => $now]);
 
         return response()->noContent();
     }

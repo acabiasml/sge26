@@ -27,6 +27,7 @@
     const search = find('[data-search]');
     const filter = find('[data-filter]');
     const alerts = document.querySelector('[data-support-alerts]');
+    const presenceUrl = document.querySelector('[data-support-presence-url]')?.dataset.supportPresenceUrl;
     const dateTime = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'short', timeStyle: 'short' });
     const drafts = new Map();
 
@@ -40,7 +41,8 @@
     let poll = null;
     let sending = false;
     let halted = false;
-    let lastPresence = 0;
+    let presencePending = false;
+    let presenceStopped = false;
     let lastActivity = Date.now();
     let searchDelay;
     let scrollToEnd = false;
@@ -105,6 +107,20 @@
         }
         if (error.status === 413) return labels.files_too_large;
         return error.message && error.status === 422 ? error.message : fallback;
+    }
+
+    async function refreshPresence() {
+        if (!presenceUrl || presencePending || presenceStopped) return;
+
+        presencePending = true;
+        try {
+            await request(presenceUrl, { method: 'POST', data: {}, signal: AbortSignal.timeout(10000) });
+            if (presence && !presence.classList.contains('is-online')) sync({ restart: true });
+        } catch (error) {
+            presenceStopped = [401, 403, 419].includes(error.status);
+        } finally {
+            presencePending = false;
+        }
     }
 
     async function refreshNotifications(restart = false) {
@@ -374,10 +390,8 @@
                 .map((item) => ({ conversation: item.id, through: item.delivery_through }));
             const incoming = data.selected?.messages.findLast((message) => !message.outgoing && !message.read_at);
             const read = incoming && atEnd() && conversationVisible() ? { conversation, through: incoming.id } : null;
-            const reportPresence = admin && Date.now() - lastPresence >= 19000;
-            if (delivered.length || read || reportPresence) {
-                await request('confirmacoes', { method: 'POST', data: { delivered, read, presence: reportPresence }, signal });
-                if (reportPresence) lastPresence = Date.now();
+            if (delivered.length || read) {
+                await request('confirmacoes', { method: 'POST', data: { delivered, read }, signal });
                 if (read) refreshNotifications(true);
             }
         } catch (error) {
@@ -609,12 +623,17 @@
         }
         else {
             activity();
+            refreshPresence();
             sync({ restart: true });
             refreshNotifications(true);
         }
     });
-    window.addEventListener('pageshow', () => sync({ restart: true }));
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) refreshPresence();
+        sync({ restart: true });
+    });
     window.setInterval(sync, 5000);
+    if (presenceUrl) window.setInterval(refreshPresence, 20000);
     window.jQuery?.('#alertsCenter').on('show.bs.modal', () => {
         alertsOpen = true;
         refreshNotifications(true);
@@ -624,6 +643,7 @@
     window.setInterval(refreshNotifications, 20000);
     refreshNotifications();
 
+    refreshPresence();
     if (root.dataset.initialConversation) setView('thread', Number(root.dataset.initialConversation));
     else sync();
 })();

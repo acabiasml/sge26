@@ -7,11 +7,13 @@ use App\Http\Middleware\RecordUserLastAccess;
 use App\Http\Middleware\RecordUserOperationFailures;
 use App\Http\Middleware\RejectRememberedLogin;
 use App\Http\Middleware\SetUserLocale;
+use App\Http\Middleware\StartApplicationSession;
 use App\Support\UserOperationFailureRecorder;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -27,7 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
             SetUserLocale::class,
             RecordUserLastAccess::class,
             RecordUserOperationFailures::class,
-        ]);
+        ], replace: [StartSession::class => StartApplicationSession::class]);
         $middleware->alias([
             'profile.complete' => EnsureProfileIsComplete::class,
         ]);

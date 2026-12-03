@@ -112,6 +112,7 @@ Route::middleware('auth')->controller(SupportChatController::class)->group(funct
     Route::prefix('central-de-atendimento')->name('support.admin.')->middleware('can:manage-support')
         ->group(function () use ($conversationRoutes): void {
             $conversationRoutes();
+            Route::post('/presenca', 'presence')->name('presence');
             Route::patch('/conversas/{conversation}/situacao', 'status')->whereNumber('conversation')->name('status');
         });
 });

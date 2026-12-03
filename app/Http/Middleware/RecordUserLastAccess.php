@@ -16,7 +16,7 @@ class RecordUserLastAccess
         $isApplicationRequest = str_starts_with($action, 'App\\Http\\Controllers\\')
             || $request->routeIs('livewire.update', 'app.livewire.update');
 
-        if ($isApplicationRequest && ! $request->routeIs('support.*.state', 'support.*.receipts', 'support.user.notifications')
+        if ($isApplicationRequest && ! $request->routeIs('support.*.state', 'support.*.receipts', 'support.user.notifications', 'support.admin.presence')
             && ! $request->isMethod('HEAD') && ! $request->isMethod('OPTIONS')
             && ($user = $request->user()) instanceof User) {
             app(UserLastAccess::class)->record($user);
