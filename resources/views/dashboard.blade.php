@@ -20,6 +20,7 @@
         $dateLocale = app()->getLocale() === 'it' ? 'j F' : 'j \d\e F';
         $manage = $user->canManagePeople();
         $admin = $user->isAdministrator();
+        $hasWorkPanels = $manage || $teacherOverview !== null;
     @endphp
 
     <div class="sge-home">
@@ -50,8 +51,11 @@
                     'calendarQuery' => $manage ? request()->only(['docente', 'unidade', 'acesso', 'teacher_access_page']) : [],
                 ])
 
-                @if ($admin)
+                @if ($hasWorkPanels)
                     @include('dashboard._upcoming-events')
+                @endif
+
+                @if ($manage)
                     @include('dashboard._announcements')
                 @endif
             </div>
@@ -164,8 +168,11 @@
                     </section>
                 @endif
 
-                @unless ($admin)
+                @unless ($manage)
                     @include('dashboard._announcements')
+                @endunless
+
+                @unless ($hasWorkPanels)
                     @include('dashboard._upcoming-events')
                 @endunless
             </div>
