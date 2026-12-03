@@ -19,6 +19,7 @@ use App\Models\SchoolClass;
 use App\Models\StudentAcademicHistory;
 use App\Models\StudentEnrollment;
 use App\Models\User;
+use App\Support\CredentialRegistry;
 use App\Support\OfficialDocumentPdf;
 use App\Support\StudentHistoryEditGuard;
 use App\Support\UnifiedStudentHistorySynchronizer;
@@ -1213,7 +1214,7 @@ class AdminScreensTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('dashboard'))
+            ->get(route('dashboard.calendar'))
             ->assertOk()
             ->assertSee('Calendários letivos do mês')
             ->assertSee('Educação Básica 2026')
@@ -1221,7 +1222,9 @@ class AdminScreensTest extends TestCase
             ->assertSee('Aula regular')
             ->assertSee('Ensino Médio 2026')
             ->assertSee('Escola Laura Vicuña')
-            ->assertSee('Conselho de Classe')
+            ->assertSee('Conselho de Classe');
+
+        $this->get(route('dashboard.indicators'))->assertOk()
             ->assertSee('background-color: var(--sge-chart-letivo)', false)
             ->assertDontSee('background-color: var(--sge-chart-conselho-classe)', false);
     }
@@ -1246,7 +1249,7 @@ class AdminScreensTest extends TestCase
         }
 
         $this->actingAs($admin)
-            ->get(route('dashboard', ['calendar_month' => $selectedMonth->format('Y-m')]))
+            ->get(route('dashboard.calendar', ['calendar_month' => $selectedMonth->format('Y-m')]))
             ->assertOk()
             ->assertSee(ucfirst($selectedMonth->translatedFormat('F/Y')))
             ->assertSee('1 dia(s) letivo(s)')
@@ -1268,23 +1271,23 @@ class AdminScreensTest extends TestCase
         ]);
 
         foreach ([[], [], ['calendar_month' => '2026-11']] as $query) {
-            $this->actingAs($admin)->get(route('dashboard', $query))
+            $this->actingAs($admin)->get(route('dashboard.calendar', $query))
                 ->assertOk()
                 ->assertViewHas('calendarMonth', fn ($month) => $month->format('Y-m') === '2026-11')
                 ->assertViewHas('calendarPreviousMonth', fn ($month) => $month?->format('Y-m') === '2026-10')
                 ->assertViewHas('calendarNextMonth', fn ($month) => $month?->format('Y-m') === '2026-12')
-                ->assertSee(route('dashboard', ['calendar_month' => '2026-12']).'#calendar-heading', false);
+                ->assertSee(route('dashboard.calendar', ['calendar_month' => '2026-12']).'#calendar-heading', false);
         }
 
-        $this->get(route('dashboard', ['calendar_month' => '2026-10']))
+        $this->get(route('dashboard.calendar', ['calendar_month' => '2026-10']))
             ->assertOk()
             ->assertViewHas('calendarNextMonth', fn ($month) => $month?->format('Y-m') === '2026-11');
-        $this->get(route('dashboard', ['calendar_month' => '2026-12']))
+        $this->get(route('dashboard.calendar', ['calendar_month' => '2026-12']))
             ->assertOk()
             ->assertViewHas('calendarMonth', fn ($month) => $month->format('Y-m') === '2026-12')
             ->assertViewHas('calendarPreviousMonth', fn ($month) => $month?->format('Y-m') === '2026-11')
             ->assertViewHas('calendarNextMonth', null);
-        $this->get(route('dashboard', ['calendar_month' => '2026-01']))
+        $this->get(route('dashboard.calendar', ['calendar_month' => '2026-01']))
             ->assertOk()
             ->assertViewHas('calendarPreviousMonth', null)
             ->assertViewHas('calendarNextMonth', fn ($month) => $month?->format('Y-m') === '2026-02');
@@ -1296,7 +1299,7 @@ class AdminScreensTest extends TestCase
         $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
 
         foreach ([[], ['calendar_month' => '2026-11']] as $query) {
-            $this->actingAs($admin)->get(route('dashboard', $query))
+            $this->actingAs($admin)->get(route('dashboard.calendar', $query))
                 ->assertOk()
                 ->assertViewHas('calendarMonth', fn ($month) => $month->format('Y-m') === '2026-11')
                 ->assertViewHas('calendarPreviousMonth', null)
@@ -1333,9 +1336,12 @@ class AdminScreensTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('dashboard', ['calendar_month' => $month->format('Y-m')]))
+            ->get(route('dashboard.calendar', ['calendar_month' => $month->format('Y-m')]))
             ->assertOk()
-            ->assertViewHas('monthSchoolDayCount', 1)
+            ->assertViewHas('monthSchoolDayCount', 1);
+
+        $this->get(route('dashboard.indicators', ['calendar_month' => $month->format('Y-m')]))
+            ->assertOk()
             ->assertViewHas('calendarTypeChart', function (array $chart): bool {
                 $counts = array_combine($chart['types'], $chart['values']);
 
@@ -1724,7 +1730,7 @@ class AdminScreensTest extends TestCase
                 'school_id' => $school->id, 'role' => 'gestor', 'position' => $position, 'active' => true,
             ]);
         }
-        $book = app(\App\Support\CredentialRegistry::class)->open($manager, [
+        $book = app(CredentialRegistry::class)->open($manager, [
             'school_id' => $school->id, 'kind' => 'history', 'identifier' => 'HIST-1',
             'reference_year' => (int) now()->year, 'first_number' => 1, 'first_folio' => 1,
             'opened_on' => now('America/Cuiaba')->toDateString(), 'opening_term' => 'Abertura do livro de históricos.',
@@ -2059,7 +2065,7 @@ class AdminScreensTest extends TestCase
             }
 
             $response = $this->actingAs($admin)
-                ->get(route('dashboard'))
+                ->get(route('dashboard.calendar'))
                 ->assertOk()
                 ->assertSee('Aniversariantes desta semana')
                 ->assertSee('19/07 a 25/07');
@@ -2095,7 +2101,7 @@ class AdminScreensTest extends TestCase
         $this->calendarDay($lauraYear, 'Dia da Laura');
 
         $this->actingAs($manager)
-            ->get(route('dashboard'))
+            ->get(route('dashboard.calendar'))
             ->assertOk()
             ->assertSee('Calendário Liceu')
             ->assertSee('Dia do Liceu')
@@ -2117,7 +2123,7 @@ class AdminScreensTest extends TestCase
             $user = $this->userWithRole($role, $liceu->id);
 
             $this->actingAs($user)
-                ->get(route('dashboard'))
+                ->get(route('dashboard.calendar'))
                 ->assertOk()
                 ->assertSee('Calendário do Liceu')
                 ->assertSee('Dia letivo do Liceu')

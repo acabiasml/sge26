@@ -7,6 +7,7 @@ use App\Models\Concerns\HasTitleCaseAttributes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Announcement extends Model
 {
@@ -56,7 +57,23 @@ class Announcement extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        return $query->visibleNow()->when(! $user->isAdministrator(), fn (Builder $query) => $query->where(fn (Builder $query) => $query->whereNull('school_id')->orWhereIn('school_id', $user->visibleSchoolIds())));
+        return $query->visibleNow()->forAudience($user);
+    }
+
+    public function scopeForAudience(Builder $query, User $user): Builder
+    {
+        return $query->when(! $user->isAdministrator(), fn (Builder $query) => $query
+            ->where(fn (Builder $audience) => $audience->whereNull('school_id')->orWhereIn('school_id', $user->visibleSchoolIds())));
+    }
+
+    public function readers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'announcement_reads');
+    }
+
+    public function scopeUnreadBy(Builder $query, User $user): Builder
+    {
+        return $query->whereDoesntHave('readers', fn (Builder $readers) => $readers->whereKey($user->id));
     }
 
     public function scopeVisibleNow(Builder $query): Builder

@@ -3569,21 +3569,29 @@ class TeacherDiaryTest extends TestCase
         $this->get(route('people.pdf', $otherStudent->person_id))->assertForbidden();
     }
 
-    public function test_teacher_dashboard_summarizes_only_current_diary_assignments(): void
+    public function test_teacher_dashboard_links_to_todays_classes_and_diaries_with_pending_entries(): void
     {
-        [$teacher, $year, $class, $component] = $this->diaryScenario();
+        $this->travelTo(CarbonImmutable::parse('2026-03-11 12:00:00', 'America/Cuiaba'));
+        [$teacher, $year, $class, $component, $period] = $this->diaryScenario();
         $otherComponent = $component->course->components()->create(['name' => 'Português', 'active' => true]);
         SchoolClassComponent::query()->create([
             'school_class_id' => $class->id, 'curriculum_component_id' => $otherComponent->id,
             'teacher_person_id' => $teacher->person_id, 'active' => true,
         ]);
         $year->classes()->create(['name' => 'Turma de outro docente', 'active' => true]);
+        DiaryAttendanceRecord::query()->create([
+            'school_class_id' => $class->id, 'curriculum_component_id' => $component->id,
+            'academic_period_id' => $period->id, 'class_date' => '2026-03-11', 'lesson_count' => 2,
+        ]);
 
         $this->actingAs($teacher)->get(route('dashboard'))->assertOk()
-            ->assertViewHas('teacherOverview', fn (array $overview): bool => $overview['schools'] === 1 && $overview['classes'] === 1
-                && $overview['components'] === 2 && $overview['students'] === 1)
-            ->assertSee('Meus diários em andamento')
-            ->assertSee(route('teacher-diaries.show', [$class, $component]));
+            ->assertViewHas('teacherOverview', fn (array $overview): bool => $overview['classesToday']->count() === 1
+                && $overview['pending']->count() === 1 && $overview['pending']->first()['period']->is($period))
+            ->assertSee('Minhas aulas de hoje')
+            ->assertSee(route('teacher-diaries.attendance', [$class, $component]))
+            ->assertSee(route('teacher-diaries.contents', [$class, $component]))
+            ->assertSee(route('teacher-diaries.show', [$class, $component]))
+            ->assertDontSee('Turma de outro docente');
     }
 
     public function test_management_can_issue_individual_progress_report_but_teacher_cannot(): void

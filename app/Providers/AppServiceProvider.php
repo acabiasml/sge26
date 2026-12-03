@@ -22,7 +22,6 @@ use App\Support\AuditLogGroupIndex;
 use App\Support\ListingInitialData;
 use App\Support\UserLastAccess;
 use Illuminate\Auth\Events\Login;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -104,45 +103,29 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            $schoolIds = $user->isAdministrator() ? null : $user->visibleSchoolIds();
-
-            $announcements = Announcement::query()
-                ->with('school')
-                ->visibleNow()
-                ->when($schoolIds !== null, function (Builder $query) use ($schoolIds): void {
-                    $query->where(fn (Builder $query) => $query->whereNull('school_id')->orWhereIn('school_id', $schoolIds));
-                })
-                ->orderByDesc('highlight')
-                ->latest('starts_at')
-                ->limit(5)
-                ->get();
+            $unreadAnnouncements = Announcement::query()->visibleTo($user)->unreadBy($user);
+            $announcements = (clone $unreadAnnouncements)->with('school')
+                ->orderByDesc('highlight')->latest('starts_at')->limit(5)->get();
 
             $shown = session('announcements_presented', []);
-            $highlighted = Announcement::query()->with('school')->visibleTo($user)
+            $highlighted = (clone $unreadAnnouncements)->with('school')
                 ->where('highlight', true)->whereNotIn('id', $shown)
-                ->whereNotExists(function ($query) use ($user): void {
-                    $query->selectRaw('1')->from('announcement_reads')
-                        ->whereColumn('announcement_reads.announcement_id', 'announcements.id')
-                        ->where('user_id', $user->id);
-                })->latest('starts_at')->get();
+                ->latest('starts_at')->get();
             session(['announcements_presented' => array_values(array_unique(array_merge($shown, $highlighted->modelKeys())))]);
             $view->with('highlightedAnnouncements', $highlighted);
 
             $diaryAlerts = $user->hasActiveRole(PersonSchoolRole::ROLE_TEACHER) || $user->hasTeachingDiaries()
                 ? DiaryAlert::query()
-                    ->with(['fromPerson', 'schoolClass', 'component', 'period'])
                     ->where('to_person_id', $user->person_id)
                     ->whereNull('resolved_at')
                     ->whereNull('dismissed_at')
-                    ->latest()
-                    ->limit(5)
-                    ->get()
-                : collect();
+                : null;
 
             $view->with([
                 'topbarAnnouncements' => $announcements,
-                'topbarDiaryAlerts' => $diaryAlerts,
-                'topbarAlertCount' => $announcements->count() + $diaryAlerts->count(),
+                'topbarDiaryAlerts' => $diaryAlerts ? (clone $diaryAlerts)->with(['fromPerson', 'schoolClass', 'component', 'period'])
+                    ->latest()->limit(5)->get() : collect(),
+                'topbarAlertCount' => $unreadAnnouncements->count() + ($diaryAlerts?->count() ?? 0),
             ]);
         });
     }

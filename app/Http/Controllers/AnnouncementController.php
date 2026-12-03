@@ -59,7 +59,20 @@ class AnnouncementController extends Controller
         return redirect()->route('announcements.index')->with('status', __('Recado atualizado com sucesso.'));
     }
 
-    public function seen(Request $request, Announcement $announcement): Response
+    public function received(Request $request): View
+    {
+        $user = $request->user();
+        $readByUser = fn (Builder $readers) => $readers->whereKey($user->id);
+
+        return view('announcements.received', [
+            'announcements' => Announcement::query()->forAudience($user)->with('school')
+                ->where(fn (Builder $query) => $query->visibleNow()->orWhereHas('readers', $readByUser))
+                ->withExists(['readers as was_read' => $readByUser])
+                ->orderBy('was_read')->latest('starts_at')->paginate(15),
+        ]);
+    }
+
+    public function seen(Request $request, Announcement $announcement): Response|RedirectResponse
     {
         abort_unless(Announcement::query()->visibleTo($request->user())->whereKey($announcement->id)->exists(), 403);
         DB::table('announcement_reads')->insertOrIgnore([
@@ -68,7 +81,7 @@ class AnnouncementController extends Controller
             'seen_at' => now(),
         ]);
 
-        return response()->noContent();
+        return $request->boolean('voltar') ? back() : response()->noContent();
     }
 
     private function authorizeEdit(Request $request, Announcement $announcement): void

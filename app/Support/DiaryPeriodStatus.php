@@ -121,7 +121,7 @@ class DiaryPeriodStatus
             ->values();
     }
 
-    private function assignmentIsActiveInPeriod(SchoolClassComponent $assignment, AcademicPeriod $period): bool
+    public function assignmentIsActiveInPeriod(SchoolClassComponent $assignment, AcademicPeriod $period): bool
     {
         $componentActive = $assignment->component?->isActiveInPeriod($period) ?? false;
 

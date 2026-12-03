@@ -4,8 +4,9 @@
 @section('page-title', __('screens.school_years_of', ['school' => $school->name]))
 
 @section('page-actions')
-    <a class="btn btn-sm btn-primary shadow-sm sge-icon-action" href="{{ route('schools.academic-years.create', $school) }}" aria-label="{{ __('screens.register_school_year', ['school' => $school->name]) }}" title="{{ __('screens.new_school_year') }}">
+    <a class="btn btn-sm btn-primary shadow-sm sge-icon-action sge-action-labeled" href="{{ route('schools.academic-years.create', $school) }}" aria-label="{{ __('screens.register_school_year', ['school' => $school->name]) }}" title="{{ __('screens.new_school_year') }}">
         <i class="fas fa-plus" aria-hidden="true"></i>
+        {{ __('screens.new_school_year') }}
     </a>
     <a class="btn btn-sm btn-outline-primary shadow-sm sge-icon-action" href="{{ route('schools.concepts.index', $school) }}" aria-label="{{ __('screens.manage_criteria_of', ['name' => $school->name]) }}" title="{{ __('screens.criteria') }}">
         <i class="fas fa-star-half-alt" aria-hidden="true"></i>

@@ -1,5 +1,5 @@
 @foreach ($highlightedAnnouncements ?? [] as $highlighted)
-<div class="modal fade sge-highlight-modal" id="highlighted-{{ $highlighted->id }}" tabindex="-1" role="dialog" aria-labelledby="highlighted-title-{{ $highlighted->id }}" aria-hidden="true">
+<div class="modal fade sge-highlight-modal" id="highlighted-{{ $highlighted->id }}" data-announcement-id="{{ $highlighted->id }}" tabindex="-1" role="dialog" aria-labelledby="highlighted-title-{{ $highlighted->id }}" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg" role="document">
         <div class="modal-content">
             <div class="modal-header align-items-start">

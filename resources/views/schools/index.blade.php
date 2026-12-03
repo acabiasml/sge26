@@ -5,8 +5,9 @@
 
 @section('page-actions')
     @if (auth()->user()?->canManageSchools())
-        <a class="btn btn-sm btn-primary shadow-sm sge-icon-action" href="{{ route('schools.create') }}" aria-label="{{ __('screens.register_school') }}" title="{{ __('screens.new_school') }}">
+        <a class="btn btn-sm btn-primary shadow-sm sge-icon-action sge-action-labeled" href="{{ route('schools.create') }}" aria-label="{{ __('screens.register_school') }}" title="{{ __('screens.new_school') }}">
             <i class="fas fa-plus" aria-hidden="true"></i>
+            {{ __('screens.register_school') }}
         </a>
     @endif
     <a class="btn btn-sm btn-outline-primary shadow-sm js-current-query-export sge-icon-action" href="{{ route('reports.excel', ['type' => 'schools'] + request()->query()) }}" data-base-href="{{ route('reports.excel', 'schools') }}" aria-label="{{ __('screens.export_filtered_schools_excel') }}" title="{{ __('screens.export_excel') }}">

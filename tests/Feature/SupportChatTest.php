@@ -21,6 +21,23 @@ class SupportChatTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_the_waiting_queue_tracks_the_latest_human_message_in_open_conversations(): void
+    {
+        $requester = User::factory()->create();
+        $conversation = $this->openConversation($requester);
+        $admin = $this->administrator();
+        $waiting = route('support.admin.state', ['status' => 'waiting']);
+
+        $this->actingAs($admin)->getJson($waiting)->assertOk()->assertJsonPath('conversations.0.id', $conversation->id);
+        $this->postJson(route('support.admin.reply', $conversation), ['body' => 'Em atendimento.', 'request_id' => (string) Str::uuid()])->assertCreated();
+        $this->getJson($waiting)->assertOk()->assertJsonCount(0, 'conversations');
+
+        $this->actingAs($requester)->postJson(route('support.user.reply', $conversation), ['body' => 'Tenho mais uma dúvida.', 'request_id' => (string) Str::uuid()])->assertCreated();
+        $this->actingAs($admin)->getJson($waiting)->assertOk()->assertJsonPath('conversations.0.id', $conversation->id);
+        $this->patchJson(route('support.admin.status', $conversation), ['closed' => true])->assertOk();
+        $this->getJson($waiting)->assertOk()->assertJsonCount(0, 'conversations');
+    }
+
     public function test_shared_inbox_tracks_delivery_and_reading_without_revealing_the_administrator(): void
     {
         $requester = User::factory()->create(['name' => 'Usuária de Teste']);

@@ -71,11 +71,6 @@
             </div>
         </div>
         <div class="sge-life-actions">
-            @if ($activeEnrollments->first())
-                <a class="btn btn-sm btn-primary" href="{{ route('enrollments.report-card.show', $activeEnrollments->first()) }}">
-                    <i class="fas fa-chart-line mr-1" aria-hidden="true"></i>{{ __('Boletim atual') }}
-                </a>
-            @endif
             @if ($canManagePerson && $enrollments->first())
                 <a target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" href="{{ route('enrollments.individual-record.pdf', $enrollments->first()) }}">
                     <i class="fas fa-file-alt mr-1" aria-hidden="true"></i>{{ __('Ficha individual') }}
@@ -409,7 +404,14 @@
             </section>
 
             <section id="section-documentos" class="card shadow sge-panel-card mb-4" aria-labelledby="documents-title" data-academic-panel="documentos" role="tabpanel">
-                <div class="sge-panel-header"><div><h2 id="documents-title">{{ __('Documentos emitidos') }}</h2><p>{{ __('Códigos verificáveis associados ao estudante.') }}</p></div></div>
+                <div class="sge-panel-header">
+                    <div><h2 id="documents-title">{{ __('Documentos emitidos') }}</h2><p>{{ __('Códigos verificáveis associados ao estudante.') }}</p></div>
+                    @if ($activeEnrollments->first())
+                        <a class="btn btn-sm btn-primary" href="{{ route('enrollments.report-card.show', $activeEnrollments->first()) }}">
+                            <i class="fas fa-chart-line mr-1" aria-hidden="true"></i>{{ __('Boletim atual') }}
+                        </a>
+                    @endif
+                </div>
                 <div class="card-body">
                     @forelse ($documents as $document)
                         @php($documentInfo = \App\Support\DocumentVerificationPresenter::make($document))

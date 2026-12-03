@@ -1,5 +1,24 @@
 (() => {
     const queue = Array.from(document.querySelectorAll('.sge-highlight-modal'));
+    function updateUnread(id) {
+        document.querySelectorAll('[data-alert-announcement], [data-home-announcement]').forEach(item => {
+            if ((item.dataset.alertAnnouncement ?? item.dataset.homeAnnouncement) === id) item.remove();
+        });
+        const dashboardEmpty = document.querySelector('[data-home-announcements-empty]');
+        if (dashboardEmpty) dashboardEmpty.hidden = Boolean(document.querySelector('[data-home-announcement]'));
+
+        const baseCount = document.querySelector('[data-alerts-count]');
+        const badge = document.querySelector('[data-alerts-badge]');
+        if (!baseCount || !badge) return;
+        const unread = Math.max(0, Number(baseCount.dataset.alertsCount) - 1);
+        const total = Math.max(0, Number(badge.textContent) - 1);
+        baseCount.dataset.alertsCount = unread;
+        baseCount.textContent = total;
+        badge.textContent = total;
+        badge.hidden = total === 0;
+        const empty = document.querySelector('[data-alerts-empty]');
+        if (empty) empty.hidden = total !== 0;
+    }
     function next() {
         const modal = queue.shift();
         if (!modal) return;
@@ -15,6 +34,7 @@
                     headers: {'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json'}
                 });
                 if (!response.ok || response.redirected) throw new Error('save failed');
+                updateUnread(modal.dataset.announcementId);
                 dialog.modal('hide');
             } catch (_) {
                 modal.querySelector('[data-seen-error]').classList.remove('d-none');

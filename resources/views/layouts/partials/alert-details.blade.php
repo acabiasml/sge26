@@ -20,6 +20,7 @@
         'alertDate' => $announcement->starts_at,
         'alertAuthor' => null,
         'alertUrl' => null,
+        'announcement' => $announcement,
     ])
 @endforeach
 @foreach ($topbarDiaryAlerts as $alert)
@@ -30,6 +31,7 @@
         'alertBody' => $alert->message,
         'alertDate' => $alert->created_at,
         'alertAuthor' => $alert->fromPerson?->full_name,
+        'announcement' => null,
         'alertUrl' => route('teacher-diaries.show', [$alert->schoolClass, $alert->component, 'period' => $alert->academic_period_id]),
         'alertSeenUrl' => route('teacher-diaries.alerts.dismiss', $alert),
     ])
@@ -38,7 +40,10 @@
                     <i class="far fa-bell" aria-hidden="true"></i><p>{{ __('navigation.no_active_announcement') }}</p>
                 </div>
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">{{ __('alerts.close') }}</button></div>
+            <div class="modal-footer">
+                <a class="btn btn-outline-primary mr-auto" href="{{ route('announcements.received') }}">{{ __('dashboard.view_announcements') }}</a>
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">{{ __('alerts.close') }}</button>
+            </div>
         </div>
     </div>
 </div>

@@ -353,11 +353,11 @@ O editor também oferece cores e marca-texto, links clicáveis, tachado, sobresc
 
 ## Dashboard, comunicação e relatórios
 
-O dashboard combina indicadores conforme o perfil, recados, aniversariantes e calendário mensal. O menu é organizado em Meu espaço, Gestão escolar, Rotina acadêmica, Documentos, Comunicação e Administração.
+O Início prioriza as tarefas da visão atual. A Administração acompanha o atendimento e os cadastros por escola. A Gestão consulta prazos, diários e acessos. A Docência abre as aulas do dia, a chamada, o conteúdo e os diários com pendências. Estudantes têm atalhos para horário, diário, boletim e vida escolar. A equipe escolar acompanha recados, agenda, mensagens e documentos pessoais. O calendário mensal, com aniversariantes, permanece em **Calendário escolar**. Os gráficos da Administração e da Gestão ficam em **Indicadores**.
 
-Na visão da gestão, o painel recolhível **Acesso dos docentes** mostra o último acesso ao sistema, com data e hora de Mato Grosso. O semáforo distingue até sete dias, mais de sete dias e acessos ainda sem registro. Há busca, filtros por escola e situação e paginação de dez docentes. A gestão consulta somente suas escolas e a administração consulta todas as escolas ativas. O registro começa nesta atualização e é renovado no login e durante a navegação autenticada, sem gerar alterações cadastrais na auditoria.
+Em **Acesso dos docentes**, o resumo mostra quem precisa de acompanhamento e permite abrir as listas por situação. **Ver todos** exibe busca e, quando aplicável, filtro de escola. O indicador registra a última entrada no Beabá, com data e hora de Mato Grosso. A Gestão consulta somente suas escolas e a Administração consulta todas as escolas ativas.
 
-Recados podem ser cadastrados e editados, com público, vigência e destaque. Os destaques ainda não vistos aparecem em um modal central após o login. **Marcar como já visto** salva a leitura por usuário; fechar sem marcar permite a apresentação no próximo acesso.
+Recados podem ser cadastrados e editados, com público, vigência e destaque. O Início e o sininho mostram recados não lidos. **Recados recebidos** reúne os avisos vigentes e os já lidos. Os destaques ainda não vistos aparecem em um modal após o login. **Marcar como já visto** salva a leitura por usuário.
 
 A auditoria apresenta nomes e descrições dos registros e agrupa ações consecutivas do mesmo usuário, tipo e contexto, com intervalo de até cinco minutos entre registros. Chamadas e avaliações distintas permanecem separadas. Cada grupo permite consultar os registros originais e os detalhes das alterações. O agrupamento é feito antes da paginação.
 

@@ -72,7 +72,7 @@
                     || request()->routeIs('people.update')
                     || request()->routeIs('people.contacts.*')
                     || request()->routeIs('people.roles.*');
-                $personalMenuActive = request()->routeIs('profile.*') || request()->routeIs('student-diaries.*') || $ownStudentLifeActive || request()->routeIs('teacher-schedules.*');
+                $personalMenuActive = request()->routeIs('profile.*', 'student-diaries.*', 'teacher-schedules.*', 'dashboard.calendar') || $ownStudentLifeActive;
                 $schoolManagementActive = request()->routeIs('management-substitutions.*', 'technical-programs.*', 'courses.*', 'free-courses.*', 'free-course-certificates.*', 'credential-archive.*') || request()->routeIs('schools.*') || request()->routeIs('academic-years.*') || $peopleRegistryActive;
                 $academicRoutineActive = request()->routeIs('enrollments.*') || request()->routeIs('classes.enrollments.*') || request()->routeIs('attendance-justifications.*') || request()->routeIs('teacher-diaries.*') || request()->routeIs('student-histories.*') || ($studentLifeActive && ! $ownStudentLifeActive);
                 $documentsMenuActive = request()->routeIs('credential-registry.*', 'document-signatures.*') || request()->routeIs('document-issuance.*') || request()->routeIs('official-documents.*') || request()->routeIs('documents.verify', 'documents.verify.*');
@@ -92,7 +92,7 @@
                             <i class="fas fa-id-card" aria-hidden="true"></i>
                             <span>{{ __('navigation.my_profile') }}</span>
                         </a>
-                        <a class="collapse-item" href="{{ route('dashboard') }}#calendar-heading">
+                        <a class="collapse-item {{ request()->routeIs('dashboard.calendar') ? 'active' : '' }}" href="{{ route('dashboard.calendar') }}">
                             <i class="fas fa-calendar-alt" aria-hidden="true"></i>
                             <span>{{ __('navigation.school_calendar') }}</span>
                         </a>
@@ -216,16 +216,25 @@
                 </a>
                 <div id="collapseDocuments" class="collapse {{ $documentsMenuActive ? 'show' : '' }}" aria-labelledby="headingDocuments" data-parent="#accordionSidebar">
                     <div class="bg-white py-2 collapse-inner rounded">
-                            <a class="collapse-item {{ request()->routeIs('document-issuance.*') ? 'active' : '' }}" href="{{ route('document-issuance.index') }}">
-                                <i class="fas fa-print" aria-hidden="true"></i>
-                                <span>{{ __('navigation.issuance_center') }}</span>
-                            </a>
-                            <a class="collapse-item {{ request()->routeIs('official-documents.*') ? 'active' : '' }}" href="{{ route('official-documents.create') }}">
-                                <i class="fas fa-file-signature" aria-hidden="true"></i>
-                                <span>{{ __('Documentos oficiais') }}</span>
-                            </a>
+                        <h6 class="collapse-header">{{ __('dashboard.issue_documents') }}</h6>
+                        <a class="collapse-item {{ request()->routeIs('document-issuance.*') ? 'active' : '' }}" href="{{ route('document-issuance.index') }}">
+                            <i class="fas fa-print" aria-hidden="true"></i>
+                            <span>{{ __('navigation.issuance_center') }}</span>
+                        </a>
+
+                        <h6 class="collapse-header">{{ __('dashboard.sign_documents') }}</h6>
                         <a class="collapse-item {{ request()->routeIs('document-signatures.*') ? 'active' : '' }}" href="{{ route('document-signatures.index') }}"><i class="fas fa-signature" aria-hidden="true"></i><span>{{ __('Assinaturas digitais') }}</span></a>
-                        @if(auth()->user()->canManagePeople())
+
+                        <h6 class="collapse-header">{{ __('dashboard.consult_documents') }}</h6>
+                        @if ($hasStudentArea)
+                            <a class="collapse-item" href="{{ route('people.student-map.show', $currentUser->person_id) }}#section-documentos">
+                                <i class="fas fa-folder-open" aria-hidden="true"></i><span>{{ __('dashboard.personal_documents') }}</span>
+                            </a>
+                        @endif
+                        <a class="collapse-item {{ request()->routeIs('official-documents.*') ? 'active' : '' }}" href="{{ route('official-documents.create') }}">
+                            <i class="fas fa-file-signature" aria-hidden="true"></i><span>{{ __('Documentos oficiais') }}</span>
+                        </a>
+                        @if ($canManagePeople)
                             <a class="collapse-item {{ request()->routeIs('credential-registry.*') ? 'active' : '' }}" href="{{ route('credential-registry.index') }}"><i class="fas fa-book" aria-hidden="true"></i><span>{{ __('Livro Digital') }}</span></a>
                         @endif
                         <a class="collapse-item {{ request()->routeIs('documents.verify', 'documents.verify.*') ? 'active' : '' }}" href="{{ route('documents.verify.form') }}">
@@ -245,11 +254,17 @@
                 </a>
             </div>
 
+            <div class="nav-item {{ request()->routeIs('announcements.received') ? 'active' : '' }}">
+                <a class="nav-link" href="{{ route('announcements.received') }}">
+                    <i class="fas fa-fw fa-bullhorn" aria-hidden="true"></i>
+                    <span>{{ __($canManagePeople ? 'dashboard.received_announcements' : 'navigation.announcements') }}</span>
+                </a>
+            </div>
             @if ($canManagePeople)
-                <div class="nav-item {{ request()->routeIs('announcements.*') ? 'active' : '' }}">
+                <div class="nav-item {{ request()->routeIs('announcements.*') && ! request()->routeIs('announcements.received') ? 'active' : '' }}">
                     <a class="nav-link" href="{{ route('announcements.index') }}">
-                        <i class="fas fa-fw fa-bullhorn" aria-hidden="true"></i>
-                        <span>{{ __('navigation.announcements') }}</span>
+                        <i class="fas fa-fw fa-edit" aria-hidden="true"></i>
+                        <span>{{ __('dashboard.manage_announcements') }}</span>
                     </a>
                 </div>
             @endif

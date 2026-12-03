@@ -9,6 +9,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 final class TeacherLastAccessOverview
 {
@@ -52,7 +53,7 @@ final class TeacherLastAccessOverview
         $filters = $request->validate([
             'docente' => ['nullable', 'string', 'max:120'],
             'unidade' => ['nullable', 'integer'],
-            'acesso' => ['nullable', 'in:all,recent,overdue,missing'],
+            'acesso' => ['nullable', 'in:all,lista,recent,overdue,missing'],
             'teacher_access_page' => ['nullable', 'integer', 'min:1'],
         ]);
         $schools = School::query()->where('active', true)
@@ -80,6 +81,24 @@ final class TeacherLastAccessOverview
         $recentCount = (clone $query)->whereHas('user', $recent)->count();
         $missingCount = (clone $query)->whereDoesntHave('user', $known)->count();
 
+        $row = function (Person $person) use ($cutoff): array {
+            $lastAccess = $person->teacher_last_access_at !== null
+                ? CarbonImmutable::parse($person->teacher_last_access_at, config('app.timezone')) : null;
+
+            return [
+                'person' => $person,
+                'schools' => $person->schoolRoles->pluck('school.name')->filter()->unique()->sort()->values(),
+                'last_access_at' => $lastAccess,
+                'status' => $lastAccess === null ? 'missing' : ($lastAccess->lt($cutoff) ? 'overdue' : 'recent'),
+                'has_account' => (bool) $person->teacher_has_account,
+            ];
+        };
+        $page = $filters['teacher_access_page'] ?? LengthAwarePaginator::resolveCurrentPage('teacher_access_page');
+        $expanded = $status !== 'all' || $search !== '' || $schoolId !== null || $page > 1;
+        $preview = ! $expanded
+            ? (clone $query)->whereDoesntHave('user', $recent)->orderBy('teacher_last_access_at')->orderBy('full_name')->limit(3)->get()->map($row)
+            : collect();
+
         match ($status) {
             'recent' => $query->whereHas('user', $recent),
             'overdue' => $query->whereHas('user', $known)->whereDoesntHave('user', $recent),
@@ -87,23 +106,11 @@ final class TeacherLastAccessOverview
             default => $query,
         };
 
-        $teachers = $query->orderBy('full_name')->paginate(10, ['*'], 'teacher_access_page')
-            ->withQueryString()->fragment('teacher-access')
-            ->through(function (Person $person) use ($cutoff): array {
-                $lastAccess = $person->teacher_last_access_at !== null
-                    ? CarbonImmutable::parse($person->teacher_last_access_at, config('app.timezone')) : null;
-
-                return [
-                    'person' => $person,
-                    'schools' => $person->schoolRoles->pluck('school.name')->filter()->unique()->sort()->values(),
-                    'last_access_at' => $lastAccess,
-                    'status' => $lastAccess === null ? 'missing' : ($lastAccess->lt($cutoff) ? 'overdue' : 'recent'),
-                    'has_account' => (bool) $person->teacher_has_account,
-                ];
-            });
+        $teachers = $expanded ? $query->orderBy('full_name')->paginate(10, ['*'], 'teacher_access_page')
+            ->withQueryString()->fragment('teacher-access')->through($row) : null;
 
         return [
-            'teachers' => $teachers, 'schools' => $schools, 'school_id' => $schoolId,
+            'teachers' => $teachers, 'preview' => $preview, 'expanded' => $expanded, 'schools' => $schools, 'school_id' => $schoolId,
             'search' => $search, 'status' => $status,
             'summary' => ['total' => $total, 'recent' => $recentCount, 'missing' => $missingCount,
                 'overdue' => $total - $recentCount - $missingCount],

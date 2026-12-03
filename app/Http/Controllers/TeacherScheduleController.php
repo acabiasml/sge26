@@ -4,14 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\IssuedDocument;
 use App\Models\PersonSchoolRole;
-use App\Models\SchoolClassComponent;
 use App\Models\SchoolClassScheduleSlot;
 use App\Support\PdfLetterhead;
 use App\Support\PdfMetadata;
+use App\Support\TeacherAccess;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,7 +22,7 @@ class TeacherScheduleController extends Controller
         $personId = $request->user()->person_id;
 
         return view('teacher-schedules.index', [
-            'slots' => $this->slotsForTeacher($personId),
+            'slots' => TeacherAccess::scheduleSlots($personId),
             'weekdays' => SchoolClassScheduleSlot::WEEKDAY_LABELS,
         ]);
     }
@@ -33,7 +31,7 @@ class TeacherScheduleController extends Controller
     {
         $this->authorizeTeacherView($request);
         $person = $request->user()->person;
-        $slots = $this->slotsForTeacher($request->user()->person_id);
+        $slots = TeacherAccess::scheduleSlots($request->user()->person_id);
         $school = $slots->first()?->schedule?->schoolClass?->academicYear?->school;
         $issuedDocument = $this->issuedDocument($request, $school?->id, $slots->count());
 
@@ -47,53 +45,6 @@ class TeacherScheduleController extends Controller
         ])->setPaper('a4', 'landscape');
 
         return PdfMetadata::stream($pdf, 'beaba-meu-horario-'.now()->format('Ymd-His').'.pdf');
-    }
-
-    private function slotsForTeacher(?int $personId): Collection
-    {
-        if (! $personId) {
-            return collect();
-        }
-
-        $assignmentIds = SchoolClassComponent::query()
-            ->where('active', true)
-            ->where(function (Builder $query) use ($personId): void {
-                $query->where('teacher_person_id', $personId)
-                    ->orWhereHas('substitutions', function (Builder $substitutions) use ($personId): void {
-                        $substitutions
-                            ->where('substitute_teacher_person_id', $personId)
-                            ->whereDate('starts_at', '<=', now()->toDateString())
-                            ->where(function (Builder $ends): void {
-                                $ends->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString());
-                            });
-                    });
-            })
-            ->pluck('id');
-
-        return SchoolClassScheduleSlot::query()
-            ->with([
-                'schedule.schoolClass.academicYear.school',
-                'componentAssignment.component.course',
-                'componentAssignment.teacher',
-            ])
-            ->where('type', SchoolClassScheduleSlot::TYPE_CLASS)
-            ->whereIn('school_class_component_id', $assignmentIds)
-            ->get()
-            ->filter(function (SchoolClassScheduleSlot $slot): bool {
-                $schedule = $slot->schedule;
-                $academicYear = $schedule?->schoolClass?->academicYear;
-
-                return $academicYear?->approved_at !== null
-                    && (bool) $academicYear->active
-                    && $schedule->starts_at <= now()
-                    && ($schedule->ends_at === null || $schedule->ends_at >= now());
-            })
-            ->sortBy([
-                ['weekday', 'asc'],
-                ['starts_at', 'asc'],
-                ['schedule.schoolClass.name', 'asc'],
-            ])
-            ->values();
     }
 
     private function authorizeTeacherView(Request $request): void

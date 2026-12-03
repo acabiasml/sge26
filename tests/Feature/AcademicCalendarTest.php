@@ -9,7 +9,6 @@ use App\Models\AcademicCourse;
 use App\Models\AcademicPeriodDiaryConsolidation;
 use App\Models\AcademicYear;
 use App\Models\Announcement;
-use App\Models\AuditLog;
 use App\Models\CalendarDay;
 use App\Models\CurriculumComponent;
 use App\Models\DiaryAssessment;
@@ -26,11 +25,13 @@ use App\Models\User;
 use App\Support\AcademicCalendarGrid;
 use App\Support\AcademicStructureValidator;
 use App\Support\AcademicYearClosureStatus;
+use App\Support\CredentialRegistry;
 use App\Support\CurriculumCatalog;
-use App\Support\DashboardShortcuts;
 use App\Support\HistoryCatalogIntegrator;
+use App\Support\SchoolRecordPdf;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use ReflectionMethod;
 use Tests\TestCase;
@@ -39,29 +40,23 @@ class AcademicCalendarTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_dashboard_shortcuts_prioritize_current_periods_and_personal_audit_without_leaking_other_schools(): void
+    public function test_dashboard_groups_periods_under_one_shortcut_and_keeps_role_based_actions(): void
     {
         $this->travelTo(Carbon::parse('2026-10-07'));
-        $year = $this->academicYear();
-        $otherYear = $this->academicYear();
-        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id);
-        $defaults = [
-            ['url' => route('teacher-diaries.index'), 'label' => 'Diários', 'description' => '', 'icon' => 'fa-book'],
-            ['url' => route('enrollments.index'), 'label' => 'Matrículas', 'description' => '', 'icon' => 'fa-users'],
-        ];
-        AuditLog::query()->create(['actor_user_id' => $manager->id, 'actor_role' => PersonSchoolRole::ROLE_MANAGER,
-            'auditable_type' => StudentEnrollment::class, 'auditable_id' => 1, 'action' => 'created', 'school_id' => $year->school_id]);
-        $shortcuts = collect(DashboardShortcuts::make($manager, $defaults));
-        $this->assertCount(4, $shortcuts);
-        $this->assertSame(route('academic-years.periods.index', $year), $shortcuts[0]['url']);
-        $this->assertSame(route('enrollments.index'), $shortcuts[1]['url']);
-        $this->assertFalse($shortcuts->contains('url', route('academic-years.periods.index', $otherYear)));
-        $student = $this->userWithRole(PersonSchoolRole::ROLE_STUDENT, $year->school_id, 'shortcuts-student@ctjj.org');
-        $studentLinks = DashboardShortcuts::make($student, [
-            ['url' => route('profile.edit'), 'label' => 'Perfil', 'description' => '', 'icon' => 'fa-user'],
-        ]);
-        $this->assertCount(1, $studentLinks);
-        $this->assertSame(route('profile.edit'), $studentLinks[0]['url']);
+        $years = collect(range(1, 4))->map(fn () => $this->academicYear());
+        $ownYear = $years->first();
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $ownYear->school_id);
+        $administrator = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR, $ownYear->school_id, 'admin-atalhos@ctjj.org');
+
+        $response = $this->actingAs($administrator)->get(route('dashboard'))->assertOk()
+            ->assertSee('Ver fila de atendimento')->assertSee('sge-home-periods', false);
+        foreach ($years as $year) {
+            $response->assertSee(route('academic-years.periods.index', $year));
+        }
+
+        $this->actingAs($manager)->get(route('dashboard'))->assertOk()
+            ->assertSee(route('enrollments.index'))->assertSee(route('academic-years.periods.index', $ownYear))
+            ->assertDontSee(route('academic-years.periods.index', $years->last()));
     }
 
     public function test_class_student_contacts_pdf_is_scoped_and_includes_only_enrolled_students(): void
@@ -2844,15 +2839,15 @@ class AcademicCalendarTest extends TestCase
     private function recordReclassification(User $user, StudentEnrollment $enrollment, AcademicCourse $course, string $date = '2026-03-01'): int
     {
         $school = $course->academicYear->school;
-        $registry = app(\App\Support\CredentialRegistry::class);
+        $registry = app(CredentialRegistry::class);
         $book = $registry->open($user, ['school_id' => $school->id, 'kind' => 'special-process',
-            'identifier' => 'PROC-'.\Illuminate\Support\Str::uuid(), 'reference_year' => (int) now('America/Cuiaba')->year,
+            'identifier' => 'PROC-'.Str::uuid(), 'reference_year' => (int) now('America/Cuiaba')->year,
             'first_number' => 1, 'first_folio' => 1, 'opened_on' => now('America/Cuiaba')->toDateString(), 'opening_term' => 'Abertura para teste.']);
         $pdf = "%PDF-1.4\nTeste de registro";
-        $document = app(\App\Support\SchoolRecordPdf::class)->issue($user, $school, 'school-special-process', $enrollment->person_id,
+        $document = app(SchoolRecordPdf::class)->issue($user, $school, 'school-special-process', $enrollment->person_id,
             ['title' => 'Processo especial', 'enrollment_id' => $enrollment->id, 'process_kind' => 'reclassification',
                 'reclassification_decision' => 'approved', 'reclassification_target_course_id' => $course->id, 'act_date' => $date],
-            ['registry_book_id' => $book->id, 'signature_mode' => 'physical', 'issuance_token' => (string) \Illuminate\Support\Str::uuid()],
+            ['registry_book_id' => $book->id, 'signature_mode' => 'physical', 'issuance_token' => (string) Str::uuid()],
             fn () => $pdf, evidence: ['signed_process_summary' => $pdf, 'supporting_document' => $pdf]);
 
         return $document->registration->id;

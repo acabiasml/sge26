@@ -290,6 +290,8 @@
 }
 
 @media (max-width: 767.98px) {
+    .support-chat-launcher { width: 2.75rem; height: 2.75rem; justify-content: center; padding: 0; }
+    .support-chat-launcher span { display: none; }
     .support-chat:not(.support-chat--widget) .support-chat-layout { grid-template-columns: minmax(0, 1fr); }
     .support-chat:not(.support-chat--widget) .support-chat-panel { height: clamp(22rem, calc(100dvh - 10rem), 43rem); }
     .support-chat:not(.support-chat--widget)[data-view="list"] .support-chat-main,

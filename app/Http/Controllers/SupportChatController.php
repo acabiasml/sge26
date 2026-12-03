@@ -30,10 +30,10 @@ class SupportChatController extends Controller
 
     public function index(Request $request): View
     {
-        $data = $request->validate(['conversa' => ['nullable', 'integer', 'min:1']]);
+        $data = $request->validate(['conversa' => ['nullable', 'integer', 'min:1'], 'situacao' => ['nullable', 'in:waiting']]);
         $conversation = isset($data['conversa']) ? $this->conversations($request)->findOrFail($data['conversa']) : null;
 
-        return view('support.index', ['admin' => $this->isCentral($request), 'conversation' => $conversation]);
+        return view('support.index', ['admin' => $this->isCentral($request), 'conversation' => $conversation, 'initialStatus' => $data['situacao'] ?? null]);
     }
 
     public function state(Request $request): JsonResponse
@@ -41,7 +41,7 @@ class SupportChatController extends Controller
         $data = $request->validate([
             'conversation' => ['nullable', 'integer', 'min:1'],
             'page' => ['nullable', 'integer', 'min:1'],
-            'status' => ['nullable', 'in:open,closed'],
+            'status' => ['nullable', 'in:open,closed,waiting'],
             'q' => ['nullable', 'string', 'max:120'],
         ]);
 
@@ -56,6 +56,7 @@ class SupportChatController extends Controller
             ->withMax(['messages as delivery_through' => fn (Builder $query) => $incoming($query)->whereNull('delivered_at')], 'id')
             ->when(($data['status'] ?? null) === 'open', fn (Builder $query) => $query->whereNull('closed_at'))
             ->when(($data['status'] ?? null) === 'closed', fn (Builder $query) => $query->whereNotNull('closed_at'))
+            ->when($admin && ($data['status'] ?? null) === 'waiting', fn (Builder $query) => $query->awaitingReply())
             ->when($search !== '', function (Builder $query) use ($admin, $search): void {
                 $query->where(function (Builder $query) use ($admin, $search): void {
                     $query->whereLike('subject', '%'.$search.'%');

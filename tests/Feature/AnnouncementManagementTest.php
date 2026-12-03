@@ -83,4 +83,20 @@ class AnnouncementManagementTest extends TestCase
             $this->postJson(route('announcements.seen', $announcement))->assertForbidden();
         }
     }
+
+    public function test_read_announcements_leave_the_bell_and_home_but_remain_in_received_announcements(): void
+    {
+        $school = School::create(['name' => 'Escola A']);
+        $other = School::create(['name' => 'Escola B']);
+        $user = $this->manager($school);
+        $own = $this->announcement(['school_id' => $school->id, 'highlight' => false]);
+        $this->announcement(['school_id' => $other->id, 'title' => 'Aviso restrito', 'highlight' => false]);
+
+        $this->actingAs($user)->get(route('dashboard'))->assertOk()
+            ->assertSee('data-alerts-count="1"', false)->assertSee('Aviso Importante')->assertDontSee('Aviso Restrito');
+        $this->from(route('dashboard'))->post(route('announcements.seen', $own), ['voltar' => 1])->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertOk()->assertSee('data-alerts-count="0"', false)->assertDontSee('Aviso Importante');
+        $own->update(['ends_at' => now()->subSecond()]);
+        $this->get(route('announcements.received'))->assertOk()->assertSee('Aviso Importante')->assertDontSee('Aviso Restrito');
+    }
 }

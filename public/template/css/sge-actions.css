@@ -8,6 +8,13 @@ html button.dropdown-item {
 }
 html .btn { max-width: 100%; white-space: normal; }
 .sge-action-buttons { gap: .5rem; }
+.sge-page-actions .sge-icon-action.sge-action-labeled {
+    width: auto;
+    height: auto;
+    padding: .35rem .75rem !important;
+    gap: .4rem;
+    font-weight: 700;
+}
 
 /* Cada variante usa um par do tema em repouso, hover, foco e pressionamento. */
 html[data-theme][data-theme-family] .btn {
@@ -105,6 +112,7 @@ html[data-theme][data-theme-family] .topbar .badge-counter {
     background: var(--sge-orange-dark) !important;
     color: var(--sge-on-accent) !important;
 }
+html .topbar .badge-counter[hidden] { display: none !important; }
 
 /* Mantém o campo e sua ação próximos, sem colunas vazias entre eles. */
 .sge-listing-search {

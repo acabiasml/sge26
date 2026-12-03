@@ -1,4 +1,4 @@
-<details class="sge-alert-entry" id="{{ $modalId }}">
+<details class="sge-alert-entry" id="{{ $modalId }}" @if ($announcement ?? null) data-alert-announcement="{{ $announcement->id }}" @endif>
     <summary>
         <span class="sge-alert-preview-icon"><i class="fas {{ $alertUrl ? 'fa-book-open' : 'fa-bullhorn' }}" aria-hidden="true"></i></span>
         <span class="sge-alert-preview-copy">
@@ -20,6 +20,13 @@
                 @csrf
                 @method('PATCH')
                 <button type="submit" class="btn btn-outline-primary mt-3">{{ __('Já visto') }}</button>
+            </form>
+        @endif
+        @if (($announcement ?? null) && ! $announcement->was_read)
+            <form method="POST" action="{{ route('announcements.seen', $announcement) }}">
+                @csrf
+                <input type="hidden" name="voltar" value="1">
+                <button type="submit" class="btn btn-outline-primary mt-3">{{ __('dashboard.mark_announcement_read') }}</button>
             </form>
         @endif
     </div>

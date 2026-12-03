@@ -12,7 +12,7 @@
     data-max-bytes="{{ \App\Models\SupportAttachment::MAX_KILOBYTES * 1024 }}"
     data-view="{{ $isCentral ? 'list' : 'choose' }}" data-no-failure-monitor>
     @if ($isWidget)
-        <button type="button" class="support-chat-launcher" data-action="toggle"
+        <button type="button" class="support-chat-launcher" data-action="toggle" aria-label="{{ __('support.launcher') }}"
             aria-controls="{{ $chatId }}-panel" aria-expanded="false">
             <i class="fas fa-comment-dots" aria-hidden="true"></i>
             <span>{{ __('support.launcher') }}</span>
@@ -57,6 +57,7 @@
                         <select class="form-control" id="{{ $chatId }}-filter" data-filter>
                             <option value="">{{ __('support.all') }}</option>
                             <option value="open">{{ __('support.open_only') }}</option>
+                            <option value="waiting" @selected(($initialStatus ?? null) === 'waiting')>{{ __('dashboard.only_waiting_support') }}</option>
                             <option value="closed">{{ __('support.closed_only') }}</option>
                         </select>
                     </div>

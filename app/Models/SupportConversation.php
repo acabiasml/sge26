@@ -31,4 +31,9 @@ class SupportConversation extends Model
     {
         return $this->messages()->one()->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('is_automatic', false));
     }
+
+    public function scopeAwaitingReply(Builder $query): Builder
+    {
+        return $query->whereNull('closed_at')->whereHas('latestMessage', fn (Builder $message) => $message->where('from_support', false));
+    }
 }

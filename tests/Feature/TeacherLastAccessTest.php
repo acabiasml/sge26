@@ -85,7 +85,8 @@ class TeacherLastAccessTest extends TestCase
         $response = $this->actingAs($manager)->get(route('dashboard'))->assertOk();
         $overview = $response->viewData('teacherLastAccess');
         $this->assertSame(1, $overview['summary']['total']);
-        $this->assertSame(['Escola Visível'], $overview['teachers']->first()['schools']->all());
+        $this->assertSame(['Escola Visível'], $overview['preview']->first()['schools']->all());
+        $this->assertNull($overview['teachers']);
         $response->assertSee('Docente Compartilhada')->assertDontSee('Docente Restrita')->assertDontSee('Docente Inativa');
         $this->get(route('dashboard', ['unidade' => $other->id]))->assertForbidden();
     }
@@ -104,7 +105,7 @@ class TeacherLastAccessTest extends TestCase
         $multi = $this->account('E Duas contas', PersonSchoolRole::ROLE_TEACHER, $school);
         $multi->forceFill(['last_access_at' => now()->subDays(9)])->save();
         User::factory()->create(['person_id' => $multi->person_id, 'last_access_at' => now()->subDay()]);
-        $response = $this->actingAs($manager)->get(route('dashboard'))->assertOk();
+        $response = $this->actingAs($manager)->get(route('dashboard', ['acesso' => 'lista']))->assertOk();
         $overview = $response->viewData('teacherLastAccess');
         $this->assertSame(['total' => 5, 'recent' => 2, 'missing' => 2, 'overdue' => 1], $overview['summary']);
         $this->assertSame(['recent', 'overdue', 'missing', 'missing', 'recent'], $overview['teachers']->pluck('status')->all());
@@ -129,7 +130,7 @@ class TeacherLastAccessTest extends TestCase
         $this->assertSame(12, $teachers->total());
         $this->assertCount(10, $teachers);
         $this->assertSame('Docente 01', $teachers->first()['person']->full_name);
-        $response->assertSee('sge-teacher-access mb-4"  open', false);
+        $response->assertSee('Buscar docente')->assertSee('Voltar ao resumo');
         $this->get(route('dashboard', ['unidade' => $school->id, 'teacher_access_page' => 2]))->assertOk()
             ->assertViewHas('teacherLastAccess', fn ($access) => $access['teachers']->count() === 2 && $access['teachers']->first()['person']->full_name === 'Docente 11');
         $this->get(route('dashboard', ['docente' => 'Outro']))->assertOk()
@@ -170,7 +171,7 @@ class TeacherLastAccessTest extends TestCase
         }
         $dual = $this->account('Gestora docente', PersonSchoolRole::ROLE_MANAGER, $school);
         $dual->person->schoolRoles()->create(['school_id' => $school->id, 'role' => PersonSchoolRole::ROLE_TEACHER, 'active' => true]);
-        $this->actingAs($dual)->get(route('dashboard'))->assertOk()
+        $this->actingAs($dual)->get(route('dashboard', ['acesso' => 'lista']))->assertOk()
             ->assertViewHas('teacherLastAccess', fn ($access) => $access['teachers']->first()['last_access_at']->equalTo(now()));
         $this->patch(route('role-view.update'), ['role_view' => PersonSchoolRole::ROLE_TEACHER])->assertRedirect();
         $this->get(route('dashboard'))->assertOk()->assertViewHas('teacherLastAccess', null)->assertDontSee('id="teacher-access"', false);
@@ -188,6 +189,8 @@ class TeacherLastAccessTest extends TestCase
         $this->actingAs($manager);
 
         Livewire::test(ScreenListing::class, ['screen' => 'teacher-access'])
+            ->assertSee('Para acompanhar')->assertDontSee('Buscar docente')
+            ->call('selectFilter', 'acesso', 'lista')
             ->assertSee('Docente 01')->assertDontSee('Docente 11')
             ->assertSee('teacher_access_page', false)
             ->call('gotoPage', 2, 'teacher_access_page')

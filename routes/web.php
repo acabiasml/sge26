@@ -81,6 +81,8 @@ Route::get('/documentos/verificar/{code}', [ReportController::class, 'verify'])-
 Route::view('/documentos/emissao-urgente', 'reports.credential-priority')->name('documents.credential-priority');
 
 Route::get('/dashboard', DashboardController::class)->middleware(['auth', 'profile.complete'])->name('dashboard');
+Route::get('/calendario-escolar', [DashboardController::class, 'calendar'])->middleware(['auth', 'profile.complete'])->name('dashboard.calendar');
+Route::get('/indicadores', [DashboardController::class, 'indicators'])->middleware(['auth', 'profile.complete'])->name('dashboard.indicators');
 
 Route::get('/meu-cadastro', [ProfileController::class, 'edit'])->middleware('auth')->name('profile.edit');
 Route::put('/meu-cadastro', [ProfileController::class, 'update'])->middleware('auth')->name('profile.update');
@@ -89,6 +91,7 @@ Route::patch('/visao', [RoleViewController::class, 'update'])->middleware('auth'
 Route::patch('/idioma', [LocaleController::class, 'update'])->middleware('auth')->name('locale.update');
 
 Route::post('recados/{announcement}/visto', [AnnouncementController::class, 'seen'])->middleware('auth')->name('announcements.seen');
+Route::get('recados/recebidos', [AnnouncementController::class, 'received'])->middleware('auth')->name('announcements.received');
 
 Route::post('operacoes/falhas', [UserOperationFailureController::class, 'store'])->middleware(['auth', 'throttle:60,1'])->name('operation-failures.store');
 

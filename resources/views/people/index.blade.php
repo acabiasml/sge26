@@ -4,8 +4,9 @@
 @section('page-title', __('screens.people'))
 
 @section('page-actions')
-    <a class="btn btn-sm btn-primary shadow-sm sge-icon-action" href="{{ route('people.create') }}" aria-label="{{ __('screens.register_person') }}" title="{{ __('screens.new_person') }}">
+    <a class="btn btn-sm btn-primary shadow-sm sge-icon-action sge-action-labeled" href="{{ route('people.create') }}" aria-label="{{ __('screens.register_person') }}" title="{{ __('screens.new_person') }}">
         <i class="fas fa-plus" aria-hidden="true"></i>
+        {{ __('screens.register_person') }}
     </a>
     <a class="btn btn-sm btn-outline-primary shadow-sm js-current-query-export sge-icon-action" href="{{ route('reports.excel', ['type' => 'people'] + request()->query()) }}" data-base-href="{{ route('reports.excel', 'people') }}" aria-label="{{ __('screens.export_filtered_people_excel') }}" title="{{ __('screens.export_excel') }}">
         <i class="fas fa-file-excel" aria-hidden="true"></i>

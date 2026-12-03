@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicPeriod;
 use App\Models\AcademicYear;
 use App\Models\Announcement;
 use App\Models\CalendarDay;
 use App\Models\Person;
 use App\Models\PersonSchoolRole;
 use App\Models\School;
+use App\Models\SchoolClassComponent;
 use App\Models\StudentEnrollment;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Support\AcademicCalendarGrid;
+use App\Support\DiaryPeriodStatus;
 use App\Support\TeacherAccess;
 use App\Support\TeacherLastAccessOverview;
 use Carbon\Carbon;
@@ -41,143 +45,192 @@ class DashboardController extends Controller
             }
         }
 
-        $today = now('America/Sao_Paulo');
-        $birthdayWeekStartsAt = $today->copy()->startOfWeek(CarbonInterface::SUNDAY);
-        $birthdayWeekEndsAt = $today->copy()->endOfWeek(CarbonInterface::SATURDAY);
-        $manageableSchoolIds = $user->isAdministrator() ? null : $user->manageableSchoolIds();
-        $visibleSchoolIds = $user->isAdministrator() ? null : $user->visibleSchoolIds();
-        $calendarSchoolIds = $user->isAdministrator()
-            ? null
-            : ($user->isManager() ? $manageableSchoolIds : $visibleSchoolIds);
-        $teacherOverview = $user->currentView() === PersonSchoolRole::ROLE_TEACHER
-            ? $this->teacherOverview($user)
-            : null;
+        if ($request->filled('calendar_month') && ! $request->hasAny(['docente', 'unidade', 'acesso', 'teacher_access_page'])) {
+            return redirect()->route('dashboard.calendar', $request->only('calendar_month'));
+        }
 
-        $roleCounts = collect(PersonSchoolRole::ROLE_LABELS)
-            ->only([
-                PersonSchoolRole::ROLE_STUDENT,
-                PersonSchoolRole::ROLE_TEACHER,
-                PersonSchoolRole::ROLE_MANAGER,
-                PersonSchoolRole::ROLE_EMPLOYEE,
-            ])
-            ->mapWithKeys(fn (string $label, string $role): array => [
-                $role => $canManagePeople ? $this->activeRoleCount($role, $manageableSchoolIds) : 0,
-            ])
-            ->all();
-
-        [$calendarMonth, $calendarMinimumMonth, $calendarMaximumMonth] = $this->calendarMonth($request, $calendarSchoolIds, $today);
-        $birthdays = $this->birthdays($calendarSchoolIds, $calendarMonth->month);
-        $weekBirthdays = $this->birthdaysBetween(
-            $calendarSchoolIds,
-            $birthdayWeekStartsAt,
-            $birthdayWeekEndsAt,
-        );
-        $monthAcademicCalendars = $this->monthAcademicCalendars($calendarSchoolIds, $calendarMonth);
-        $combinedCalendarMonth = AcademicCalendarGrid::combinedMonth($monthAcademicCalendars, $birthdays, $calendarMonth);
+        $today = today('America/Cuiaba');
+        $role = $user->currentView();
+        $schoolIds = $this->calendarSchools($user);
+        $periodYears = $canManagePeople ? $this->yearsInProgress($schoolIds, $today) : collect();
+        $contextYears = $canManagePeople ? $periodYears : $this->yearsInProgress($schoolIds, $today);
+        $currentPeriod = $contextYears->count() === 1 ? $contextYears->first()->periods->first() : null;
+        $contextSchools = $schoolIds === null ? collect() : School::query()->whereKey($schoolIds)->orderBy('name')->get(['id', 'name']);
 
         return view('dashboard', [
-            'schoolCount' => $canManagePeople ? $this->schoolCount($manageableSchoolIds) : 0,
-            'personCount' => $canManagePeople ? $this->personCount($manageableSchoolIds) : 0,
-            'activeEnrollmentCount' => $canManagePeople ? $this->activeEnrollmentCount($manageableSchoolIds) : 0,
-            'activeAcademicYearCount' => $canManagePeople ? $this->activeAcademicYearCount($calendarSchoolIds) : 0,
-            'registrationPendingCount' => $canManagePeople ? $this->registrationPendingCount($manageableSchoolIds) : 0,
-            'teacherOverview' => $teacherOverview,
+            'role' => $role,
+            'today' => $today,
+            'contextSchools' => $contextSchools,
+            'currentPeriod' => $currentPeriod,
+            'periodYears' => $periodYears,
+            'pendingPeriods' => $canManagePeople ? $this->pendingPeriods($schoolIds, $today) : collect(),
+            'complianceSchools' => $user->isAdministrator() ? $this->complianceSchools() : collect(),
+            'waitingSupport' => $user->isAdministrator() ? SupportConversation::query()->awaitingReply()->count() : null,
+            'teacherOverview' => $role === PersonSchoolRole::ROLE_TEACHER ? $this->teacherOverview($user, $today) : null,
             'teacherLastAccess' => $canManagePeople ? app(TeacherLastAccessOverview::class)->build($user, $request) : null,
-            'monthSchoolDayCount' => $combinedCalendarMonth['school_days_count'],
-            'roleCounts' => $roleCounts,
-            'roleChart' => $this->roleChart($roleCounts),
-            'studentsBySchoolChart' => $canManagePeople ? $this->studentsBySchoolChart($manageableSchoolIds) : ['labels' => [], 'values' => []],
-            'calendarTypeChart' => $canManagePeople ? $this->calendarTypeChart($combinedCalendarMonth) : ['labels' => [], 'values' => []],
-            'birthdays' => $birthdays,
-            'weekBirthdays' => $weekBirthdays,
-            'birthdayWeekStartsAt' => $birthdayWeekStartsAt,
-            'birthdayWeekEndsAt' => $birthdayWeekEndsAt,
-            'announcements' => $this->announcements($visibleSchoolIds),
-            'monthAcademicCalendars' => $monthAcademicCalendars,
-            'combinedCalendarMonth' => $combinedCalendarMonth,
-            'calendarMonth' => $calendarMonth,
-            'calendarPreviousMonth' => $calendarMonth->copy()->subMonth()->gte($calendarMinimumMonth) ? $calendarMonth->copy()->subMonth() : null,
-            'calendarNextMonth' => $calendarMonth->copy()->addMonth()->lte($calendarMaximumMonth) ? $calendarMonth->copy()->addMonth() : null,
+            'enrollment' => $role === PersonSchoolRole::ROLE_STUDENT ? $this->studentEnrollment($user) : null,
+            'upcomingEvents' => $this->upcomingEvents($schoolIds, $today),
+            'announcements' => Announcement::query()->visibleTo($user)->unreadBy($user)->with('school')
+                ->orderByDesc('highlight')->latest('starts_at')->limit(3)->get(),
         ]);
     }
 
-    /** @return array<string, mixed> */
-    private function teacherOverview(User $user): array
+    public function calendar(Request $request): View
     {
-        $assignments = TeacherAccess::assignments($user)
-            ->with(['schoolClass.academicYear.school', 'component.course'])
-            ->get()
-            ->sortBy(fn ($assignment): string => ($assignment->schoolClass?->name ?? '').' '.($assignment->component?->name ?? ''))
-            ->values();
-        $classIds = $assignments->pluck('school_class_id')->unique();
-        $studentsByClass = StudentEnrollment::query()
-            ->selectRaw('school_class_id, count(distinct person_id) as total')
+        return view('dashboard.calendar', $this->calendarData($request));
+    }
+
+    public function indicators(Request $request): View
+    {
+        $user = $request->user();
+        abort_unless($user->canManagePeople(), 403);
+
+        $schoolIds = $this->calendarSchools($user);
+        $roleCounts = collect(PersonSchoolRole::ROLE_LABELS)
+            ->except(PersonSchoolRole::ROLE_ADMINISTRATOR)
+            ->mapWithKeys(fn (string $label, string $role): array => [$role => $this->activeRoleCount($role, $schoolIds)])
+            ->all();
+        $calendar = $this->calendarData($request);
+
+        return view('dashboard.indicators', [
+            'roleChart' => $this->roleChart($roleCounts),
+            'studentsBySchoolChart' => $this->studentsBySchoolChart($schoolIds),
+            'calendarTypeChart' => $this->calendarTypeChart($calendar['combinedCalendarMonth']),
+            'calendarMonth' => $calendar['calendarMonth'],
+        ]);
+    }
+
+    private function calendarSchools(User $user): ?array
+    {
+        if ($user->isAdministrator()) {
+            return null;
+        }
+
+        return $user->isManager() ? $user->manageableSchoolIds() : $user->visibleSchoolIds();
+    }
+
+    private function yearsInProgress(?array $schoolIds, CarbonInterface $today): Collection
+    {
+        return AcademicYear::query()->with([
+            'school',
+            'periods' => fn ($query) => $query->whereDate('starts_at', '<=', $today)
+                ->whereDate('ends_at', '>=', $today)->orderBy('position'),
+        ])->where('active', true)->whereHas('school', fn (Builder $query) => $query->where('active', true))
+            ->whereDate('starts_at', '<=', $today)->whereDate('ends_at', '>=', $today)
+            ->when($schoolIds !== null, fn (Builder $query) => $query->whereIn('school_id', $schoolIds))
+            ->get()->sortBy([['school.name', 'asc'], ['name', 'asc']])->values();
+    }
+
+    private function pendingPeriods(?array $schoolIds, CarbonInterface $today): Collection
+    {
+        return AcademicPeriod::query()->with('academicYear.school')
+            ->whereHas('academicYear', fn (Builder $year) => $year->where('active', true)
+                ->whereNotNull('approved_at')->whereNull('closed_at')->whereDate('starts_at', '<=', $today)
+                ->whereHas('school', fn (Builder $school) => $school->where('active', true))
+                ->when($schoolIds !== null, fn (Builder $query) => $query->whereIn('school_id', $schoolIds)))
+            ->whereDate('ends_at', '<=', $today->copy()->addDays(7))
+            ->whereDoesntHave('diaryConsolidation', fn (Builder $query) => $query->where('consolidated', true))
+            ->orderByRaw('CASE WHEN ends_at < ? THEN 0 ELSE 1 END', [$today->toDateString()])
+            ->orderByRaw('CASE WHEN ends_at < ? THEN ends_at END DESC', [$today->toDateString()])
+            ->orderBy('ends_at')->limit(4)->get();
+    }
+
+    private function complianceSchools(): Collection
+    {
+        return $this->activeRoleScope(PersonSchoolRole::query())
+            ->whereHas('school', fn (Builder $query) => $query->where('active', true))
+            ->whereHas('person', function (Builder $query): void {
+                $query->where(fn (Builder $person) => $person->whereNull('cpf')->orWhere('cpf', '')
+                    ->orWhereNull('birth_date')->orWhereNull('profile_completed_at')
+                    ->orWhereNull('mother_name')->orWhere('mother_name', ''));
+            })
+            ->selectRaw('school_id, count(distinct person_id) as pending_count')
+            ->groupBy('school_id')->orderByDesc('pending_count')->orderBy('school_id')
+            ->with('school:id,name')->limit(4)->get();
+    }
+
+    private function studentEnrollment(User $user): ?StudentEnrollment
+    {
+        return StudentEnrollment::query()->where('person_id', $user->person_id)
             ->where('status', StudentEnrollment::STATUS_ENROLLED)
-            ->whereIn('school_class_id', $classIds)
-            ->groupBy('school_class_id')
-            ->pluck('total', 'school_class_id');
+            ->with('schoolClass.academicYear.school')
+            ->latest('enrolled_at')->latest('id')->first();
+    }
+
+    private function upcomingEvents(?array $schoolIds, CarbonInterface $today): Collection
+    {
+        return CalendarDay::query()->with('academicYear.school')
+            ->whereDate('date', '>=', $today)->whereDate('date', '<=', $today->copy()->addDays(30))
+            ->whereNotIn('type', [CalendarDay::TYPE_SCHOOL_DAY, CalendarDay::TYPE_WEEKEND])
+            ->whereHas('academicYear', fn (Builder $year) => $year->where('active', true)
+                ->when($schoolIds !== null, fn (Builder $query) => $query->whereIn('school_id', $schoolIds)))
+            ->orderBy('date')->orderBy('academic_year_id')->limit(4)->get();
+    }
+
+    private function calendarData(Request $request): array
+    {
+        $schoolIds = $this->calendarSchools($request->user());
+        $today = now('America/Cuiaba');
+        $weekStartsAt = $today->copy()->startOfWeek(CarbonInterface::SUNDAY);
+        $weekEndsAt = $today->copy()->endOfWeek(CarbonInterface::SATURDAY);
+        [$month, $minimum, $maximum] = $this->calendarMonth($request, $schoolIds, $today);
+        $birthdays = $this->birthdays($schoolIds, $month->month);
+        $calendars = $this->monthAcademicCalendars($schoolIds, $month);
+        $combined = AcademicCalendarGrid::combinedMonth($calendars, $birthdays, $month);
 
         return [
-            'schools' => $assignments->pluck('schoolClass.academicYear.school_id')->unique()->count(),
-            'classes' => $classIds->count(),
-            'components' => $assignments->count(),
-            'students' => StudentEnrollment::query()
-                ->where('status', StudentEnrollment::STATUS_ENROLLED)
-                ->whereIn('school_class_id', $classIds)
-                ->distinct('person_id')
-                ->count('person_id'),
-            'assignments' => $assignments->take(6)->map(fn ($assignment): array => [
-                'class' => $assignment->schoolClass,
-                'component' => $assignment->component,
-                'school' => $assignment->schoolClass?->academicYear?->school,
-                'students' => (int) ($studentsByClass[$assignment->school_class_id] ?? 0),
-            ]),
+            'monthSchoolDayCount' => $combined['school_days_count'],
+            'birthdays' => $birthdays,
+            'weekBirthdays' => $this->birthdaysBetween($schoolIds, $weekStartsAt, $weekEndsAt),
+            'birthdayWeekStartsAt' => $weekStartsAt,
+            'birthdayWeekEndsAt' => $weekEndsAt,
+            'monthAcademicCalendars' => $calendars,
+            'combinedCalendarMonth' => $combined,
+            'calendarMonth' => $month,
+            'calendarPreviousMonth' => $month->copy()->subMonth()->gte($minimum) ? $month->copy()->subMonth() : null,
+            'calendarNextMonth' => $month->copy()->addMonth()->lte($maximum) ? $month->copy()->addMonth() : null,
         ];
     }
 
-    /**
-     * @param  list<int>|null  $schoolIds
-     */
-    private function schoolCount(?array $schoolIds): int
+    private function teacherOverview(User $user, CarbonInterface $today): array
     {
-        return School::query()
-            ->where('active', true)
-            ->when($schoolIds !== null, fn (Builder $query) => $query->whereIn('id', $schoolIds))
-            ->count();
-    }
+        $assignments = TeacherAccess::assignments($user)
+            ->with(['schoolClass.academicYear.school', 'schoolClass.academicYear.periods.diaryConsolidation',
+                'schoolClass.startsPeriod', 'schoolClass.endsPeriod', 'component.course',
+                'component.startsPeriod', 'component.endsPeriod'])
+            ->get()->keyBy('id');
+        $schoolDays = CalendarDay::query()->whereDate('date', $today)
+            ->whereIn('academic_year_id', $assignments->pluck('schoolClass.academic_year_id')->unique())
+            ->where('counts_as_school_day', true)->pluck('academic_year_id');
+        $slots = TeacherAccess::scheduleSlots($user->person_id, $today, $today->dayOfWeekIso)
+            ->filter(fn ($slot) => $assignments->has($slot->school_class_component_id)
+                && $schoolDays->contains($slot->schedule->schoolClass->academic_year_id));
+        $currentSchedules = $slots->groupBy('schedule.school_class_id')->map(fn (Collection $classSlots) => $classSlots
+            ->sortBy([['schedule.starts_at', 'desc'], ['schedule.id', 'desc']])->first()->school_class_schedule_id);
+        $todayClasses = $slots->filter(fn ($slot) => $currentSchedules->get($slot->schedule->school_class_id) === $slot->school_class_schedule_id);
 
-    /**
-     * @param  list<int>|null  $schoolIds
-     */
-    private function personCount(?array $schoolIds): int
-    {
-        return Person::query()
-            ->whereHas('schoolRoles', function (Builder $roles) use ($schoolIds): void {
-                $this->activeRoleScope($roles)
-                    ->when($schoolIds !== null, fn (Builder $roles) => $roles->whereIn('school_id', $schoolIds));
-            })
-            ->count();
-    }
+        $diaryStatus = app(DiaryPeriodStatus::class);
+        $pending = $assignments->map(function (SchoolClassComponent $assignment) use ($diaryStatus, $today): ?array {
+            $period = $assignment->schoolClass->academicYear->periods
+                ->filter(fn (AcademicPeriod $period): bool => $period->starts_at->lte($today)
+                    && ! $period->diaryConsolidation?->consolidated
+                    && $diaryStatus->assignmentIsActiveInPeriod($assignment, $period))
+                ->sortByDesc('position')->first();
 
-    /**
-     * @param  list<int>|null  $schoolIds
-     */
-    private function registrationPendingCount(?array $schoolIds): int
-    {
-        return Person::query()
-            ->whereHas('schoolRoles', function (Builder $roles) use ($schoolIds): void {
-                $this->activeRoleScope($roles)
-                    ->when($schoolIds !== null, fn (Builder $roles) => $roles->whereIn('school_id', $schoolIds));
-            })
-            ->where(function (Builder $query): void {
-                $query->whereNull('cpf')
-                    ->orWhere('cpf', '')
-                    ->orWhereNull('birth_date')
-                    ->orWhereNull('mother_name')
-                    ->orWhere('mother_name', '')
-                    ->orWhereNull('profile_completed_at');
-            })
-            ->count();
+            if (! $period) {
+                return null;
+            }
+
+            $state = $diaryStatus->pending($assignment, $period);
+
+            return $state['is_pending'] ? [
+                'assignment' => $assignment,
+                'period' => $period,
+                'state' => $state,
+            ] : null;
+        })->filter()->sortBy('period.ends_at')->take(5)->values();
+
+        return ['classesToday' => $todayClasses, 'pending' => $pending];
     }
 
     private function activeRoleScope(Builder $query): Builder
@@ -204,39 +257,6 @@ class DashboardController extends Controller
             ->when($schoolIds !== null, fn (Builder $query) => $query->whereIn('school_id', $schoolIds))
             ->distinct('person_id')
             ->count('person_id');
-    }
-
-    /**
-     * @param  list<int>|null  $schoolIds
-     */
-    private function activeEnrollmentCount(?array $schoolIds): int
-    {
-        return StudentEnrollment::query()
-            ->where('status', StudentEnrollment::STATUS_ENROLLED)
-            ->whereHas('student.schoolRoles', function (Builder $roles) use ($schoolIds): void {
-                $this->activeRoleScope($roles)
-                    ->when($schoolIds !== null, fn (Builder $roles) => $roles->whereIn('school_id', $schoolIds));
-            })
-            ->whereHas('schoolClass.academicYear', function (Builder $query) use ($schoolIds): void {
-                $query->where('active', true)
-                    ->when($schoolIds !== null, fn (Builder $query) => $query->whereIn('school_id', $schoolIds));
-            })
-            ->count();
-    }
-
-    /**
-     * @param  list<int>|null  $schoolIds
-     */
-    private function activeAcademicYearCount(?array $schoolIds): int
-    {
-        return AcademicYear::query()
-            ->where('active', true)
-            ->whereDate('starts_at', '<=', now()->toDateString())
-            ->whereDate('ends_at', '>=', now()->toDateString())
-            ->when($schoolIds !== null, function (Builder $query) use ($schoolIds): void {
-                $query->whereIn('school_id', $schoolIds);
-            })
-            ->count();
     }
 
     /**
@@ -357,24 +377,6 @@ class DashboardController extends Controller
             ->when($schoolIds !== null, function (Builder $query) use ($schoolIds): void {
                 $query->whereHas('schoolRoles', fn (Builder $roles) => $this->activeRoleScope($roles)->whereIn('school_id', $schoolIds));
             });
-    }
-
-    /**
-     * @param  list<int>|null  $schoolIds
-     * @return Collection<int, Announcement>
-     */
-    private function announcements(?array $schoolIds): Collection
-    {
-        return Announcement::query()
-            ->with('school')
-            ->visibleNow()
-            ->when($schoolIds !== null, function (Builder $query) use ($schoolIds): void {
-                $query->where(fn (Builder $query) => $query->whereNull('school_id')->orWhereIn('school_id', $schoolIds));
-            })
-            ->orderByDesc('highlight')
-            ->latest('starts_at')
-            ->limit(6)
-            ->get();
     }
 
     /**

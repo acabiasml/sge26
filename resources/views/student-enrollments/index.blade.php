@@ -4,6 +4,12 @@
 @section('page-title', __('Matrículas: ').$class->name)
 
 @section('page-actions')
+    @if ($canManageEnrollments)
+        <a class="btn btn-sm btn-primary shadow-sm sge-icon-action sge-action-labeled" href="#section-nova"
+            aria-label="{{ __('Nova matrícula') }}" title="{{ __('Nova matrícula') }}">
+            <i class="fas fa-user-plus" aria-hidden="true"></i>{{ __('Nova matrícula') }}
+        </a>
+    @endif
     @if(auth()->user()->canManageSchool($class->academicYear->school_id))
     <a target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary shadow-sm sge-icon-action" href="{{ route('classes.approval-overview.pdf', $class) }}" aria-label="{{ __('Panorama de aprovação da turma') }}" title="{{ __('Panorama de aprovação da turma') }}"><i class="fas fa-chart-line" aria-hidden="true"></i></a>
     @endif
