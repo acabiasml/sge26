@@ -91,19 +91,19 @@ class TeacherLastAccessTest extends TestCase
         $this->get(route('dashboard', ['unidade' => $other->id]))->assertForbidden();
     }
 
-    public function test_seven_day_boundary_unknown_access_and_multiple_accounts_are_classified_correctly(): void
+    public function test_ten_day_boundary_unknown_access_and_multiple_accounts_are_classified_correctly(): void
     {
         $school = School::create(['name' => 'Escola A']);
         $manager = $this->account('Gestora', PersonSchoolRole::ROLE_MANAGER, $school);
         $boundary = $this->account('A Limite', PersonSchoolRole::ROLE_TEACHER, $school);
-        $boundary->forceFill(['last_access_at' => now()->subDays(7)])->save();
+        $boundary->forceFill(['last_access_at' => now()->subDays(10)])->save();
         $overdue = $this->account('B Atrasado', PersonSchoolRole::ROLE_TEACHER, $school);
-        $overdue->forceFill(['last_access_at' => now()->subDays(7)->subSecond()])->save();
+        $overdue->forceFill(['last_access_at' => now()->subDays(10)->subSecond()])->save();
         $unknown = $this->account('C Sem registro', PersonSchoolRole::ROLE_TEACHER, $school);
         $noAccount = $this->account('D Sem conta', PersonSchoolRole::ROLE_TEACHER, $school);
         $noAccount->delete();
         $multi = $this->account('E Duas contas', PersonSchoolRole::ROLE_TEACHER, $school);
-        $multi->forceFill(['last_access_at' => now()->subDays(9)])->save();
+        $multi->forceFill(['last_access_at' => now()->subDays(12)])->save();
         User::factory()->create(['person_id' => $multi->person_id, 'last_access_at' => now()->subDay()]);
         $response = $this->actingAs($manager)->get(route('dashboard', ['acesso' => 'lista']))->assertOk();
         $overview = $response->viewData('teacherLastAccess');
@@ -111,9 +111,14 @@ class TeacherLastAccessTest extends TestCase
         $this->assertSame(['recent', 'overdue', 'missing', 'missing', 'recent'], $overview['teachers']->pluck('status')->all());
         $this->assertFalse($overview['teachers'][3]['has_account']);
         $this->assertTrue($overview['teachers'][4]['last_access_at']->equalTo(now()->subDay()));
-        $response->assertSee('Sem conta')->assertSee('Último acesso (MT)')->assertSee('Mais de 7 dias');
+        $response->assertSee('Sem conta')->assertSee('Último acesso (MT)')
+            ->assertSee('Até 10 dias')->assertSee('Há mais de 10 dias')->assertDontSee('Mais de 7 dias');
         $this->get(route('dashboard', ['acesso' => 'overdue']))->assertOk()
             ->assertViewHas('teacherLastAccess', fn ($access) => $access['teachers']->total() === 1 && $access['teachers']->first()['person']->id === $overdue->person_id);
+
+        $boundary->forceFill(['last_access_at' => now()->subDays(9)])->save();
+        $this->get(route('dashboard', ['acesso' => 'recent']))->assertOk()
+            ->assertViewHas('teacherLastAccess', fn ($access) => $access['teachers']->total() === 2 && $access['teachers']->first()['person']->id === $boundary->person_id);
     }
 
     public function test_filters_sorting_and_ten_row_pagination_work_and_keep_panel_open(): void
@@ -208,7 +213,7 @@ class TeacherLastAccessTest extends TestCase
         $school = School::create(['name' => 'Scuola A']);
         $manager = $this->account('Gestore', PersonSchoolRole::ROLE_MANAGER, $school);
         $manager->update(['locale' => 'it']);
-        $this->actingAs($manager)->get(route('dashboard'))->assertOk()->assertSee('Accesso dei docenti')->assertSee('Oltre 7 giorni')->assertDontSee('dashboard.access.');
+        $this->actingAs($manager)->get(route('dashboard'))->assertOk()->assertSee('Accesso dei docenti')->assertSee('Oltre 10 giorni')->assertDontSee('dashboard.access.');
     }
 
     public function test_deployment_interval_without_new_column_does_not_break_dashboard_or_tracking(): void

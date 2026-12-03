@@ -45,10 +45,6 @@ class DashboardController extends Controller
             }
         }
 
-        if ($request->filled('calendar_month') && ! $request->hasAny(['docente', 'unidade', 'acesso', 'teacher_access_page'])) {
-            return redirect()->route('dashboard.calendar', $request->only('calendar_month'));
-        }
-
         $today = today('America/Cuiaba');
         $role = $user->currentView();
         $schoolIds = $this->calendarSchools($user);
@@ -57,7 +53,7 @@ class DashboardController extends Controller
         $currentPeriod = $contextYears->count() === 1 ? $contextYears->first()->periods->first() : null;
         $contextSchools = $schoolIds === null ? collect() : School::query()->whereKey($schoolIds)->orderBy('name')->get(['id', 'name']);
 
-        return view('dashboard', [
+        return view('dashboard', $this->calendarData($request, $schoolIds) + [
             'role' => $role,
             'today' => $today,
             'contextSchools' => $contextSchools,
@@ -77,7 +73,7 @@ class DashboardController extends Controller
 
     public function calendar(Request $request): View
     {
-        return view('dashboard.calendar', $this->calendarData($request));
+        return view('dashboard.calendar', $this->calendarData($request, $this->calendarSchools($request->user())));
     }
 
     public function indicators(Request $request): View
@@ -90,7 +86,7 @@ class DashboardController extends Controller
             ->except(PersonSchoolRole::ROLE_ADMINISTRATOR)
             ->mapWithKeys(fn (string $label, string $role): array => [$role => $this->activeRoleCount($role, $schoolIds)])
             ->all();
-        $calendar = $this->calendarData($request);
+        $calendar = $this->calendarData($request, $schoolIds);
 
         return view('dashboard.indicators', [
             'roleChart' => $this->roleChart($roleCounts),
@@ -167,10 +163,9 @@ class DashboardController extends Controller
             ->orderBy('date')->orderBy('academic_year_id')->limit(4)->get();
     }
 
-    private function calendarData(Request $request): array
+    private function calendarData(Request $request, ?array $schoolIds): array
     {
-        $schoolIds = $this->calendarSchools($request->user());
-        $today = now('America/Cuiaba');
+        $today = today('America/Cuiaba');
         $weekStartsAt = $today->copy()->startOfWeek(CarbonInterface::SUNDAY);
         $weekEndsAt = $today->copy()->endOfWeek(CarbonInterface::SATURDAY);
         [$month, $minimum, $maximum] = $this->calendarMonth($request, $schoolIds, $today);
@@ -187,6 +182,7 @@ class DashboardController extends Controller
             'monthAcademicCalendars' => $calendars,
             'combinedCalendarMonth' => $combined,
             'calendarMonth' => $month,
+            'calendarToday' => $today,
             'calendarPreviousMonth' => $month->copy()->subMonth()->gte($minimum) ? $month->copy()->subMonth() : null,
             'calendarNextMonth' => $month->copy()->addMonth()->lte($maximum) ? $month->copy()->addMonth() : null,
         ];
@@ -419,8 +415,9 @@ class DashboardController extends Controller
             ->get(['starts_at', 'ends_at']);
         $minimum = ($years->min('starts_at') ?? $fallbackMonth)->copy()->startOfMonth();
         $maximum = ($years->max('ends_at') ?? $fallbackMonth)->copy()->startOfMonth();
-        $selected = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('calendar_month')) === 1
-            ? Carbon::parse($request->query('calendar_month').'-01')->startOfMonth()
+        $requested = $request->query('calendar_month');
+        $selected = is_string($requested) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $requested) === 1
+            ? Carbon::parse($requested.'-01')->startOfMonth()
             : $fallbackMonth->copy();
 
         if ($selected->lt($minimum)) {

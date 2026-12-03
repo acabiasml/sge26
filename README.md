@@ -353,9 +353,9 @@ O editor também oferece cores e marca-texto, links clicáveis, tachado, sobresc
 
 ## Dashboard, comunicação e relatórios
 
-O Início prioriza as tarefas da visão atual. A Administração acompanha o atendimento e os cadastros por escola. A Gestão consulta prazos, diários e acessos. A Docência abre as aulas do dia, a chamada, o conteúdo e os diários com pendências. Estudantes têm atalhos para horário, diário, boletim e vida escolar. A equipe escolar acompanha recados, agenda, mensagens e documentos pessoais. O calendário mensal, com aniversariantes, permanece em **Calendário escolar**. Os gráficos da Administração e da Gestão ficam em **Indicadores**.
+O Início prioriza as tarefas da visão atual. A Administração acompanha o atendimento e os cadastros por escola. A Gestão consulta prazos, diários e acessos. A Docência abre as aulas do dia, a chamada, o conteúdo e os diários com pendências. Estudantes têm atalhos para horário, diário, boletim e vida escolar. A equipe escolar acompanha recados, agenda, mensagens e documentos pessoais. O calendário mensal e os aniversariantes da semana aparecem no Início e em **Calendário escolar**. Os gráficos da Administração e da Gestão ficam em **Indicadores**.
 
-Em **Acesso dos docentes**, o resumo mostra quem precisa de acompanhamento e permite abrir as listas por situação. **Ver todos** exibe busca e, quando aplicável, filtro de escola. O indicador registra a última entrada no Beabá, com data e hora de Mato Grosso. A Gestão consulta somente suas escolas e a Administração consulta todas as escolas ativas.
+Em **Acesso dos docentes**, o resumo mostra quem precisa de acompanhamento e permite abrir as listas por situação. **Ver todos** exibe busca e, quando aplicável, filtro de escola. O indicador registra a última entrada no Beabá, com data e hora de Mato Grosso, e destaca quem está há mais de dez dias sem acessar. A Gestão consulta somente suas escolas e a Administração consulta todas as escolas ativas.
 
 Recados podem ser cadastrados e editados, com público, vigência e destaque. O Início e o sininho mostram recados não lidos. **Recados recebidos** reúne os avisos vigentes e os já lidos. Os destaques ainda não vistos aparecem em um modal após o login. **Marcar como já visto** salva a leitura por usuário.
 

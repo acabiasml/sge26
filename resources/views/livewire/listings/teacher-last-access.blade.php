@@ -8,9 +8,12 @@
 
         <section id="teacher-access" class="sge-home-panel sge-home-stacked sge-teacher-access" aria-labelledby="teacher-access-title">
             <div class="sge-home-section-heading">
-                <div>
-                    <h2 id="teacher-access-title">{{ __('dashboard.access.title') }}</h2>
-                    <p>{{ __('dashboard.access.description') }}</p>
+                <div class="sge-home-card-heading">
+                    <span class="sge-home-icon" aria-hidden="true"><i class="fas fa-user-clock"></i></span>
+                    <div>
+                        <h2 id="teacher-access-title">{{ __('dashboard.access.title') }}</h2>
+                        <p>{{ __('dashboard.access.description') }}</p>
+                    </div>
                 </div>
                 @if ($expanded)
                     <button type="button" class="btn btn-outline-primary btn-sm" wire:click="clearFilters">{{ __('dashboard.access.back_summary') }}</button>

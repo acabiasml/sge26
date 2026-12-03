@@ -64,7 +64,7 @@ final class TeacherLastAccessOverview
         $schoolIds = $schoolId !== null ? [$schoolId] : $schools->modelKeys();
         $search = trim($filters['docente'] ?? '');
         $status = $filters['acesso'] ?? 'all';
-        $cutoff = CarbonImmutable::now()->subDays(7);
+        $cutoff = CarbonImmutable::now()->subDays(10)->startOfSecond();
         $roles = fn (Builder $query): Builder => $query->where('role', PersonSchoolRole::ROLE_TEACHER)
             ->whereIn('school_id', $schoolIds)->where('active', true)
             ->where(fn (Builder $query) => $query->whereNull('started_at')->orWhereDate('started_at', '<=', now()->toDateString()))

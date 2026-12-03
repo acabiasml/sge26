@@ -1214,7 +1214,7 @@ class AdminScreensTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('dashboard.calendar'))
+            ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Calendários letivos do mês')
             ->assertSee('Educação Básica 2026')
@@ -1249,10 +1249,10 @@ class AdminScreensTest extends TestCase
         }
 
         $this->actingAs($admin)
-            ->get(route('dashboard.calendar', ['calendar_month' => $selectedMonth->format('Y-m')]))
+            ->get(route('dashboard', ['calendar_month' => $selectedMonth->format('Y-m')]))
             ->assertOk()
             ->assertSee(ucfirst($selectedMonth->translatedFormat('F/Y')))
-            ->assertSee('1 dia(s) letivo(s)')
+            ->assertSee('1 dia letivo')
             ->assertSee('Dia compartilhado');
     }
 
@@ -1270,18 +1270,22 @@ class AdminScreensTest extends TestCase
             'active' => true,
         ]);
 
-        foreach ([[], [], ['calendar_month' => '2026-11']] as $query) {
-            $this->actingAs($admin)->get(route('dashboard.calendar', $query))
+        foreach (['dashboard', 'dashboard.calendar'] as $route) {
+            $response = $this->actingAs($admin)->get(route($route))
                 ->assertOk()
                 ->assertViewHas('calendarMonth', fn ($month) => $month->format('Y-m') === '2026-11')
                 ->assertViewHas('calendarPreviousMonth', fn ($month) => $month?->format('Y-m') === '2026-10')
                 ->assertViewHas('calendarNextMonth', fn ($month) => $month?->format('Y-m') === '2026-12')
-                ->assertSee(route('dashboard.calendar', ['calendar_month' => '2026-12']).'#calendar-heading', false);
+                ->assertSee(route($route, ['calendar_month' => '2026-12']).'#calendar-heading', false);
+            $this->assertMatchesRegularExpression('/datetime="2026-11-11"\s+aria-current="date"/', $response->getContent());
         }
 
-        $this->get(route('dashboard.calendar', ['calendar_month' => '2026-10']))
+        $this->get(route('dashboard', ['calendar_month' => '2026-10', 'acesso' => 'recent']))
             ->assertOk()
-            ->assertViewHas('calendarNextMonth', fn ($month) => $month?->format('Y-m') === '2026-11');
+            ->assertViewHas('calendarNextMonth', fn ($month) => $month?->format('Y-m') === '2026-11')
+            ->assertSee(route('dashboard', ['acesso' => 'recent', 'calendar_month' => '2026-11']).'#calendar-heading')
+            ->assertSee(route('dashboard.calendar', ['calendar_month' => '2026-10']))
+            ->assertDontSee('aria-current="date"', false);
         $this->get(route('dashboard.calendar', ['calendar_month' => '2026-12']))
             ->assertOk()
             ->assertViewHas('calendarMonth', fn ($month) => $month->format('Y-m') === '2026-12')
@@ -2065,7 +2069,7 @@ class AdminScreensTest extends TestCase
             }
 
             $response = $this->actingAs($admin)
-                ->get(route('dashboard.calendar'))
+                ->get(route('dashboard'))
                 ->assertOk()
                 ->assertSee('Aniversariantes desta semana')
                 ->assertSee('19/07 a 25/07');
@@ -2101,7 +2105,7 @@ class AdminScreensTest extends TestCase
         $this->calendarDay($lauraYear, 'Dia da Laura');
 
         $this->actingAs($manager)
-            ->get(route('dashboard.calendar'))
+            ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Calendário Liceu')
             ->assertSee('Dia do Liceu')
@@ -2123,7 +2127,7 @@ class AdminScreensTest extends TestCase
             $user = $this->userWithRole($role, $liceu->id);
 
             $this->actingAs($user)
-                ->get(route('dashboard.calendar'))
+                ->get(route('dashboard'))
                 ->assertOk()
                 ->assertSee('Calendário do Liceu')
                 ->assertSee('Dia letivo do Liceu')
