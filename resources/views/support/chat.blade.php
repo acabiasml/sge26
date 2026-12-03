@@ -3,10 +3,13 @@
     $isWidget = $mode === 'widget';
     $prefix = $isCentral ? 'support.admin.' : 'support.user.';
     $chatId = 'support-'.$mode;
+    $extensions = array_map(fn ($extension) => '.'.$extension, \App\Models\SupportAttachment::EXTENSIONS);
 @endphp
 
 <div class="support-chat support-chat--{{ $mode }}" data-support-chat="{{ $mode }}"
     data-base="{{ route($prefix.'index') }}" data-labels="{{ json_encode(__('support.ui'), JSON_THROW_ON_ERROR) }}"
+    data-initial-conversation="{{ $conversation->id ?? '' }}" data-max-files="{{ \App\Models\SupportAttachment::MAX_FILES }}"
+    data-max-bytes="{{ \App\Models\SupportAttachment::MAX_KILOBYTES * 1024 }}"
     data-view="{{ $isCentral ? 'list' : 'choose' }}" data-no-failure-monitor>
     @if ($isWidget)
         <button type="button" class="support-chat-launcher" data-action="toggle"
@@ -113,7 +116,15 @@
                                     maxlength="120" placeholder="{{ __('support.subject_hint') }}">
                             </label>
                         @endunless
+                        <ul class="support-chat-file-list" data-files aria-label="{{ __('support.attachment') }}" hidden></ul>
                         <div class="support-chat-compose-row">
+                            <input type="file" data-file-input multiple accept="{{ implode(',', $extensions) }}" hidden>
+                            <button type="button" class="support-chat-icon support-chat-attach" data-action="attach"
+                                aria-label="{{ __('support.attach') }}" title="{{ __('support.attach') }}"
+                                aria-describedby="{{ $chatId }}-file-hint">
+                                <i class="fas fa-paperclip" aria-hidden="true"></i>
+                            </button>
+                            <span class="sr-only" id="{{ $chatId }}-file-hint">{{ __('support.file_hint') }}</span>
                             <label class="sr-only" for="{{ $chatId }}-message">{{ __('support.message') }}</label>
                             <textarea class="form-control" id="{{ $chatId }}-message" name="body" rows="2"
                                 maxlength="5000" placeholder="{{ __('support.message_hint') }}" required></textarea>

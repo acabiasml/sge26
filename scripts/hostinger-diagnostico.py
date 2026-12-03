@@ -7,6 +7,8 @@ import datetime
 import shlex
 import tempfile
 import time
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 import paramiko
 from cryptography.hazmat.primitives import hashes, serialization
@@ -298,6 +300,8 @@ with tempfile.TemporaryDirectory() as directory:
         commands.append(('Padronizar o gênero no cadastro de pessoas', 'php artisan migrate --path=database/migrations/2026_11_27_000001_normalize_people_school_gender.php --force --no-ansi'))
         commands.append(('Completar o gênero do código masculino do sistema legado', 'php artisan migrate --path=database/migrations/2026_11_27_000002_fill_legacy_masculine_school_gender.php --force --no-ansi'))
         commands.append(('Preparar o chat de atendimento', 'php artisan migrate --path=database/migrations/2026_12_03_000001_create_support_chat.php --force --no-ansi'))
+        commands.append(('Preparar os anexos do chat de atendimento', 'php artisan migrate --path=database/migrations/2026_12_03_000002_create_support_attachments.php --force --no-ansi'))
+        commands.append(('Preparar as respostas automáticas do chat', 'php artisan migrate --path=database/migrations/2026_12_03_000003_track_automatic_support_replies.php --force --no-ansi'))
         commands.append(('Conferir gêneros cadastrados por contagem', 'php -r \'require "vendor/autoload.php"; '
                          '$app = require "bootstrap/app.php"; $app->make(\\Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); '
                          '$people = \\Illuminate\\Support\\Facades\\DB::table("people"); '
@@ -372,3 +376,11 @@ with tempfile.TemporaryDirectory() as directory:
                 raise RuntimeError(f'{label}: comando falhou com código {code}')
     finally:
         client.close()
+
+try:
+    with urlopen('https://ctjj.org/sge/storage/app/private/support-chat/', timeout=30):
+        raise RuntimeError('O diretório privado dos anexos do chat respondeu por HTTP.')
+except HTTPError as error:
+    if error.code != 403:
+        raise RuntimeError(f'A proteção dos anexos do chat retornou HTTP {error.code}, em vez de HTTP 403.') from None
+    print('Acesso HTTP direto ao diretório de anexos bloqueado (403).', flush=True)

@@ -5,9 +5,12 @@ namespace Tests\Feature;
 use App\Models\Person;
 use App\Models\PersonSchoolRole;
 use App\Models\School;
+use App\Models\SupportAttachment;
 use App\Models\SupportConversation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -22,7 +25,7 @@ class SupportChatTest extends TestCase
         $anotherAdministrator = $this->administrator();
         $conversation = $this->openConversation($requester);
         $conversationId = $conversation->id;
-        $first = $conversation->messages()->sole()->id;
+        $first = $conversation->messages()->where('from_support', false)->sole()->id;
         $userState = route('support.user.state', ['conversation' => $conversationId]);
 
         $this->getJson($userState)->assertOk()->assertJsonPath('online', false)
@@ -39,20 +42,20 @@ class SupportChatTest extends TestCase
 
         $this->actingAs($requester)->getJson($userState)->assertOk()->assertJsonPath('online', true)
             ->assertJsonPath('selected.messages.0.read_at', null);
-        $this->assertNotNull($conversation->messages()->sole()->delivered_at);
+        $this->assertNotNull($conversation->messages()->findOrFail($first)->delivered_at);
 
         $this->actingAs($anotherAdministrator)->postJson(route('support.admin.receipts'), ['read' => $receipt])->assertNoContent();
         $payload = ['body' => 'A equipe já recebeu sua mensagem.', 'request_id' => (string) Str::uuid()];
         $reply = route('support.admin.reply', $conversation);
         $replyId = $this->postJson($reply, $payload)->assertCreated()->json('id');
         $this->postJson($reply, $payload)->assertOk()->assertJsonPath('id', $replyId);
-        $this->assertSame(2, $conversation->messages()->count());
+        $this->assertSame(3, $conversation->messages()->count());
 
         $this->actingAs($requester)->getJson($userState)->assertOk()
-            ->assertJsonPath('selected.messages.1.body', $payload['body'])
-            ->assertJsonPath('selected.messages.1.outgoing', false)
-            ->assertJsonPath('conversations.0.unread', 1)
-            ->assertJsonMissingPath('selected.messages.1.author_user_id')
+            ->assertJsonPath('selected.messages.2.body', $payload['body'])
+            ->assertJsonPath('selected.messages.2.outgoing', false)
+            ->assertJsonPath('conversations.0.unread', 2)
+            ->assertJsonMissingPath('selected.messages.2.author_user_id')
             ->assertDontSee($anotherAdministrator->name);
         $this->assertNotNull($conversation->messages()->findOrFail($first)->read_at);
 
@@ -109,7 +112,7 @@ class SupportChatTest extends TestCase
         $id = $this->postJson(route('support.user.store'), $data)->assertCreated()->json('id');
         $this->postJson(route('support.user.store'), $data)->assertOk()->assertJsonPath('id', $id);
         $this->assertDatabaseCount('support_conversations', 1);
-        $this->assertDatabaseCount('support_messages', 1);
+        $this->assertDatabaseCount('support_messages', 2);
 
         $this->actingAs($administrator)->patchJson(route('support.admin.status', $id), ['closed' => true])
             ->assertOk()->assertJsonPath('closed', true);
@@ -122,7 +125,7 @@ class SupportChatTest extends TestCase
         $this->getJson(route('support.user.state', ['conversation' => $id]))->assertOk()
             ->assertJsonPath('selected.closed', false)
             ->assertJsonPath('selected.messages.0.body', $data['body'])
-            ->assertJsonPath('selected.messages.1.body', 'Podemos continuar?');
+            ->assertJsonPath('selected.messages.2.body', 'Podemos continuar?');
     }
 
     public function test_older_messages_use_a_cursor_and_read_receipts_do_not_include_later_messages(): void
@@ -142,7 +145,7 @@ class SupportChatTest extends TestCase
         $selected = $this->actingAs($admin)->getJson(route('support.admin.state', ['conversation' => $conversation->id]))
             ->assertOk()->assertJsonCount(50, 'selected.messages')->json('selected');
         $this->getJson(route('support.admin.history', [$conversation, 'before' => $selected['before']]))
-            ->assertOk()->assertJsonCount(2, 'messages')->assertJsonPath('before', null);
+            ->assertOk()->assertJsonCount(3, 'messages')->assertJsonPath('before', null);
 
         $lastId = $conversation->messages()->max('id');
         $this->postJson(route('support.admin.receipts'), [
@@ -150,6 +153,110 @@ class SupportChatTest extends TestCase
         ])->assertNoContent();
         $this->assertNotNull($conversation->messages()->findOrFail($lastId - 1)->read_at);
         $this->assertNull($conversation->messages()->findOrFail($lastId)->read_at);
+    }
+
+    public function test_participants_can_send_images_and_documents_with_private_previews_and_downloads(): void
+    {
+        Storage::fake('local');
+        $requester = User::factory()->create();
+        $administrator = $this->administrator();
+        $this->actingAs($requester)->postJson(route('support.user.store'), [
+            'subject' => 'Documentos', 'request_id' => (string) Str::uuid(),
+        ])->assertUnprocessable();
+
+        $form = [
+            'subject' => 'Documentos',
+            'request_id' => (string) Str::uuid(),
+            'attachments' => [UploadedFile::fake()->image('foto.png')],
+        ];
+        $id = $this->post(route('support.user.store'), $form, ['Accept' => 'application/json'])->assertCreated()->json('id');
+        $this->post(route('support.user.store'), $form, ['Accept' => 'application/json'])->assertOk()->assertJsonPath('id', $id);
+        $image = SupportAttachment::query()->sole();
+        Storage::disk('local')->assertExists($image->path);
+        $this->assertCount(1, Storage::disk('local')->allFiles('support-chat'));
+
+        $this->getJson(route('support.user.state', ['conversation' => $id]))->assertOk()
+            ->assertJsonPath('selected.messages.0.attachments.0.name', 'foto.png')
+            ->assertJsonPath('selected.messages.0.attachments.0.image', true)
+            ->assertJsonMissingPath('selected.messages.0.attachments.0.path');
+
+        $preview = route('support.user.attachment', [$image, 'inline' => 1]);
+        $this->get($preview)->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->actingAs(User::factory()->create())->get($preview)->assertNotFound();
+        $this->get(route('support.admin.attachment', $image))->assertForbidden();
+
+        $this->actingAs($administrator)->get(route('support.admin.attachment', $image))->assertDownload('foto.png');
+        $this->post(route('support.admin.reply', $id), [
+            'request_id' => (string) Str::uuid(),
+            'body' => 'Segue o documento.',
+            'attachments' => [UploadedFile::fake()->create('comprovante.pdf', 20, 'application/pdf')],
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $pdf = SupportAttachment::query()->where('name', 'comprovante.pdf')->sole();
+        $this->actingAs($requester)->get(route('support.user.attachment', [$pdf, 'inline' => 1]))
+            ->assertDownload('comprovante.pdf')->assertHeader('Content-Type', 'application/octet-stream');
+        $this->post(route('support.user.reply', $id), [
+            'request_id' => (string) Str::uuid(),
+            'attachments' => [UploadedFile::fake()->create('pagina.html', 1, 'text/html')],
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->assertCount(2, Storage::disk('local')->allFiles('support-chat'));
+    }
+
+    public function test_bell_only_links_to_unread_conversations_for_the_recipient(): void
+    {
+        $administrator = $this->administrator();
+        $requester = User::factory()->create();
+        $other = User::factory()->create();
+        $notifications = route('support.user.notifications');
+        $this->actingAs($administrator)->postJson(route('support.admin.receipts'), ['presence' => true])->assertNoContent();
+        $conversation = $this->openConversation($requester);
+        $receipt = ['conversation' => $conversation->id, 'through' => $conversation->messages()->sole()->id];
+        $this->getJson($notifications)->assertJsonPath('count', 0);
+        $this->actingAs($other)->getJson($notifications)->assertJsonPath('count', 0);
+        $this->get(route('support.user.index', ['conversa' => $conversation->id]))->assertNotFound();
+
+        $adminUrl = route('support.admin.index', ['conversa' => $conversation->id]);
+        $this->actingAs($administrator)->getJson($notifications)
+            ->assertJsonPath('count', 1)->assertJsonPath('shortcuts.0.url', $adminUrl);
+        $this->get($adminUrl)->assertOk()->assertSee('data-initial-conversation="'.$conversation->id.'"', false);
+        $this->postJson(route('support.admin.receipts'), ['delivered' => [$receipt]])->assertNoContent();
+        $this->getJson($notifications.'?resumo=1')->assertJsonPath('count', 1)->assertJsonCount(0, 'shortcuts');
+        $this->postJson(route('support.admin.receipts'), ['read' => $receipt])->assertNoContent();
+        $this->getJson($notifications)->assertJsonPath('count', 0);
+
+        $replyId = $this->postJson(route('support.admin.reply', $conversation), [
+            'body' => 'Boa tarde!', 'request_id' => (string) Str::uuid(),
+        ])->assertCreated()->json('id');
+        $this->actingAs($requester)->getJson($notifications)->assertJsonPath('count', 1)
+            ->assertJsonPath('shortcuts.0.url', route('support.user.index', ['conversa' => $conversation->id]));
+        $this->postJson(route('support.user.receipts'), ['read' => [...$receipt, 'through' => $replyId]])->assertNoContent();
+        $this->getJson($notifications)->assertJsonPath('count', 0)->assertJsonCount(0, 'shortcuts');
+    }
+
+    public function test_offline_acknowledgment_is_sent_once_until_the_team_responds(): void
+    {
+        $requester = User::factory()->create();
+        $conversation = $this->openConversation($requester);
+        $auto = $conversation->messages()->where('is_automatic', true)->sole();
+        $this->assertTrue($auto->from_support);
+        $this->assertNull($auto->author_user_id);
+        $this->assertSame(__('support.offline_reply'), $auto->body);
+        $message = ['body' => 'Mais um detalhe.', 'request_id' => (string) Str::uuid()];
+        $this->postJson(route('support.user.reply', $conversation), $message)->assertCreated();
+        $this->postJson(route('support.user.reply', $conversation), $message)->assertOk();
+        $this->assertSame(1, $conversation->messages()->where('is_automatic', true)->count());
+
+        $this->actingAs($this->administrator())->postJson(route('support.admin.receipts'), ['presence' => true])->assertNoContent();
+        $this->postJson(route('support.admin.reply', $conversation), [
+            'body' => 'Estou verificando.', 'request_id' => (string) Str::uuid(),
+        ])->assertCreated();
+        $online = $this->openConversation($requester);
+        $this->assertFalse($online->messages()->where('is_automatic', true)->exists());
+
+        $this->travel(46)->seconds();
+        $this->postJson(route('support.user.reply', $conversation), [
+            'body' => 'Tem alguma novidade?', 'request_id' => (string) Str::uuid(),
+        ])->assertCreated();
+        $this->assertSame(2, $conversation->messages()->where('is_automatic', true)->count());
     }
 
     private function openConversation(User $user): SupportConversation

@@ -4,6 +4,9 @@
     RewriteEngine On
     RewriteBase /sge/
 
+    # Chat attachments are served by an authenticated application route.
+    RewriteRule ^storage/app/private/support-chat(?:/|$) - [F,L,NC]
+
     # Serve real public assets from Laravel's public directory.
     RewriteCond %{DOCUMENT_ROOT}/sge/public/$1 -f [OR]
     RewriteCond %{DOCUMENT_ROOT}/sge/public/$1 -d

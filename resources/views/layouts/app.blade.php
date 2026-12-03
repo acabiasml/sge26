@@ -438,7 +438,7 @@
                             <a class="nav-link sge-topbar-icon-button" href="#alertsCenter" id="alertsDropdown" role="button"
                                 data-toggle="modal" aria-haspopup="dialog" aria-controls="alertsCenter" aria-label="{{ __('navigation.open_alerts') }}" title="{{ __('navigation.alerts') }}">
                                 <i class="fas fa-bell fa-fw" aria-hidden="true"></i>
-                                @if ($topbarAlertCount > 0)<span class="badge badge-danger badge-counter">{{ $topbarAlertCount }}</span>@endif
+                                <span class="badge badge-danger badge-counter" data-alerts-badge @if ($topbarAlertCount === 0) hidden @endif>{{ $topbarAlertCount }}</span>
                             </a>
                         </li>
 

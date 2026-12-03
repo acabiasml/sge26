@@ -97,6 +97,7 @@ Route::middleware('auth')->controller(SupportChatController::class)->group(funct
         Route::get('/', 'index')->name('index');
         Route::get('/dados', 'state')->name('state');
         Route::get('/conversas/{conversation}/historico', 'history')->whereNumber('conversation')->name('history');
+        Route::get('/anexos/{attachment}', 'attachment')->whereNumber('attachment')->name('attachment');
         Route::post('/conversas/{conversation}/mensagens', 'reply')->whereNumber('conversation')
             ->middleware('throttle:30,1,support-messages')->name('reply');
         Route::post('/confirmacoes', 'receipts')->name('receipts');
@@ -104,6 +105,7 @@ Route::middleware('auth')->controller(SupportChatController::class)->group(funct
 
     Route::prefix('mensagens')->name('support.user.')->group(function () use ($conversationRoutes): void {
         $conversationRoutes();
+        Route::get('/notificacoes', 'notifications')->name('notifications');
         Route::post('/conversas', 'store')->middleware('throttle:30,1,support-messages')->name('store');
     });
 

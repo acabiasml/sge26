@@ -17,11 +17,16 @@
     const composer = find('[data-composer]');
     const subjectField = composer.elements.subject;
     const body = composer.elements.body;
+    const fileInput = find('[data-file-input]');
+    const fileList = find('[data-files]');
+    const attach = find('[data-action="attach"]');
+    const extensions = fileInput.accept.split(',');
     const send = composer.querySelector('button[type="submit"]');
     const status = find('[data-action="status"]');
     const older = find('[data-action="older"]');
     const search = find('[data-search]');
     const filter = find('[data-filter]');
+    const alerts = document.querySelector('[data-support-alerts]');
     const dateTime = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'short', timeStyle: 'short' });
     const drafts = new Map();
 
@@ -39,6 +44,9 @@
     let lastActivity = Date.now();
     let searchDelay;
     let scrollToEnd = false;
+    let attachments = [];
+    let alertsOpen = false;
+    let notificationRequest;
     const idleLimit = 5 * 60 * 1000;
 
     function element(tag, className, content) {
@@ -55,11 +63,12 @@
     }
 
     async function request(path, { params, method = 'GET', data, signal } = {}) {
-        const url = new URL(root.dataset.base + '/' + path);
+        const url = new URL(path, root.dataset.base + '/');
         for (const [name, value] of Object.entries(params ?? {})) {
             if (value) url.searchParams.set(name, value);
         }
 
+        const form = data instanceof FormData;
         const response = await fetch(url, {
             method,
             signal,
@@ -67,11 +76,11 @@
             headers: {
                 Accept: 'application/json',
                 ...(data ? {
-                    'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                 } : {}),
+                ...(data && !form ? { 'Content-Type': 'application/json' } : {}),
             },
-            body: data ? JSON.stringify(data) : undefined,
+            body: form ? data : data ? JSON.stringify(data) : undefined,
         });
 
         if (!response.ok) {
@@ -94,7 +103,102 @@
             halted = true;
             return labels.access_denied;
         }
+        if (error.status === 413) return labels.files_too_large;
         return error.message && error.status === 422 ? error.message : fallback;
+    }
+
+    async function refreshNotifications(restart = false) {
+        if (!alerts || document.hidden || halted || Date.now() - lastActivity >= idleLimit) return;
+        if (notificationRequest && !restart) return;
+        notificationRequest?.abort();
+        const current = new AbortController();
+        notificationRequest = current;
+
+        try {
+            const { count, shortcuts } = await request(alerts.dataset.supportAlerts, {
+                params: { resumo: alertsOpen ? null : '1' },
+                signal: current.signal,
+            });
+            if (current.signal.aborted) return;
+
+            const countLabel = document.querySelector('[data-alerts-count]');
+            const badge = document.querySelector('[data-alerts-badge]');
+            const total = Number(countLabel.dataset.alertsCount) + count;
+            badge.textContent = total;
+            badge.hidden = total === 0;
+            countLabel.textContent = total;
+            document.querySelector('[data-alerts-empty]').hidden = total !== 0 || alertsOpen && shortcuts.length > 0;
+
+            if (alertsOpen) {
+                const list = alerts.querySelector('[data-support-shortcuts]');
+                const fingerprint = JSON.stringify(shortcuts);
+                if (list.dataset.content !== fingerprint) {
+                    const focusedUrl = list.contains(document.activeElement) ? document.activeElement.href : null;
+                    const rows = shortcuts.map(({ title, label, url }) => {
+                        const row = element('li');
+                        const link = element('a', 'support-alert-link');
+                        link.href = url;
+                        const icon = element('i', 'fas fa-comments sge-alert-preview-icon');
+                        icon.setAttribute('aria-hidden', 'true');
+                        const copy = element('span', 'sge-alert-preview-copy');
+                        copy.append(element('span', 'sge-alert-preview-context', label), element('strong', '', title));
+                        link.append(icon, copy);
+                        row.append(link);
+                        return row;
+                    });
+                    list.replaceChildren(...rows);
+                    if (focusedUrl) [...list.querySelectorAll('a')].find((link) => link.href === focusedUrl)?.focus();
+                    list.dataset.content = fingerprint;
+                }
+                alerts.hidden = shortcuts.length === 0;
+            }
+        } catch (_) {
+            // Other notifications remain available when chat updates are temporarily unavailable.
+        } finally {
+            if (notificationRequest === current) notificationRequest = null;
+        }
+    }
+
+    function renderFiles() {
+        body.required = attachments.length === 0;
+        fileList.hidden = attachments.length === 0;
+        fileList.replaceChildren(...attachments.map((file, index) => {
+            const item = element('li', 'support-chat-file-chip');
+            const remove = element('button', 'support-chat-file-remove');
+            remove.type = 'button';
+            remove.dataset.removeFile = index;
+            remove.setAttribute('aria-label', labels.remove_file + ' · ' + file.name);
+            const icon = element('i', 'fas fa-times');
+            icon.setAttribute('aria-hidden', 'true');
+            remove.append(icon);
+            item.append(element('span', '', file.name), remove);
+            return item;
+        }));
+    }
+
+    function messageAttachments(files) {
+        const list = element('ul', 'support-chat-attachments');
+        for (const file of files) {
+            const row = element('li');
+            const link = element('a', 'support-chat-attachment');
+            link.href = root.dataset.base + '/anexos/' + file.id;
+            link.download = file.name;
+            if (file.image) {
+                const preview = element('img', 'support-chat-image');
+                preview.src = link.href + '?inline=1';
+                preview.loading = 'lazy';
+                preview.alt = '';
+                link.append(preview);
+            }
+            const text = element('span', 'support-chat-attachment-name');
+            const icon = element('i', 'fas fa-download');
+            icon.setAttribute('aria-hidden', 'true');
+            text.append(icon, element('span', '', file.name));
+            link.append(text);
+            row.append(link);
+            list.append(row);
+        }
+        return list;
     }
 
     function renderInbox(data) {
@@ -141,6 +245,12 @@
         return scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 60;
     }
 
+    function conversationVisible() {
+        const region = scroll.getBoundingClientRect();
+        return !alertsOpen && !document.querySelector('.modal.show, dialog[open]')
+            && region.bottom > 0 && region.top < window.innerHeight;
+    }
+
     function renderTimeline({ prepend = false, follow = false } = {}) {
         const height = scroll.scrollHeight;
         const top = scroll.scrollTop;
@@ -150,26 +260,44 @@
         const fingerprint = JSON.stringify(ordered);
         if (rendered !== fingerprint) {
             const oldLast = timeline.lastElementChild?.dataset.message;
-            timeline.replaceChildren(...ordered.map((message) => {
-                const bubble = element('li', 'support-chat-message');
-                bubble.classList.toggle('is-outgoing', message.outgoing);
-                bubble.dataset.message = message.id;
-                const meta = element('div', 'support-chat-message-meta');
-                const time = element('time', '', dateTime.format(new Date(message.created_at)));
-                time.dateTime = message.created_at;
-                meta.append(time);
+            const existing = new Map([...timeline.children].map((node) => [Number(node.dataset.message), node]));
+            let next = timeline.firstElementChild;
+            for (const message of ordered) {
+                let bubble = existing.get(message.id);
+                if (!bubble) {
+                    bubble = element('li', 'support-chat-message');
+                    bubble.classList.toggle('is-outgoing', message.outgoing);
+                    bubble.dataset.message = message.id;
+                    if (message.automatic) bubble.append(element('p', 'support-chat-automatic', labels.automatic));
+                    if (message.body) bubble.append(element('p', 'support-chat-message-body', message.body));
+                    if (message.attachments?.length) bubble.append(messageAttachments(message.attachments));
+                    const meta = element('div', 'support-chat-message-meta');
+                    const time = element('time', '', dateTime.format(new Date(message.created_at)));
+                    time.dateTime = message.created_at;
+                    meta.append(time);
+                    if (message.outgoing) meta.append(element('span', 'support-chat-receipt'));
+                    bubble.append(meta);
+                }
 
                 if (message.outgoing) {
                     const receipt = message.id <= readThrough ? 'read' : message.id <= deliveredThrough ? 'delivered' : 'sent';
-                    const mark = element('span', 'support-chat-receipt support-chat-receipt--' + receipt);
-                    const icon = element('i', 'fas ' + (receipt === 'sent' ? 'fa-check' : 'fa-check-double'));
-                    icon.setAttribute('aria-hidden', 'true');
-                    mark.append(icon, document.createTextNode(labels[receipt]));
-                    meta.append(mark);
+                    const mark = bubble.querySelector('.support-chat-receipt');
+                    if (mark.dataset.receipt !== receipt) {
+                        mark.dataset.receipt = receipt;
+                        mark.classList.toggle('support-chat-receipt--read', receipt === 'read');
+                        const icon = element('i', 'fas ' + (receipt === 'sent' ? 'fa-check' : 'fa-check-double'));
+                        icon.setAttribute('aria-hidden', 'true');
+                        mark.replaceChildren(icon, document.createTextNode(labels[receipt]));
+                    }
                 }
-                bubble.append(element('p', 'support-chat-message-body', message.body), meta);
-                return bubble;
-            }));
+                if (bubble !== next) timeline.insertBefore(bubble, next);
+                next = bubble.nextElementSibling;
+            }
+            while (next) {
+                const stale = next;
+                next = next.nextElementSibling;
+                stale.remove();
+            }
             const newest = ordered.at(-1);
             if (!prepend && oldLast && newest && newest.id > Number(oldLast) && !newest.outgoing) {
                 find('[data-announcement]').textContent = labels.new_message;
@@ -245,11 +373,12 @@
                 .filter((item) => item.delivery_through)
                 .map((item) => ({ conversation: item.id, through: item.delivery_through }));
             const incoming = data.selected?.messages.findLast((message) => !message.outgoing && !message.read_at);
-            const read = incoming && atEnd() ? { conversation, through: incoming.id } : null;
+            const read = incoming && atEnd() && conversationVisible() ? { conversation, through: incoming.id } : null;
             const reportPresence = admin && Date.now() - lastPresence >= 19000;
             if (delivered.length || read || reportPresence) {
                 await request('confirmacoes', { method: 'POST', data: { delivered, read, presence: reportPresence }, signal });
                 if (reportPresence) lastPresence = Date.now();
+                if (read) refreshNotifications(true);
             }
         } catch (error) {
             if (!signal.aborted) feedback('[data-sync-error]', errorMessage(error, labels.sync_error));
@@ -262,7 +391,7 @@
         const previous = root.dataset.view === 'new' ? 'new' : conversation;
         if (previous) {
             const draft = drafts.get(previous) ?? {};
-            drafts.set(previous, { ...draft, body: body.value, subject: subjectField?.value });
+            drafts.set(previous, { ...draft, body: body.value, subject: subjectField?.value, attachments });
         }
 
         root.dataset.view = view;
@@ -289,6 +418,8 @@
             subjectField.value = newThread ? draft?.subject ?? '' : '';
         }
         body.value = draft?.body ?? '';
+        attachments = draft?.attachments ?? [];
+        renderFiles();
         subject.textContent = newThread ? labels.new : labels.loading;
         if (newThread) subjectField.focus();
         else if (view === 'thread') subject.focus();
@@ -349,27 +480,33 @@
         const creating = root.dataset.view === 'new';
         const key = creating ? 'new' : conversation;
         const data = { body: body.value.trim(), ...(creating ? { subject: subjectField.value.trim() } : {}) };
-        if (!data.body || (creating && !data.subject)) {
-            (data.body ? subjectField : body).value = '';
+        if ((!data.body && !attachments.length) || (creating && !data.subject)) {
+            (creating && !data.subject ? subjectField : body).value = '';
             composer.reportValidity();
             return;
         }
 
-        const fingerprint = JSON.stringify(data);
+        const fingerprint = JSON.stringify([data, attachments.map(({ name, size, lastModified }) => [name, size, lastModified])]);
         const draft = drafts.get(key);
         data.request_id = draft?.fingerprint === fingerprint ? draft.requestId : crypto.randomUUID();
         drafts.set(key, { ...draft, fingerprint, requestId: data.request_id });
 
         sending = true;
         send.disabled = true;
+        attach.disabled = true;
         body.readOnly = true;
         if (subjectField) subjectField.readOnly = true;
         feedback('[data-action-error]');
         try {
             const path = creating ? 'conversas' : 'conversas/' + key + '/mensagens';
-            const result = await request(path, { method: 'POST', data });
+            const payload = new FormData();
+            for (const [name, value] of Object.entries(data)) payload.append(name, value);
+            for (const file of attachments) payload.append('attachments[]', file);
+            const result = await request(path, { method: 'POST', data: payload });
             body.value = '';
             if (subjectField) subjectField.value = '';
+            attachments = [];
+            renderFiles();
             drafts.delete(key);
             scrollToEnd = true;
             if (creating) {
@@ -384,9 +521,28 @@
         } finally {
             sending = false;
             send.disabled = false;
+            attach.disabled = false;
             body.readOnly = false;
             if (subjectField) subjectField.readOnly = false;
         }
+    });
+
+    fileInput.addEventListener('change', () => {
+        const chosen = [...fileInput.files];
+        fileInput.value = '';
+        const combined = [...attachments, ...chosen];
+        if (combined.length > Number(root.dataset.maxFiles)) {
+            feedback('[data-action-error]', labels.files_limit);
+        } else if (combined.reduce((total, file) => total + file.size, 0) > Number(root.dataset.maxBytes)) {
+            feedback('[data-action-error]', labels.files_too_large);
+        } else if (chosen.some((file) => !extensions.some((extension) => file.name.toLowerCase().endsWith(extension)))) {
+            feedback('[data-action-error]', labels.file_type);
+        } else {
+            attachments = combined;
+            renderFiles();
+            feedback('[data-action-error]');
+        }
+        attach.focus();
     });
 
     root.addEventListener('click', (event) => {
@@ -397,11 +553,19 @@
             return;
         }
         if (sending) return;
+        if (button.dataset.removeFile !== undefined) {
+            attachments = attachments.filter((_, index) => index !== Number(button.dataset.removeFile));
+            renderFiles();
+            feedback('[data-action-error]');
+            attach.focus();
+            return;
+        }
         if (button.dataset.conversation) {
             setView('thread', Number(button.dataset.conversation));
             return;
         }
         switch (button.dataset.action) {
+            case 'attach': fileInput.click(); break;
             case 'list': setView('list'); break;
             case 'new': setView('new'); break;
             case 'older': loadOlder(); break;
@@ -431,18 +595,35 @@
     function activity() {
         const paused = Date.now() - lastActivity >= idleLimit;
         lastActivity = Date.now();
-        if (paused) sync();
+        if (paused) {
+            sync();
+            refreshNotifications();
+        }
     }
 
     for (const event of ['pointerdown', 'keydown', 'input']) document.addEventListener(event, activity, { passive: true });
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) poll?.abort();
+        if (document.hidden) {
+            poll?.abort();
+            notificationRequest?.abort();
+        }
         else {
             activity();
             sync({ restart: true });
+            refreshNotifications(true);
         }
     });
     window.addEventListener('pageshow', () => sync({ restart: true }));
     window.setInterval(sync, 5000);
-    sync();
+    window.jQuery?.('#alertsCenter').on('show.bs.modal', () => {
+        alertsOpen = true;
+        refreshNotifications(true);
+    }).on('hidden.bs.modal', () => {
+        alertsOpen = false;
+    });
+    window.setInterval(refreshNotifications, 20000);
+    refreshNotifications();
+
+    if (root.dataset.initialConversation) setView('thread', Number(root.dataset.initialConversation));
+    else sync();
 })();

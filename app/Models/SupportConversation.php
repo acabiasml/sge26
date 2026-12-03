@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,6 +29,6 @@ class SupportConversation extends Model
 
     public function latestMessage(): HasOne
     {
-        return $this->hasOne(SupportMessage::class, 'conversation_id')->latestOfMany();
+        return $this->messages()->one()->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('is_automatic', false));
     }
 }
