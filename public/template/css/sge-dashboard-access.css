@@ -43,9 +43,7 @@
 .sge-home-agenda { container-type: inline-size; }
 @container (min-width: 55rem) {
     .sge-home-content { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-    .sge-home-admin-secondary { align-items: stretch; }
 }
-.sge-home-admin-secondary > .sge-home-panel { justify-content: flex-start; }
 .sge-home-panel {
     display: flex;
     align-items: center;

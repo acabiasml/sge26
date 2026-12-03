@@ -49,6 +49,11 @@
                     'calendarRoute' => 'dashboard',
                     'calendarQuery' => $manage ? request()->only(['docente', 'unidade', 'acesso', 'teacher_access_page']) : [],
                 ])
+
+                @if ($admin)
+                    @include('dashboard._upcoming-events')
+                    @include('dashboard._announcements')
+                @endif
             </div>
             <div class="sge-home-work">
                 @if ($admin)
@@ -165,12 +170,5 @@
                 @endunless
             </div>
         </div>
-
-        @if ($admin)
-            <div class="sge-home-content sge-home-admin-secondary">
-                @include('dashboard._upcoming-events')
-                @include('dashboard._announcements')
-            </div>
-        @endif
     </div>
 @endsection
