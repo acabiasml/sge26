@@ -29,6 +29,7 @@
     <link href="{{ asset('template/css/sge-desktop-themes.css') }}?v={{ filemtime(public_path('template/css/sge-desktop-themes.css')) }}" rel="stylesheet">
     <link href="{{ asset('template/css/sge-section-tabs.css') }}?v={{ filemtime(public_path('template/css/sge-section-tabs.css')) }}" rel="stylesheet">
     <link href="{{ asset('template/css/sge-actions.css') }}?v={{ filemtime(public_path('template/css/sge-actions.css')) }}" rel="stylesheet">
+    <link href="{{ asset('template/css/sge-support-chat.css') }}?v={{ filemtime(public_path('template/css/sge-support-chat.css')) }}" rel="stylesheet">
     @livewireStyles
     @stack('styles')
 </head>
@@ -235,9 +236,16 @@
                 </div>
             </div>
 
-            @if ($canManagePeople)
-                <div class="sidebar-heading">{{ __('navigation.communication') }}</div>
+            <div class="sidebar-heading">{{ __('navigation.communication') }}</div>
 
+            <div class="nav-item {{ request()->routeIs('support.user.*') ? 'active' : '' }}">
+                <a class="nav-link" href="{{ route('support.user.index') }}" @if (request()->routeIs('support.user.*')) aria-current="page" @endif>
+                    <i class="fas fa-fw fa-comments" aria-hidden="true"></i>
+                    <span>{{ __('support.messages') }}</span>
+                </a>
+            </div>
+
+            @if ($canManagePeople)
                 <div class="nav-item {{ request()->routeIs('announcements.*') ? 'active' : '' }}">
                     <a class="nav-link" href="{{ route('announcements.index') }}">
                         <i class="fas fa-fw fa-bullhorn" aria-hidden="true"></i>
@@ -249,6 +257,12 @@
             @if ($currentUser->isAdministrator())
                 <div class="sidebar-heading">{{ __('navigation.administration') }}</div>
 
+                <div class="nav-item {{ request()->routeIs('support.admin.*') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('support.admin.index') }}" @if (request()->routeIs('support.admin.*')) aria-current="page" @endif>
+                        <i class="fas fa-fw fa-headset" aria-hidden="true"></i>
+                        <span>{{ __('support.center') }}</span>
+                    </a>
+                </div>
                 <div class="nav-item {{ request()->routeIs('history-curriculum.*', 'knowledge-areas.*') ? 'active' : '' }}">
                     <a class="nav-link" href="{{ route('history-curriculum.index') }}">
                         <i class="fas fa-fw fa-layer-group" aria-hidden="true"></i>
@@ -467,6 +481,9 @@
     @include('layouts.partials.alert-details')
     @include('layouts.partials.highlighted-announcements')
     @include('layouts.partials.confirm-action')
+    @unless (request()->routeIs('support.*'))
+        @include('support.chat', ['mode' => 'widget'])
+    @endunless
     <dialog id="operation-alert-dialog" class="modal-content sge-operation-dialog" role="alertdialog" aria-modal="true" aria-labelledby="operation-alert-title" aria-describedby="operation-alert-description" data-no-failure-monitor>
         <div class="modal-header">
             <h2 id="operation-alert-title" class="modal-title h5"></h2>
@@ -492,6 +509,7 @@
     <script src="{{ asset('template/js/sge-table-pagination.js') }}?v={{ filemtime(public_path('template/js/sge-table-pagination.js')) }}" data-previous="{{ __('Anterior') }}" data-next="{{ __('Próxima') }}" data-go-to-page="{{ __('Ir para página') }}" data-page="{{ __('Página :current de :total') }}" data-range="{{ __('Registros :first–:last de :total') }}" data-navigation="{{ __('Paginação da tabela') }}"></script>
     <script src="{{ asset('template/js/sge-navigation.js') }}?v={{ filemtime(public_path('template/js/sge-navigation.js')) }}" data-navigation-scope="{{ auth()->id() }}:{{ auth()->user()->currentView() }}" data-app-url="{{ url('/') }}"></script>
     <script src="{{ asset('template/js/sge-pdf-emission.js') }}?v={{ filemtime(public_path('template/js/sge-pdf-emission.js')) }}" data-app-url="{{ url('/') }}"></script>
+    <script src="{{ asset('template/js/sge-support-chat.js') }}?v={{ filemtime(public_path('template/js/sge-support-chat.js')) }}" defer></script>
     @livewireScripts(['url' => asset(config('app.debug') ? 'livewire/livewire.js' : 'livewire/livewire.min.js')])
     <script>
         const inputMasks = {

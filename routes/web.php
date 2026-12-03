@@ -17,7 +17,6 @@ use App\Http\Controllers\ClassAcademicDocumentsController;
 use App\Http\Controllers\ClassFinalResultsPdfController;
 use App\Http\Controllers\CredentialArchiveController;
 use App\Http\Controllers\CredentialRegistryController;
-use App\Http\Controllers\InstitutionalSchoolRecordController;
 use App\Http\Controllers\CurriculumComponentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataQualityController;
@@ -28,6 +27,7 @@ use App\Http\Controllers\FreeCourseCertificateController;
 use App\Http\Controllers\FreeCourseController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\HistoryCurriculumCatalogController;
+use App\Http\Controllers\InstitutionalSchoolRecordController;
 use App\Http\Controllers\KnowledgeAreaController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\ManagementSubstitutionController;
@@ -55,6 +55,7 @@ use App\Http\Controllers\StudentMapController;
 use App\Http\Controllers\StudentPeriodConvalidationController;
 use App\Http\Controllers\StudentReportCardController;
 use App\Http\Controllers\StudentSocioeconomicController;
+use App\Http\Controllers\SupportChatController;
 use App\Http\Controllers\TeacherDiaryController;
 use App\Http\Controllers\TeacherScheduleController;
 use App\Http\Controllers\TechnicalCredentialController;
@@ -90,6 +91,28 @@ Route::patch('/idioma', [LocaleController::class, 'update'])->middleware('auth')
 Route::post('recados/{announcement}/visto', [AnnouncementController::class, 'seen'])->middleware('auth')->name('announcements.seen');
 
 Route::post('operacoes/falhas', [UserOperationFailureController::class, 'store'])->middleware(['auth', 'throttle:60,1'])->name('operation-failures.store');
+
+Route::middleware('auth')->controller(SupportChatController::class)->group(function (): void {
+    $conversationRoutes = function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::get('/dados', 'state')->name('state');
+        Route::get('/conversas/{conversation}/historico', 'history')->whereNumber('conversation')->name('history');
+        Route::post('/conversas/{conversation}/mensagens', 'reply')->whereNumber('conversation')
+            ->middleware('throttle:30,1,support-messages')->name('reply');
+        Route::post('/confirmacoes', 'receipts')->name('receipts');
+    };
+
+    Route::prefix('mensagens')->name('support.user.')->group(function () use ($conversationRoutes): void {
+        $conversationRoutes();
+        Route::post('/conversas', 'store')->middleware('throttle:30,1,support-messages')->name('store');
+    });
+
+    Route::prefix('central-de-atendimento')->name('support.admin.')->middleware('can:manage-support')
+        ->group(function () use ($conversationRoutes): void {
+            $conversationRoutes();
+            Route::patch('/conversas/{conversation}/situacao', 'status')->whereNumber('conversation')->name('status');
+        });
+});
 
 Route::middleware(['auth', 'profile.complete'])->group(function (): void {
     Route::resource('escolas', SchoolController::class)

@@ -64,6 +64,7 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'last_access_at',
+        'support_available_at',
     ];
 
     /**

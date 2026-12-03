@@ -89,6 +89,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-school', fn (User $user, ?int $schoolId = null): bool => $user->canManageSchool($schoolId));
         Gate::define('manage-people', fn (User $user, ?int $schoolId = null): bool => $user->canManagePeople($schoolId));
         Gate::define('assign-roles', fn (User $user, ?int $schoolId = null): bool => $user->canAssignRoles($schoolId));
+        Gate::define('manage-support', fn (User $user): bool => $user->isAdministrator());
 
         View::composer('layouts.app', function ($view): void {
             $user = auth()->user();
