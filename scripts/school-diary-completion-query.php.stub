@@ -1,12 +1,74 @@
 <?php
 
-// Somente leitura, limitado ao Liceu; saída agregada sem notas ou estudantes.
+use App\Models\DiaryAttendanceRecord;
+use App\Models\DiaryContent;
+use App\Models\DiaryExcludedDate;
+use App\Models\Person;
+use App\Models\SchoolClassComponent;
+use App\Support\DiaryListSummary;
+use App\Support\DiaryPeriodStatus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-Illuminate\Support\Facades\DB::statement('SET TRANSACTION READ ONLY');
-Illuminate\Support\Facades\DB::beginTransaction();
+DB::statement('SET TRANSACTION READ ONLY');
+DB::beginTransaction();
 try {
-    $school = App\Models\School::where('id', 1)->where('legacy_source', 'beaba')->firstOrFail();
-    echo json_encode(app(App\Support\SchoolDiaryCompletionAudit::class)->forSchool($school, 2022, 2025), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-} finally { Illuminate\Support\Facades\DB::rollBack(); }
+    $teacherIds = Person::where('full_name', 'like', 'Vanusa Cristina Ferreira%')->pluck('id');
+    $assignments = SchoolClassComponent::where('active', true)
+        ->whereHas('schoolClass.academicYear', fn ($query) => $query->where('reference_year', 2026))
+        ->whereHas('component', fn ($query) => $query->where('name', 'like', 'Física%'))
+        ->with('schoolClass.academicYear.school', 'schoolClass.courses', 'component.course', 'teacher:id,full_name')->orderBy('id')->get()
+        ->filter(fn ($a) => $teacherIds->contains($a->teacher_person_id)
+            || preg_match('/^1\s*(?:[º°oª.]\s*)?(?:ano|série)\b/iu', Str::squish($a->schoolClass->name)))->values();
+    $summaries = app(DiaryListSummary::class)->forAssignments($assignments);
+    $status = app(DiaryPeriodStatus::class);
+    $results = $assignments->map(function ($assignment) use ($summaries, $teacherIds, $status) {
+        $class = $assignment->schoolClass;
+        $component = $assignment->component;
+        $course = $component->course;
+        $year = $course->academicYear;
+        $periods = $year->periods->filter(fn ($period) => $status->assignmentIsActiveInPeriod($assignment, $period)
+            && (! $course->startsPeriod || $period->position >= $course->startsPeriod->position)
+            && (! $course->endsPeriod || $period->position <= $course->endsPeriod->position));
+        $scope = fn ($query) => $query->where('school_class_id', $class->id)->where('curriculum_component_id', $component->id);
+        $calls = DiaryAttendanceRecord::where($scope)->orderBy('class_date')->get();
+        $contents = DiaryContent::where($scope)->orderBy('class_date')->get();
+        $excluded = DiaryExcludedDate::where('school_class_component_id', $assignment->id)->whereIn('academic_period_id', $periods->pluck('id'))->get();
+        $schedules = $class->schedules->filter(fn ($schedule) => $schedule->slots->where('type', 'aula')->contains('school_class_component_id', $assignment->id));
+        $planned = [];
+        foreach ($year->days->where('counts_as_school_day', true) as $day) {
+            $date = $day->date->toDateString();
+            if (! $periods->contains(fn ($period) => $day->date->betweenIncluded($period->starts_at, $period->ends_at))
+                || $excluded->contains(fn ($row) => $row->class_date->toDateString() === $date)) {
+                continue;
+            }
+            $count = $schedules->filter(fn ($schedule) => $schedule->starts_at->toDateString() <= $date
+                && (! $schedule->ends_at || $schedule->ends_at->toDateString() >= $date))->flatMap->slots
+                ->where('type', 'aula')->where('school_class_component_id', $assignment->id)->where('weekday', $day->date->dayOfWeekIso)->count();
+            if ($count > 0) {
+                $planned[$date] = $count;
+            }
+        }
+        $summary = $summaries->get($assignment->id);
+        unset($summary['periods']);
+        return ['school' => $class->academicYear->school->name, 'class' => $class->name, 'class_id' => $class->id,
+            'component' => $component->name, 'component_id' => $component->id, 'course' => $course->name,
+            'teacher' => $assignment->teacher?->full_name, 'vanusa_assignment' => $teacherIds->contains($assignment->teacher_person_id),
+            'class_active' => $class->active, 'course_linked' => $class->courses->contains('id', $course->id),
+            'ends_at' => $year->ends_at?->toDateString(), 'course_hours' => $component->calculatedWorkloadHours($course),
+            'weekly_lessons' => $component->weekly_lessons, 'minutes' => $course->class_hour_minutes,
+            'periods' => $periods->map->only(['id', 'position', 'name', 'starts_at', 'ends_at'])->values(), 'summary' => $summary,
+            'scheduled_dates' => $planned,
+            'calls' => $calls->map(fn ($call) => ['date' => $call->class_date->toDateString(), 'lessons' => $call->lesson_count, 'period' => $call->academic_period_id]),
+            'content_dates' => $contents->filter(fn ($content) => trim(strip_tags(html_entity_decode($content->content ?? ''))) !== '')
+                ->map(fn ($content) => ['date' => $content->class_date->toDateString(), 'period' => $content->academic_period_id])->values(),
+            'excluded_dates' => $excluded->map(fn ($row) => $row->class_date->toDateString()),
+        ];
+    });
+    echo json_encode(['as_of' => now('America/Cuiaba')->toIso8601String(), 'assignments' => $results], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} finally {
+    DB::rollBack();
+}
