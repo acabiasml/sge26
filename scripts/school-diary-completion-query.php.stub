@@ -62,6 +62,9 @@ try {
             'weekly_lessons' => $component->weekly_lessons, 'minutes' => $course->class_hour_minutes,
             'periods' => $periods->map->only(['id', 'position', 'name', 'starts_at', 'ends_at'])->values(), 'summary' => $summary,
             'scheduled_dates' => $planned,
+            'mondays' => $teacherIds->contains($assignment->teacher_person_id) ? $year->days
+                ->filter(fn ($day) => $day->date->dayOfWeekIso === 1 && $periods->contains(fn ($period) => $day->date->betweenIncluded($period->starts_at, $period->ends_at)))
+                ->map(fn ($day) => ['date' => $day->date->toDateString(), 'counts_as_school_day' => $day->counts_as_school_day, 'type' => $day->type])->values() : [],
             'calls' => $calls->map(fn ($call) => ['date' => $call->class_date->toDateString(), 'lessons' => $call->lesson_count, 'period' => $call->academic_period_id]),
             'content_dates' => $contents->filter(fn ($content) => trim(strip_tags(html_entity_decode($content->content ?? ''))) !== '')
                 ->map(fn ($content) => ['date' => $content->class_date->toDateString(), 'period' => $content->academic_period_id])->values(),
