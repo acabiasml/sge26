@@ -8,6 +8,7 @@ use App\Models\AcademicYear;
 use App\Models\IssuedDocument;
 use App\Models\SchoolClass;
 use App\Models\StudentEnrollment;
+use App\Support\CompletionAttestation;
 use App\Support\OfficialDocumentCompliance;
 use App\Support\CredentialRegistry;
 use App\Support\HighSchoolCompletion;
@@ -80,23 +81,11 @@ class StudentEnrollmentCertificateController extends Controller
         );
     }
 
-    public function completionDeclaration(Request $request, StudentEnrollment $enrollment): Response|RedirectResponse
+    public function completionDeclaration(Request $request, StudentEnrollment $enrollment): RedirectResponse
     {
-        [$academicYear, $class] = $this->context($request, $enrollment);
+        abort_unless($request->user()->canManageSchool($enrollment->schoolClass?->academicYear?->school_id), 403);
 
-        if ($enrollment->final_result_status !== StudentEnrollment::FINAL_APPROVED) {
-            return $this->blocked($enrollment, __('Declaração de conclusão bloqueada: o resultado final da matrícula precisa estar aprovado.'));
-        }
-
-        return $this->declarationPdf(
-            $request,
-            $academicYear,
-            $class,
-            $enrollment,
-            'student-completion-declaration',
-            'Declaração de conclusão',
-            'Declaramos que o(a) estudante concluiu com aprovação a etapa/matriz indicada nesta matrícula.'
-        );
+        return redirect()->route('people.completion-attestation.create', $enrollment->person_id);
     }
 
     public function attendance(Request $request, StudentEnrollment $enrollment): Response|RedirectResponse
@@ -446,7 +435,7 @@ class StudentEnrollmentCertificateController extends Controller
                 'ok' => $hasFinalResult,
                 'message' => $hasFinalResult
                     ? __('Resultado final: ').__($enrollment->finalResultLabel()).'.'
-                    : __('Ainda sem resultado final calculado; documentos finais ficam bloqueados.'),
+                    : __('Ainda sem resultado final calculado.'),
                 'severity' => $hasFinalResult ? 'success' : 'warning',
             ],
             [
@@ -481,12 +470,12 @@ class StudentEnrollmentCertificateController extends Controller
                 'reason' => null,
             ],
             [
-                'title' => 'Declaração de conclusão',
-                'description' => __('Comprova conclusão aprovada da etapa/matriz.'),
-                'route' => route('enrollments.completion-declaration.pdf', $enrollment),
+                'title' => CompletionAttestation::TITLE,
+                'description' => __('Atesta a conclusão do Ensino Fundamental ou Médio com base no acervo da escola.'),
+                'route' => route('people.completion-attestation.create', $enrollment->person_id),
                 'icon' => 'fa-award',
-                'enabled' => $enrollment->final_result_status === StudentEnrollment::FINAL_APPROVED,
-                'reason' => $enrollment->final_result_status === StudentEnrollment::FINAL_APPROVED ? null : __('Exige resultado final aprovado.'),
+                'enabled' => true,
+                'reason' => null,
             ],
             [
                 'title' => 'Certificado de conclusão do Ensino Médio',

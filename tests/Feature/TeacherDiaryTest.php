@@ -2091,12 +2091,15 @@ class TeacherDiaryTest extends TestCase
         $secretary->person->update(['full_name' => 'Secretária da Escola']);
         $secretary->person->schoolRoles()->firstOrFail()->update(['position' => PersonSchoolRole::POSITION_SECRETARY]);
 
+        $enrollment->update(['final_result_status' => StudentEnrollment::FINAL_RETAINED_POINTS]);
+        $completionForm = route('people.completion-attestation.create', $enrollment->person_id);
         $this->actingAs($manager)
             ->get(route('enrollments.documents', $enrollment))
             ->assertOk()
             ->assertSee('Conferência documental')
             ->assertSee('Declaração de matrícula')
-            ->assertSee('Declaração de conclusão');
+            ->assertSee('Atestado de conclusão')
+            ->assertSee('href="'.$completionForm.'"', false);
 
         $this->actingAs($manager)
             ->get(route('enrollments.enrollment-declaration.pdf', $enrollment))
@@ -2125,18 +2128,14 @@ class TeacherDiaryTest extends TestCase
 
         $this->actingAs($manager)
             ->get(route('enrollments.completion-declaration.pdf', $enrollment))
-            ->assertRedirect(route('enrollments.documents', $enrollment));
-
-        $enrollment->update([
-            'final_result_status' => StudentEnrollment::FINAL_APPROVED,
-            'final_result_calculated_at' => now(),
-            'final_result_calculated_by_person_id' => $manager->person_id,
-        ]);
-
-        $this->actingAs($manager)
-            ->get(route('enrollments.completion-declaration.pdf', $enrollment->fresh()))
-            ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
+            ->assertRedirect($completionForm);
+        $this->get($completionForm)->assertOk();
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->post(route('people.completion-attestation.store', $enrollment->person_id), [
+            'school_id' => $year->school_id, 'stage' => 'medio', 'completion_year' => 2026,
+            'signature_mode' => 'physical', 'intent' => 'issue',
+        ])->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $enrollment->fresh()->final_result_status);
 
         $this->assertDatabaseHas('issued_documents', [
             'type' => 'student-enrollment-declaration',
@@ -2147,7 +2146,7 @@ class TeacherDiaryTest extends TestCase
             'person_id' => $enrollment->person_id,
         ]);
         $this->assertDatabaseHas('issued_documents', [
-            'type' => 'student-completion-declaration',
+            'type' => 'student-completion-attestation',
             'person_id' => $enrollment->person_id,
         ]);
     }

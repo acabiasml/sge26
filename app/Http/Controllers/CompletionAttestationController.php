@@ -52,9 +52,6 @@ class CompletionAttestationController extends Controller
             'source_reference' => ['nullable', 'string', 'max:200'],
             'signature_mode' => ['required', Rule::in(['physical', 'digital'])],
             'intent' => ['required', Rule::in(['preview', 'issue'])],
-            'confirmed' => ['accepted_if:intent,issue'],
-        ], [
-            'confirmed.accepted_if' => __('Confirme a conclusão no acervo da escola antes de emitir o atestado.'),
         ]);
         abort_unless($user->canManageSchool((int) $data['school_id']), 403);
         $school = School::query()->findOrFail($data['school_id']);
@@ -97,7 +94,7 @@ class CompletionAttestationController extends Controller
                     'person_id' => $person->id,
                     'issued_by_user_id' => $user->id,
                     'issued_at' => now(),
-                    'payload' => $payload + ['confirmed_school_records' => true],
+                    'payload' => $payload,
                 ]);
                 $response = $render($document);
                 if ($payload['signature_mode'] === 'physical') {

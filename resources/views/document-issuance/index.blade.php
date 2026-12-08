@@ -21,6 +21,8 @@
             ->map(fn ($types) => $types->sortBy(fn ($type) => $sortLabel($type['label'])))
             ->sortKeysUsing(fn ($left, $right) => strcmp($sortLabel($left), $sortLabel($right)));
         $typeCount = count($documentTypes);
+        $requestedType = old('type', request()->query('type'));
+        $selectedType = $requestedType === 'completion-declaration' ? 'completion-attestation' : $requestedType;
     @endphp
 
     <div role="group" class="sge-document-hub-context mb-3" aria-label="{{ __('Resumo da central') }}">
@@ -58,7 +60,7 @@
                                         data-score-view="{{ ! empty($type['score_view']) ? 'true' : 'false' }}"
                                         data-month="{{ ! empty($type['month']) ? 'true' : 'false' }}"
                                         data-attendance-scope="{{ ! empty($type['attendance_scope']) ? 'true' : 'false' }}"
-                                        @selected(old('type', request()->query('type')) === $key)>
+                                        @selected($selectedType === $key)>
                                         {{ __($type['label']) }}
                                     </option>
                                 @endforeach

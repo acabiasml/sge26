@@ -44,12 +44,16 @@ class DocumentIssuancePanelTest extends TestCase
         $prepare = route('people.completion-attestation.create', $student);
         $submit = route('people.completion-attestation.store', $student);
 
-        $this->actingAs($manager)->get(route('document-issuance.index'))->assertOk()->assertSee('Atestado de conclusão');
+        $this->actingAs($manager)->get(route('document-issuance.index', ['type' => 'completion-declaration']))
+            ->assertOk()
+            ->assertSee('Atestado de conclusão')
+            ->assertDontSee('value="completion-declaration"', false);
         $this->getJson(route('document-issuance.targets', ['type' => 'completion-attestation', 'q' => 'Estudante']))
             ->assertOk()->assertJsonCount(1, 'targets')->assertJsonPath('targets.0.id', $student->id);
         $this->get(route('document-issuance.issue', ['type' => 'completion-attestation', 'target_id' => $student->id]))
             ->assertRedirect($prepare);
-        $this->get($prepare)->assertOk()->assertSee('Ensino Fundamental')->assertSee('Ensino Médio')->assertDontSee($otherSchool->name);
+        $this->get($prepare)->assertOk()->assertSee('Ensino Fundamental')->assertSee('Ensino Médio')
+            ->assertDontSee($otherSchool->name)->assertDontSee('name="confirmed"', false);
         $this->get(route('people.completion-attestation.create', $otherStudent))->assertNotFound();
 
         $data = [
@@ -58,10 +62,9 @@ class DocumentIssuancePanelTest extends TestCase
         ];
         $this->post($submit, $data + ['intent' => 'preview'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertDatabaseCount('issued_documents', 0);
-        $this->from($prepare)->post($submit, $data + ['intent' => 'issue'])->assertSessionHasErrors('confirmed');
-        $this->post($submit, array_replace($data, ['school_id' => $otherSchool->id, 'intent' => 'issue', 'confirmed' => '1']))
+        $this->post($submit, array_replace($data, ['school_id' => $otherSchool->id, 'intent' => 'issue']))
             ->assertForbidden();
-        $physical = $this->post($submit, $data + ['intent' => 'issue', 'confirmed' => '1'])
+        $physical = $this->post($submit, $data + ['intent' => 'issue'])
             ->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $issued = IssuedDocument::where('type', CompletionAttestation::TYPE)->sole();
         $this->assertSame('fundamental', $issued->payload['education_stage']);
@@ -71,7 +74,7 @@ class DocumentIssuancePanelTest extends TestCase
         $this->get(route('documents.verify', $issued->verification_code))->assertOk()->assertSee('Atestado de conclusão')->assertDontSee($student->full_name);
 
         $digital = $this->post($submit, array_replace($data, [
-            'stage' => 'medio', 'signature_mode' => 'digital', 'intent' => 'issue', 'confirmed' => '1',
+            'stage' => 'medio', 'signature_mode' => 'digital', 'intent' => 'issue',
         ]));
         $digitalDocument = IssuedDocument::where('type', CompletionAttestation::TYPE)->where('payload->education_stage', 'medio')->sole();
         $digital->assertRedirect(route('document-signatures.show', $digitalDocument));
@@ -82,7 +85,7 @@ class DocumentIssuancePanelTest extends TestCase
 
         $this->actingAs($teacher)->get(route('document-issuance.index'))->assertOk()->assertDontSee('value="completion-attestation"', false);
         $this->get($prepare)->assertForbidden();
-        $this->post($submit, $data + ['intent' => 'issue', 'confirmed' => '1'])->assertForbidden();
+        $this->post($submit, $data + ['intent' => 'issue'])->assertForbidden();
     }
 
     public function test_existing_elementary_history_does_not_hide_high_school_and_issuance_prepares_it_once(): void

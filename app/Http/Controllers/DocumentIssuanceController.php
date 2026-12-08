@@ -105,13 +105,6 @@ class DocumentIssuanceController extends Controller
             'target' => 'enrollment',
             'icon' => 'fa-school',
         ],
-        'completion-declaration' => [
-            'group' => 'Estudante',
-            'label' => 'Declaração de conclusão',
-            'description' => 'Comprova uma conclusão com resultado aprovado.',
-            'target' => 'enrollment',
-            'icon' => 'fa-award',
-        ],
         'completion-attestation' => [
             'group' => 'Estudante',
             'label' => CompletionAttestation::TITLE,
@@ -672,9 +665,6 @@ class DocumentIssuanceController extends Controller
             return [false, __('A matrícula precisa estar ativa.')];
         }
 
-        if ($type === 'completion-declaration' && $enrollment->final_result_status !== StudentEnrollment::FINAL_APPROVED) {
-            return [false, __('O resultado final precisa estar aprovado.')];
-        }
         if ($type === 'high-school-completion-certificate' && ! app(HighSchoolCompletion::class)->course($enrollment)) {
             return [false, __('Exige a última série do Ensino Médio aprovada em ano letivo encerrado.')];
         }
@@ -1099,7 +1089,6 @@ class DocumentIssuanceController extends Controller
         $route = match ($data['type']) {
             'enrollment-declaration' => 'enrollments.enrollment-declaration.pdf',
             'schooling-declaration' => 'enrollments.schooling-declaration.pdf',
-            'completion-declaration' => 'enrollments.completion-declaration.pdf',
             'high-school-completion-certificate' => 'enrollments.high-school-certificate.prepare',
             'attendance-certificate' => 'enrollments.attendance-certificate.pdf',
             'transfer-certificate' => 'enrollments.transfer-certificate.pdf',

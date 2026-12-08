@@ -80,10 +80,6 @@
             <x-school-document-regulation articles="art. 1º" />
         </p>
 
-        <div class="custom-control custom-checkbox mb-3">
-            <input type="checkbox" class="custom-control-input" id="completion-confirmed" name="confirmed" value="1" @checked(old('confirmed'))>
-            <label class="custom-control-label" for="completion-confirmed">{{ __('Conferi no acervo da escola que o estudante concluiu a etapa no ano informado.') }}</label>
-        </div>
         <div class="sge-action-buttons">
             <button class="btn btn-outline-primary" type="submit" name="intent" value="preview">
                 <i class="fas fa-file-pdf mr-1" aria-hidden="true"></i>{{ __('Gerar prévia') }}
