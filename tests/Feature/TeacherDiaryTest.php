@@ -28,6 +28,7 @@ use App\Models\School;
 use App\Models\SchoolAssessmentRule;
 use App\Models\SchoolClass;
 use App\Models\SchoolClassComponent;
+use App\Models\StudentAcademicHistory;
 use App\Models\StudentBehaviorGrade;
 use App\Models\StudentEnrollment;
 use App\Models\User;
@@ -1310,7 +1311,7 @@ class TeacherDiaryTest extends TestCase
     {
         [, $year, , $component, $firstPeriod, $enrollment] = $this->diaryScenario();
         $component->course->update(['name' => '8º Ano', 'stage' => AcademicCourse::STAGE_ELEMENTARY]);
-        $year->update(['passing_points' => 24]);
+        $year->update(['passing_points' => 24, 'closed_at' => now()]);
         $periods = collect([$firstPeriod]);
         foreach ([2, 3, 4] as $position) {
             $periods->push($year->periods()->create([
@@ -1351,6 +1352,45 @@ class TeacherDiaryTest extends TestCase
 
         $last->update(['score' => 5]);
         $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $calculator->calculate($enrollment->fresh())['status']);
+
+        $last->update(['score' => 6]);
+        $enrollment->update(['final_result_details' => $calculator->calculate($enrollment->fresh(), useFinalRounding: false)['details']]);
+        $year->school->update(['dependency_component_limit' => null]);
+        $verified = $review->inspect()['candidates'][0];
+        $this->assertSame(StudentEnrollment::FINAL_PENDING, $verified['before']['status']);
+        $history = StudentAcademicHistory::create([
+            'person_id' => $enrollment->person_id, 'school_id' => $year->school_id, 'title' => 'Histórico',
+        ]);
+        $systemYear = $history->years()->create([
+            'label' => '8º Ano', 'source' => 'system', 'student_enrollment_id' => $enrollment->id, 'final_result' => 'Retido por pontos',
+        ]);
+        $externalYear = $history->years()->create(['label' => '7º Ano', 'source' => 'manual', 'final_result' => 'Retido por pontos']);
+        $historyComponent = $history->components()->create(['name' => 'Língua Inglesa']);
+        $record = $systemYear->records()->create([
+            'student_academic_history_component_id' => $historyComponent->id,
+            'result' => 'Retido por pontos', 'score_numeric' => 5.88, 'frequency_percentage' => 95,
+        ]);
+
+        try {
+            $review->correct([$enrollment->id => str_repeat('0', 64)]);
+            $this->fail('A gravação deve exigir a conferência correspondente.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('mudou desde a consulta protegida', $exception->getMessage());
+        }
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $enrollment->fresh()->final_result_status);
+        $review->correct([$enrollment->id => $verified['sha256']]);
+        $review->correct([$enrollment->id => $verified['sha256']]);
+        $this->assertSame(StudentEnrollment::FINAL_APPROVED, $enrollment->fresh()->final_result_status);
+        $this->assertSame('Aprovado', $systemYear->fresh()->final_result);
+        $this->assertSame('Aprovado', $record->fresh()->result);
+        $this->assertSame('5.88', $record->fresh()->score_numeric);
+        $this->assertSame('95.00', $record->fresh()->frequency_percentage);
+        $this->assertSame($externalYear->final_result, $externalYear->fresh()->final_result);
+        $this->assertSame(6.0, (float) $last->fresh()->score);
+        $verifiedAfter = $review->inspect();
+        $this->assertEmpty($verifiedAfter['candidates']);
+        $this->assertCount(1, $verifiedAfter['applied']);
+        $this->assertSame(StudentEnrollment::FINAL_APPROVED, $verifiedAfter['applied'][0]['calculated']);
     }
 
     public function test_imported_period_grade_correction_updates_only_target_result_and_recalculates_closed_enrollment(): void

@@ -2,11 +2,17 @@
 
 namespace App\Support;
 
+use App\Models\AuditLog;
+use App\Models\StudentAcademicHistoryYear;
 use App\Models\StudentEnrollment;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class FinalResultRoundingReview
 {
+    private const OPERATION = 'final-result-rounding-correction';
+
     public function __construct(private readonly StudentFinalResultCalculator $calculator) {}
 
     public function inspect(): array
@@ -28,10 +34,10 @@ class FinalResultRoundingReview
 
             if ($comparison['before']['status'] === $comparison['after']['status']) {
                 $otherDifferences[] = $comparison;
-            } elseif ($comparison['before']['status'] !== $comparison['recorded_status']) {
-                $roundingWithPriorDiscrepancy[] = $comparison;
-            } else {
+            } elseif ($this->matchesRecordedResult($comparison)) {
                 $candidates[] = $comparison;
+            } else {
+                $roundingWithPriorDiscrepancy[] = $comparison;
             }
         }
 
@@ -41,7 +47,116 @@ class FinalResultRoundingReview
             'candidates' => $candidates,
             'rounding_with_prior_discrepancy' => $roundingWithPriorDiscrepancy,
             'other_differences' => $otherDifferences,
+            'applied' => $this->corrections()->with('auditable')->orderBy('id')->get()->map(function (AuditLog $audit): array {
+                $enrollment = $audit->auditable;
+
+                return [
+                    'enrollment_id' => $audit->auditable_id,
+                    'school_id' => $audit->school_id,
+                    'from' => $audit->old_values['final_result_status'],
+                    'to' => $audit->new_values['final_result_status'],
+                    'current' => $enrollment?->final_result_status,
+                    'calculated' => $enrollment ? $this->calculator->calculate($enrollment)['status'] : null,
+                    'history_year_ids' => $audit->metadata['history_year_ids'],
+                ];
+            })->all(),
         ];
+    }
+
+    /** @param array<int, string> $verified */
+    public function correct(array $verified): void
+    {
+        ksort($verified);
+
+        DB::transaction(function () use ($verified): void {
+            foreach ($verified as $id => $hash) {
+                $enrollment = StudentEnrollment::query()->with('schoolClass.academicYear.school')->lockForUpdate()->findOrFail($id);
+                $audit = $this->corrections()->where('auditable_id', $id)->where('metadata->review_sha256', $hash)->first();
+                if ($audit !== null && $enrollment->final_result_status === $audit->new_values['final_result_status']) {
+                    continue;
+                }
+
+                $comparison = $this->compare($enrollment);
+                if ($enrollment->status !== StudentEnrollment::STATUS_ENROLLED || $comparison === null
+                    || ! $comparison['closed'] || $comparison['before']['status'] === $comparison['after']['status']
+                    || ! $this->matchesRecordedResult($comparison)
+                    || ! hash_equals($hash, $comparison['sha256'])) {
+                    throw new RuntimeException('O resultado mudou desde a consulta protegida. Nenhuma correção deste lote foi aplicada.');
+                }
+
+                $this->saveCorrection($enrollment, $comparison['after'], $hash);
+            }
+        });
+    }
+
+    private function corrections(): Builder
+    {
+        return AuditLog::query()->where('auditable_type', StudentEnrollment::class)
+            ->where('metadata->operation', self::OPERATION);
+    }
+
+    private function matchesRecordedResult(array $comparison): bool
+    {
+        $before = $comparison['before'];
+        $recordedStatus = $comparison['recorded_status'];
+        if ($before['status'] === $recordedStatus) {
+            return true;
+        }
+
+        // Algumas retenções antigas usaram limite zero quando o cadastro não tinha limite.
+        $recorded = $comparison['recorded_details'] ?? [];
+        $raw = $before['details'];
+        if ($recordedStatus !== StudentEnrollment::FINAL_RETAINED_POINTS
+            || $before['status'] !== StudentEnrollment::FINAL_PENDING
+            || $comparison['after']['status'] !== StudentEnrollment::FINAL_APPROVED
+            || ($recorded['dependency_component_limit'] ?? null) !== 0
+            || ($raw['dependency_component_limit'] ?? null) !== null
+            || empty($raw['failed_components'])) {
+            return false;
+        }
+
+        return $this->failedPoints($recorded) === $this->failedPoints($raw);
+    }
+
+    private function failedPoints(array $details): array
+    {
+        $points = array_map(fn (array $component): array => [(float) $component['points'], (float) $component['passing_points']],
+            $details['failed_components'] ?? []);
+        sort($points);
+
+        return $points;
+    }
+
+    private function saveCorrection(StudentEnrollment $enrollment, array $result, string $hash): void
+    {
+        $oldLabel = mb_strtolower($enrollment->finalResultLabel());
+        $values = [
+            'final_result_status' => $result['status'],
+            'final_result_details' => $result['details'],
+            'final_result_calculated_at' => now(),
+            'final_result_calculated_by_person_id' => null,
+        ];
+        $previous = $enrollment->only(array_keys($values));
+        $enrollment->fill($values)->saveQuietly();
+        $newLabel = $enrollment->finalResultLabel();
+
+        $historyYears = StudentAcademicHistoryYear::query()->where('source', 'system')
+            ->where('student_enrollment_id', $enrollment->id)
+            ->whereRaw('lower(final_result) = ?', [$oldLabel])->get();
+        foreach ($historyYears as $historyYear) {
+            $historyYear->update(['final_result' => $newLabel]);
+            $historyYear->records()->whereRaw('lower(result) = ?', [$oldLabel])->update(['result' => $newLabel]);
+        }
+
+        AuditLog::query()->create([
+            'school_id' => $enrollment->schoolClass->academicYear->school_id,
+            'auditable_type' => StudentEnrollment::class,
+            'auditable_id' => $enrollment->id,
+            'action' => 'updated',
+            'old_values' => $previous,
+            'new_values' => $values,
+            'metadata' => ['operation' => self::OPERATION, 'review_sha256' => $hash, 'history_year_ids' => $historyYears->modelKeys()],
+        ]);
     }
 
     private function recordedResults(): Builder
