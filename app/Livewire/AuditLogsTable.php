@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\School;
 use App\Support\AuditLogGroups;
 use App\Support\AuditLogPresenter;
+use App\Support\AuditLogSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
@@ -55,15 +56,15 @@ class AuditLogsTable extends DataTableComponent
                 ->sortable(),
             Column::make(__('screens.who'))
                 ->label(fn (AuditLog $row): string => e($row->actorPerson?->full_name ?? $row->actorUser?->name ?? __('screens.system')))
-                ->html(),
+                ->html()
+                ->searchable(fn (Builder $query, string $search) => AuditLogSearch::apply($query, $search, $this->auditTimezone)),
             Column::make(__('screens.action'), 'action')
                 ->format(fn (?string $value): string => AuditLogPresenter::actionLabel($value))
-                ->sortable()
-                ->searchable(),
+                ->sortable(),
             Column::make(__('screens.record'))
                 ->label(fn (AuditLog $row): string => e(AuditLogGroups::label($row)).((int) $row->group_count > 1 ? '<span class="d-block text-muted small">'.e(__(':count registros em sequência', ['count' => $row->group_count])).'</span>' : ''))
                 ->html(),
-            Column::make(__('screens.school'), 'school.name')->sortable()->searchable(),
+            Column::make(__('screens.school'), 'school.name')->sortable(),
             Column::make(__('screens.details'))
                 ->label(fn (AuditLog $row): string => view('livewire.tables.audit-log-actions', ['auditLog' => $row])->render())
                 ->html(),

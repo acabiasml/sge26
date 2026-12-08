@@ -14,6 +14,7 @@ use App\Models\School;
 use App\Models\User;
 use App\Support\AuditLogGroups;
 use App\Support\AuditLogPresenter;
+use App\Support\Reports\ReportDefinition;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -184,6 +185,42 @@ class AuditLogTest extends TestCase
             ->assertSee('Cadastro alterado')
             ->assertSee('Escola — Escola Auditada')
             ->assertSee('Escola Auditada');
+    }
+
+    public function test_audit_general_search_matches_actor_and_other_displayed_fields(): void
+    {
+        $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+        $admin->update(['audit_timezone' => 'America/Manaus']);
+        $person = Person::query()->createQuietly(['full_name' => 'Helena Duarte']);
+        $account = User::factory()->create(['name' => 'Conta com Pessoa']);
+        $legacyAccount = User::factory()->create(['name' => 'Conta Legada']);
+        $school = School::query()->create(['name' => 'Escola Horizonte']);
+        $otherSchool = School::query()->create(['name' => 'Escola Mirante']);
+
+        AuditLog::query()->forceCreate([
+            'actor_person_id' => $person->id, 'actor_user_id' => $account->id, 'school_id' => $school->id,
+            'auditable_type' => Person::class, 'auditable_id' => 12345, 'action' => 'updated',
+            'metadata' => ['record_description' => 'Inscrição especial'],
+            'created_at' => '2026-12-09 02:20:30',
+        ]);
+        AuditLog::query()->forceCreate([
+            'actor_user_id' => $legacyAccount->id, 'school_id' => $otherSchool->id,
+            'auditable_type' => Person::class, 'auditable_id' => 12346, 'action' => 'deleted',
+            'metadata' => ['record_description' => 'Inscrição anterior'],
+            'created_at' => '2026-12-09 04:20:30',
+        ]);
+
+        $table = Livewire::actingAs($admin)->test(AuditLogsTable::class, ['auditTimezone' => $admin->auditTimezone()]);
+        foreach (['helena', 'Inscrição especial', 'cadastro alterado', '08/12/2026', '08/12/2026 22:20'] as $search) {
+            $table->set('search', $search)->assertSee('Helena Duarte')->assertDontSee('Conta Legada');
+        }
+        $table->set('search', 'Conta Legada')->assertSee('Inscrição anterior')->assertDontSee('Inscrição especial')
+            ->set('search', 'Conta com Pessoa')->assertDontSee('Inscrição especial')
+            ->set('search', 'Horizonte')->assertSee('Inscrição especial')->assertDontSee('Inscrição anterior');
+
+        $report = ReportDefinition::make('audit-logs', $admin, search: 'Duarte');
+        $this->assertSame(['Helena Duarte'], $report->rows->pluck(1)->all());
+        $this->assertSame([], ReportDefinition::make('audit-logs', $admin, ['escola' => (string) $otherSchool->id], 'Duarte')->rows->all());
     }
 
     public function test_audit_table_uses_human_labels_for_diary_grade_records(): void

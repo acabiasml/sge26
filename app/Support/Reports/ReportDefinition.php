@@ -8,6 +8,7 @@ use App\Models\PersonSchoolRole;
 use App\Models\School;
 use App\Models\User;
 use App\Support\AuditLogPresenter;
+use App\Support\AuditLogSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -161,22 +162,13 @@ class ReportDefinition
                     ? $query->whereNull('school_id')
                     : $query->where('school_id', (int) $filters['escola']);
             })
-            ->when(filled($search), function (Builder $query) use ($search): void {
-                $query->where(function (Builder $query) use ($search): void {
-                    $query->where('action', 'like', "%{$search}%")
-                        ->orWhere('auditable_type', 'like', "%{$search}%")
-                        ->orWhere('auditable_id', 'like', "%{$search}%")
-                        ->orWhereHas('actorPerson', fn (Builder $person) => $person->where('full_name', 'like', "%{$search}%"))
-                        ->orWhereHas('actorUser', fn (Builder $user) => $user->where('name', 'like', "%{$search}%"))
-                        ->orWhereHas('school', fn (Builder $school) => $school->where('name', 'like', "%{$search}%"));
-                });
-            })
+            ->when(filled($search), fn (Builder $query) => AuditLogSearch::apply($query, $search, $timezone))
             ->latest('created_at')
             ->limit(1000)
             ->get()
             ->map(fn (AuditLog $auditLog): array => [
                 $auditLog->created_at?->timezone($timezone)->format('d/m/Y H:i:s'),
-                $auditLog->actorPerson?->full_name ?? $auditLog->actorUser?->name ?? 'Sistema',
+                $auditLog->actorPerson?->full_name ?? $auditLog->actorUser?->name ?? __('screens.system'),
                 AuditLogPresenter::actionLabel($auditLog->action),
                 AuditLogPresenter::recordLabel($auditLog),
                 $auditLog->school?->name ?? '-',
