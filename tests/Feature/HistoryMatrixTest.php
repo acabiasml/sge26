@@ -229,6 +229,34 @@ class HistoryMatrixTest extends TestCase
         $this->assertLessThan($footerTop - 5, $signatureBottom, 'As assinaturas devem terminar antes do rodapé, com espaço de separação.');
     }
 
+    public function test_thousand_hour_totals_fit_on_one_line_in_nine_year_history(): void
+    {
+        $data = $this->paginatedHistoryData(1);
+        $history = $data['history'];
+        $history->education_stage = 'fundamental';
+        $history->setRelation('years', collect(range(1, 9))->map(function (int $number): StudentAcademicHistoryYear {
+            $summary = in_array($number, [3, 4, 5], true);
+            $year = new StudentAcademicHistoryYear([
+                'label' => $number.'º Ano', 'transcript_mode' => $summary ? 'summary' : 'detailed',
+                'final_result' => 'Aprovado', 'workload_hours' => $summary ? 1000 : null,
+            ]);
+            $year->id = $number;
+
+            return $year;
+        }));
+        $printedTotals = 0;
+        $pdf = Pdf::loadView('reports.student-academic-history', $data);
+        $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$printedTotals): void {
+            $node = $frame->get_node();
+            if ($node->nodeType === XML_TEXT_NODE && trim($node->nodeValue) === '1.000') {
+                $printedTotals++;
+            }
+        }]]);
+
+        $this->assertStringStartsWith('%PDF-', $pdf->output());
+        $this->assertSame(6, $printedTotals);
+    }
+
     public function test_cycle_heading_breaks_between_phase_and_cycle(): void
     {
         $history = new StudentAcademicHistory;

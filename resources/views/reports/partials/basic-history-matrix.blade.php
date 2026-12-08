@@ -144,7 +144,7 @@
         <tr class="formation-subtotal" data-formation-subtotal="{{ $component->formation }}">
             <td colspan="3"><strong>{{ __('Total de :formation (h)', ['formation' => __($component->formation ?: 'Formação')]) }}</strong></td>
             @foreach($history->years as $year)
-                <td colspan="{{ $year->transcript_mode === 'detailed' ? 2 : 1 }}" class="center">{{ $formatHours($yearSubtotals[$year->id][$component->formation]['completed'] ?? null) }}</td>
+                <td colspan="{{ $year->transcript_mode === 'detailed' ? 2 : 1 }}" class="center workload-total-cell">{{ $formatHours($yearSubtotals[$year->id][$component->formation]['completed'] ?? null) }}</td>
             @endforeach
         </tr>
         @endif
@@ -152,7 +152,7 @@
         @if($lastMatrixSection)
         <tr><td colspan="3"><strong>Carga horária cursada total (h)</strong></td>
             @foreach($history->years as $year)
-                <td colspan="{{ $year->transcript_mode === 'detailed' ? 2 : 1 }}" class="center"><strong>{{ $year->displaysCompletedWorkload() ? $formatHours($yearTotals[$year->id]) : '-' }}</strong></td>
+                <td colspan="{{ $year->transcript_mode === 'detailed' ? 2 : 1 }}" class="center workload-total-cell"><strong>{{ $year->displaysCompletedWorkload() ? $formatHours($yearTotals[$year->id]) : '-' }}</strong></td>
             @endforeach
         </tr>
         @endif

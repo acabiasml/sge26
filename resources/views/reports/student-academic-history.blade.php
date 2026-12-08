@@ -27,6 +27,7 @@
         .basic-history-matrix .workload-heading { white-space: nowrap; padding-inline: 0; }
         .basic-history-matrix .area-label { font-size: 11px; }
         .basic-history-matrix .score-cell { padding: 2px 0; white-space: nowrap; letter-spacing: -.2px; }
+        .basic-history-matrix .workload-total-cell { padding: 1px 0; white-space: nowrap; word-wrap: normal; letter-spacing: -.2px; }
         .vertical-workload { height: 116px; position: relative; }
         .vertical-workload span { position: absolute; width: 140px; left: 50%; top: 50%; margin-left: -70px; margin-top: -6px; transform: rotate(-90deg); white-space: nowrap; text-align: center; }
         .vertical-formation { height: 100px; position: relative; }
