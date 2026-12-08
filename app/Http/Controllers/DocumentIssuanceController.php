@@ -16,6 +16,7 @@ use App\Models\StudentAcademicHistory;
 use App\Models\StudentEnrollment;
 use App\Models\User;
 use App\Support\AcademicContextLabel;
+use App\Support\CompletionAttestation;
 use App\Support\HighSchoolCompletion;
 use App\Support\OfficialDocumentCompliance;
 use App\Support\PersonNameSearch;
@@ -109,6 +110,13 @@ class DocumentIssuanceController extends Controller
             'label' => 'Declaração de conclusão',
             'description' => 'Comprova uma conclusão com resultado aprovado.',
             'target' => 'enrollment',
+            'icon' => 'fa-award',
+        ],
+        'completion-attestation' => [
+            'group' => 'Estudante',
+            'label' => CompletionAttestation::TITLE,
+            'description' => 'Atesta a conclusão do Ensino Fundamental ou Médio com base no acervo da escola.',
+            'target' => 'person',
             'icon' => 'fa-award',
         ],
         'high-school-completion-certificate' => [
@@ -773,12 +781,14 @@ class DocumentIssuanceController extends Controller
     private function personTargets(Request $request, array $schoolIds, string $term): Collection
     {
         $user = $request->user();
+        $completion = $request->query('type') === 'completion-attestation';
+        $people = $completion ? CompletionAttestation::people($user) : Person::query();
 
-        return Person::query()
+        return $people
             ->with('schoolRoles')
             ->when($user->currentView() === PersonSchoolRole::ROLE_TEACHER,
                 fn (Builder $query) => $query->whereKey($user->person_id))
-            ->when(! $user->isAdministrator() && $user->currentView() !== PersonSchoolRole::ROLE_TEACHER,
+            ->when(! $completion && ! $user->isAdministrator() && $user->currentView() !== PersonSchoolRole::ROLE_TEACHER,
                 fn (Builder $query) => $query->whereHas('schoolRoles', fn (Builder $roles) => $roles->whereIn('school_id', $schoolIds)))
             ->when($request->filled('school_id'), fn (Builder $query) => $query->whereHas('schoolRoles', fn (Builder $roles) => $roles->where('school_id', $request->integer('school_id'))))
             ->when($term !== '', function (Builder $query) use ($term): void {
@@ -1127,6 +1137,12 @@ class DocumentIssuanceController extends Controller
     /** @param array<string, mixed> $data @param list<int> $schoolIds */
     private function issuePerson(array $data, User $user, array $schoolIds): RedirectResponse
     {
+        if ($data['type'] === 'completion-attestation') {
+            $person = CompletionAttestation::people($user)->findOrFail($data['target_id']);
+
+            return redirect()->route('people.completion-attestation.create', $person);
+        }
+
         $person = Person::query()
             ->whereKey($data['target_id'])
             ->when($user->currentView() === PersonSchoolRole::ROLE_TEACHER,

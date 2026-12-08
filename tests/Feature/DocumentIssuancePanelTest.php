@@ -16,6 +16,7 @@ use App\Models\SchoolClassComponent;
 use App\Models\StudentAcademicHistory;
 use App\Models\StudentEnrollment;
 use App\Models\User;
+use App\Support\CompletionAttestation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,6 +27,63 @@ class DocumentIssuancePanelTest extends TestCase
     use RefreshDatabase;
 
     private int $personSequence = 0;
+
+    public function test_management_can_attest_completion_from_the_school_archive_without_enrollment_or_result(): void
+    {
+        Storage::fake('local');
+        $school = School::create(['name' => 'Escola do Acervo']);
+        $otherSchool = School::create(['name' => 'Outra Escola']);
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $school->id);
+        $teacher = $this->userWithRole(PersonSchoolRole::ROLE_TEACHER, $school->id);
+        $student = Person::create(['full_name' => 'Estudante do Arquivo']);
+        $otherStudent = $this->personWithRole('Estudante de outra escola', PersonSchoolRole::ROLE_STUDENT, $otherSchool->id);
+        $student->academicHistories()->create([
+            'school_id' => $school->id, 'title' => 'Histórico do acervo', 'stage' => 'Ensino Fundamental',
+            'education_stage' => 'fundamental', 'is_unified' => true, 'active' => false,
+        ]);
+        $prepare = route('people.completion-attestation.create', $student);
+        $submit = route('people.completion-attestation.store', $student);
+
+        $this->actingAs($manager)->get(route('document-issuance.index'))->assertOk()->assertSee('Atestado de conclusão');
+        $this->getJson(route('document-issuance.targets', ['type' => 'completion-attestation', 'q' => 'Estudante']))
+            ->assertOk()->assertJsonCount(1, 'targets')->assertJsonPath('targets.0.id', $student->id);
+        $this->get(route('document-issuance.issue', ['type' => 'completion-attestation', 'target_id' => $student->id]))
+            ->assertRedirect($prepare);
+        $this->get($prepare)->assertOk()->assertSee('Ensino Fundamental')->assertSee('Ensino Médio')->assertDontSee($otherSchool->name);
+        $this->get(route('people.completion-attestation.create', $otherStudent))->assertNotFound();
+
+        $data = [
+            'school_id' => $school->id, 'stage' => 'fundamental', 'completion_year' => 2018,
+            'source_reference' => 'Ata de resultados finais, folha 15', 'signature_mode' => 'physical',
+        ];
+        $this->post($submit, $data + ['intent' => 'preview'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertDatabaseCount('issued_documents', 0);
+        $this->from($prepare)->post($submit, $data + ['intent' => 'issue'])->assertSessionHasErrors('confirmed');
+        $this->post($submit, array_replace($data, ['school_id' => $otherSchool->id, 'intent' => 'issue', 'confirmed' => '1']))
+            ->assertForbidden();
+        $physical = $this->post($submit, $data + ['intent' => 'issue', 'confirmed' => '1'])
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $issued = IssuedDocument::where('type', CompletionAttestation::TYPE)->sole();
+        $this->assertSame('fundamental', $issued->payload['education_stage']);
+        $this->assertSame(2018, $issued->payload['completion_year']);
+        $this->assertSame(hash('sha256', $physical->getContent()), $issued->file_sha256);
+        Storage::disk('local')->assertExists($issued->file_path);
+        $this->get(route('documents.verify', $issued->verification_code))->assertOk()->assertSee('Atestado de conclusão')->assertDontSee($student->full_name);
+
+        $digital = $this->post($submit, array_replace($data, [
+            'stage' => 'medio', 'signature_mode' => 'digital', 'intent' => 'issue', 'confirmed' => '1',
+        ]));
+        $digitalDocument = IssuedDocument::where('type', CompletionAttestation::TYPE)->where('payload->education_stage', 'medio')->sole();
+        $digital->assertRedirect(route('document-signatures.show', $digitalDocument));
+        Storage::disk('local')->assertExists($digitalDocument->file_path);
+        $this->assertSame(['Direção escolar', 'Secretaria escolar'], $digitalDocument->payload['signers']);
+        $this->assertDatabaseCount('credential_registrations', 0);
+        $this->assertDatabaseCount('student_enrollments', 0);
+
+        $this->actingAs($teacher)->get(route('document-issuance.index'))->assertOk()->assertDontSee('value="completion-attestation"', false);
+        $this->get($prepare)->assertForbidden();
+        $this->post($submit, $data + ['intent' => 'issue', 'confirmed' => '1'])->assertForbidden();
+    }
 
     public function test_existing_elementary_history_does_not_hide_high_school_and_issuance_prepares_it_once(): void
     {

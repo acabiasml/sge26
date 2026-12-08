@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DocumentSignatureVersion;
 use App\Models\IssuedDocument;
 use App\Models\OfficialDocument;
+use App\Support\CompletionAttestation;
 use App\Support\CredentialRegistry;
 use App\Support\PdfSignatureEvidence;
 use Illuminate\Http\Request;
@@ -16,13 +17,15 @@ use Illuminate\Validation\ValidationException;
 
 class DocumentSignatureController extends Controller
 {
+    private const SCHOOL_ARCHIVE_TYPES = ['student-academic-history', CompletionAttestation::TYPE];
+
     public function index(Request $request)
     {
         $user = $request->user();
         $documents = IssuedDocument::where(function ($query) use ($user) {
             $query->where('issued_by_user_id', $user->id);
             if ($user->canManagePeople()) {
-                $query->orWhere(fn ($history) => $history->where('type', 'student-academic-history')
+                $query->orWhere(fn ($history) => $history->whereIn('type', self::SCHOOL_ARCHIVE_TYPES)
                     ->when(! $user->isAdministrator(), fn ($q) => $q->whereIn('school_id', $user->manageableSchoolIds())));
             }
         })->whereDoesntHave('registration')
@@ -119,9 +122,9 @@ class DocumentSignatureController extends Controller
     private function authorizeDocument(Request $request, IssuedDocument $document): void
     {
         $user = $request->user();
-        $institutionalHistory = $document->type === 'student-academic-history' && $document->school_id
+        $institutionalDocument = in_array($document->type, self::SCHOOL_ARCHIVE_TYPES, true) && $document->school_id
             && $user->canManagePeople($document->school_id);
-        abort_unless($document->issued_by_user_id === $user->id || $institutionalHistory, 403);
+        abort_unless($document->issued_by_user_id === $user->id || $institutionalDocument, 403);
         abort_if($document->registration()->exists(), 404);
         abort_unless($user->isAdministrator() || $document->school_id === null || in_array($document->school_id, $user->visibleSchoolIds(), true), 403);
         abort_unless(! in_array($document->type, IssuedDocument::CREDENTIAL_TYPES, true) && $document->file_path && $document->file_sha256, 404);

@@ -14,6 +14,7 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CalendarDayController;
 use App\Http\Controllers\ClassAcademicDocumentsController;
+use App\Http\Controllers\CompletionAttestationController;
 use App\Http\Controllers\ClassFinalResultsPdfController;
 use App\Http\Controllers\CredentialArchiveController;
 use App\Http\Controllers\CredentialRegistryController;
@@ -142,6 +143,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function (): void {
         ->parameters(['pessoas' => 'person'])
         ->names('people');
     Route::get('pessoas/{person}/recibo-voluntario', [RecordPdfController::class, 'volunteerReceipt'])->name('people.volunteer-receipt');
+    Route::get('pessoas/{person}/atestado-de-conclusao', [CompletionAttestationController::class, 'create'])->name('people.completion-attestation.create');
+    Route::post('pessoas/{person}/atestado-de-conclusao', [CompletionAttestationController::class, 'store'])->name('people.completion-attestation.store');
     Route::get('pessoas/{person}/pdf', [RecordPdfController::class, 'person'])->name('people.pdf');
     Route::post('pessoas/{person}/google-workspace', [GoogleWorkspaceController::class, 'store'])->name('people.google-workspace.store');
     Route::get('pessoas/{person}/vida-escolar', [StudentMapController::class, 'show'])->name('people.student-map.show');

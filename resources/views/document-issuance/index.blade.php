@@ -280,8 +280,8 @@
 
             <div class="sge-document-submit">
                 <div>
-                    <strong>{{ __('Documento oficial em PDF') }}</strong>
-                    <span>{{ __('O documento será aberto no visualizador do navegador para conferência, impressão ou download.') }}</span>
+                    <strong id="issue-document-title">{{ __('Documento oficial em PDF') }}</strong>
+                    <span id="issue-document-help">{{ __('O documento será aberto no visualizador do navegador para conferência, impressão ou download.') }}</span>
                 </div>
                 <button type="submit" class="btn btn-primary" id="issue-document" disabled data-loading-label="{{ __('Abrindo PDF...') }}">
                     <i class="fas fa-file-pdf" aria-hidden="true"></i>
@@ -391,7 +391,7 @@
                 const isPdf = kind !== 'listing' || targetId.value === '1';
                 const canChooseSignature = Boolean(typeSelect.value) && isPdf
                     && !['history', 'technical_enrollment', 'free_offering'].includes(kind)
-                    && !['official-editor', 'class-final-results', 'transfer-certificate', 'high-school-completion-certificate'].includes(typeSelect.value);
+                    && !['official-editor', 'class-final-results', 'transfer-certificate', 'high-school-completion-certificate', 'completion-attestation'].includes(typeSelect.value);
                 document.getElementById('signature-options').hidden = !canChooseSignature;
                 document.getElementById('issuance-signature-mode').disabled = !canChooseSignature;
                 optionsStep.hidden = !canChooseSignature && scoreOptions.hidden && monthOptions.hidden
@@ -470,6 +470,12 @@
                 const option = selectedOption();
                 const kind = targetKind();
                 const hasType = Boolean(option?.value && kind);
+                const isAttestation = typeSelect.value === 'completion-attestation';
+                document.getElementById('issue-document-title').textContent = isAttestation ? @js(__('Atestado de conclusão')) : @js(__('Documento oficial em PDF'));
+                document.getElementById('issue-document-help').textContent = isAttestation
+                    ? @js(__('Na próxima tela, informe a escola, a etapa e o ano de conclusão.'))
+                    : @js(__('O documento será aberto no visualizador do navegador para conferência, impressão ou download.'));
+                issueButton.querySelector('span').textContent = isAttestation ? @js(__('Preparar atestado')) : @js(__('Visualizar documento'));
 
                 typeLabel.textContent = option?.text.trim() || typeSelect.options[0].text.trim();
                 typeChoices.querySelectorAll('button').forEach((button) => {
