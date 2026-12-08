@@ -26,7 +26,7 @@
         A unidade escolar <strong>{{ $school->name }}</strong> atesta, para os devidos fins e nos termos do art. 24, inciso VII, da Lei nº 9.394, de 20 de dezembro de 1996, que
         <strong>{{ $person->full_name }}</strong>@if($person->birth_date), com data de nascimento em {{ $person->birth_date->format('d/m/Y') }}@endif@if($person->cpf), CPF {{ $person->cpf }}@endif,
         <strong>concluiu integralmente o {{ $stageLabel }}</strong>@if($payload['modality']), na modalidade {{ $payload['modality'] }},@endif
-        nesta unidade escolar, no ano letivo de <strong>{{ $payload['completion_year'] }}</strong>, conforme os registros de sua vida escolar constantes do acervo da instituição.
+        nesta unidade escolar, no ano letivo de <strong>{{ $payload['completion_year'] }}</strong>{{ $payload['education_stage'] === \App\Models\AcademicCourse::STAGE_ELEMENTARY ? ' e está apto(a) a cursar o 1º ano do Ensino Médio' : '' }}, conforme os registros de sua vida escolar constantes do acervo da instituição.
     </p>
 
     @if($payload['source_reference'])<p><strong>Referência no acervo escolar</strong> · {{ $payload['source_reference'] }}.</p>@endif
