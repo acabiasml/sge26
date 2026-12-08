@@ -72,7 +72,7 @@ jobs:
       - run: python -m pip install 'paramiko==3.5.1'
       - name: Consultar sem persistir alterações de diagnóstico
         env:
-          EXPECTED_COMMIT: ${{ github.sha }}
+          EXPECTED_COMMIT: 2fc99178d309a0b9266013004176605d8606f1b5
           HISTORY_QUERY_SCOPE: ${{ inputs.scope || 'configured' }}
           APPROVAL_YEAR: ${{ inputs.approval_year }}
           APPROVAL_TEACHER_HASH: ${{ inputs.approval_teacher_hash }}
