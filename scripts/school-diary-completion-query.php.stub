@@ -1,12 +1,27 @@
 <?php
 
-// Somente leitura, limitado ao Liceu; saída agregada sem notas ou estudantes.
+use App\Models\PersonSchoolRole;
+use App\Models\School;
+use App\Support\SchoolSignatureStaff;
+use Illuminate\Support\Facades\DB;
+
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-Illuminate\Support\Facades\DB::statement('SET TRANSACTION READ ONLY');
-Illuminate\Support\Facades\DB::beginTransaction();
+DB::statement('SET TRANSACTION READ ONLY');
+DB::beginTransaction();
 try {
-    $school = App\Models\School::where('id', 1)->where('legacy_source', 'beaba')->firstOrFail();
-    echo json_encode(app(App\Support\SchoolDiaryCompletionAudit::class)->forSchool($school, 2022, 2025), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-} finally { Illuminate\Support\Facades\DB::rollBack(); }
+    $now = now('America/Cuiaba');
+    $school = School::whereKey(1)->where('legacy_source', 'beaba')->firstOrFail();
+    $roles = $school->roles()->where('role', PersonSchoolRole::ROLE_MANAGER)->with('person:id,full_name,active')
+        ->orderBy('position')->orderBy('id')->get()->filter(fn ($role) => $role->isActiveForDate($now->toDateString()) && $role->person?->active);
+    echo json_encode([
+        'as_of' => $now->toIso8601String(),
+        'school' => $school->only(['id', 'name', 'legal_name', 'maintainer', 'inep', 'address', 'number', 'district', 'city', 'state', 'postal_code'])
+            + ['cnpj' => $school->formattedCnpj()],
+        'roles' => $roles->map(fn ($role) => ['name' => $role->person->full_name, 'position' => $role->position])->unique()->values(),
+        'document_signers' => collect(SchoolSignatureStaff::forSchool($school, $now->toDateString()))->map(fn ($person) => $person?->full_name),
+    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} finally {
+    DB::rollBack();
+}
