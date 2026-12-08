@@ -71,10 +71,10 @@ class DiaryGradeCalculator
                 $totalWeight += (int) $recoveryAssessment->weight;
             }
 
-            $regularValue = $totalWeight > 0 ? $this->roundToNearestHalf($weightedScore / $totalWeight) : null;
+            $regularValue = $totalWeight > 0 ? self::roundToNearestHalf($weightedScore / $totalWeight) : null;
             $value = $regularValue;
             $recoveryValue = $recoveryScore !== null
-                ? $this->roundToNearestHalf(((float) $recoveryScore / (float) $recoveryAssessment->maximum_score) * 10)
+                ? self::roundToNearestHalf(((float) $recoveryScore / (float) $recoveryAssessment->maximum_score) * 10)
                 : null;
             $recoveryRequired = $recoveryAssessment?->recovery_mode === AcademicPeriod::RECOVERY_REPLACE_PERIOD_AVERAGE
                 && $regularAssessments->isNotEmpty()
@@ -104,7 +104,7 @@ class DiaryGradeCalculator
         return $averages;
     }
 
-    public function roundToNearestHalf(float $value): float
+    public static function roundToNearestHalf(float $value): float
     {
         return round($value * 2) / 2;
     }

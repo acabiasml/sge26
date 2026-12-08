@@ -99,7 +99,7 @@ class StudentFinalResultCalculator
             return [
                 'status' => StudentEnrollment::FINAL_APPROVED,
                 'details' => [
-                    'reason' => 'Estudante alcançou a soma mínima de pontos e a frequência mínima.',
+                    'reason' => 'Estudante alcançou o mínimo exigido para a nota final e a frequência.',
                     'attendance_percentage' => $attendancePercentage,
                     'passing_points' => $passingPoints,
                     'minimum_attendance_percentage' => $minimumAttendance,
@@ -177,7 +177,7 @@ class StudentFinalResultCalculator
 
     /**
      * @param  array<string, mixed>  $summary
-     * @return array{name: string, points: float, passing_points: float}
+     * @return array{name: string, points: float, passing_points: float, final_average: ?float, grading_basis: string}
      */
     private function componentSummary(array $summary, float $passingPoints): array
     {
@@ -187,6 +187,7 @@ class StudentFinalResultCalculator
             'name' => $summary['component']->name,
             'points' => round((float) ($criteria['value'] ?? 0), 2),
             'passing_points' => $criteria['target'],
+            'final_average' => $criteria['final_average'],
             'grading_basis' => $criteria['basis'],
         ];
     }

@@ -300,7 +300,7 @@ class UnifiedStudentHistorySynchronizer
             $moduleConcluded = $stage === AcademicCourse::STAGE_TECHNICAL
                 && $modulePeriod?->ends_at?->copy()->endOfDay()->isPast();
             $score = ! $transferredBeforeYearEnd && (! $isInProgress || $moduleConcluded) && $rawScore !== null
-                ? round($rawScore, $usesLegacyScale ? 0 : 2, PHP_ROUND_HALF_UP)
+                ? (ComponentApprovalCriteria::finalAverage($componentReport) ?? round($rawScore, $usesLegacyScale ? 0 : 2, PHP_ROUND_HALF_UP))
                 : null;
             $componentAttendance = $componentReport['attendance'];
             $componentPercentage = $componentAttendance['percentage'] ?? null;

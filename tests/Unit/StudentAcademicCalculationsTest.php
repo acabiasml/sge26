@@ -73,8 +73,8 @@ class StudentAcademicCalculationsTest extends TestCase
         foreach ([
             [null, 24.0, StudentEnrollment::FINAL_PENDING],
             [0, 24.0, StudentEnrollment::FINAL_RETAINED_POINTS],
-            [2, 24.0, StudentEnrollment::FINAL_RETAINED_POINTS],
-            [3, 24.0, StudentEnrollment::FINAL_DEPENDENCY],
+            [1, 24.0, StudentEnrollment::FINAL_RETAINED_POINTS],
+            [2, 24.0, StudentEnrollment::FINAL_DEPENDENCY],
             [2, 22.5, StudentEnrollment::FINAL_DEPENDENCY],
         ] as [$limit, $passingPoints, $expected]) {
             $school = new School(['dependency_component_limit' => $limit]);
@@ -96,9 +96,7 @@ class StudentAcademicCalculationsTest extends TestCase
             ]);
             $result = (new StudentFinalResultCalculator($builder))->calculate($enrollment);
             $this->assertSame($expected, $result['status']);
-            if ($passingPoints === 22.5) {
-                $this->assertCount(1, $result['details']['failed_components']);
-            }
+            $this->assertCount($passingPoints === 22.5 ? 1 : 2, $result['details']['failed_components']);
         }
     }
 }

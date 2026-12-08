@@ -8,7 +8,16 @@ final class ComponentApprovalCriteria
 {
     public const TECHNICAL_PASSING_POINTS_PER_PERIOD = 6.0;
 
-    /** Soma dos pontos; a meta do técnico acompanha os períodos do componente. */
+    public static function finalAverage(array $summary): ?float
+    {
+        $periodCount = (int) ($summary['total_periods'] ?? 0);
+        if ($periodCount === 0 || (int) ($summary['complete_periods'] ?? 0) < $periodCount) {
+            return null;
+        }
+
+        return DiaryGradeCalculator::roundToNearestHalf((float) $summary['points'] / $periodCount);
+    }
+
     public static function evaluate(array $summary, float $annualPassingPoints): array
     {
         $technical = $summary['component']->course?->stage === AcademicCourse::STAGE_TECHNICAL;
@@ -16,9 +25,12 @@ final class ComponentApprovalCriteria
         $value = $technical && $values->isEmpty() ? null : (float) ($summary['points'] ?? 0);
         $periodCount = max(1, (int) ($summary['total_periods'] ?? $values->count()));
         $target = $technical ? self::TECHNICAL_PASSING_POINTS_PER_PERIOD * $periodCount : $annualPassingPoints;
+        $finalAverage = self::finalAverage($summary);
+        // Preserve an explicit points threshold when the student has already reached it.
+        $passed = $value !== null && ($value >= $target || ($finalAverage !== null && $finalAverage * $periodCount >= $target));
 
         return ['basis' => $technical ? 'period_points' : 'annual_points', 'value' => $value, 'target' => $target,
-            'missing' => max(0, round($target - ($value ?? 0), 2)), 'passed' => $value !== null && $value >= $target];
+            'final_average' => $finalAverage, 'missing' => $passed ? 0 : max(0, round($target - ($value ?? 0), 2)), 'passed' => $passed];
     }
 
     public static function forOverview(array $summary, float $annualPassingPoints, string $today): array
@@ -29,6 +41,7 @@ final class ComponentApprovalCriteria
         $criteria = self::evaluate(array_replace($summary, [
             'periods' => $complete,
             'points' => round($complete->sum('average.value'), 2),
+            'complete_periods' => $complete->count(),
         ]), $annualPassingPoints);
 
         return [

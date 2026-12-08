@@ -19,7 +19,7 @@ th { background: #eee; }
 </style></head><body>
 @include('reports.partials.letterhead', ['title' => 'Panorama de aprovação da turma', 'showTechnicalRegulation' => false])
 <p class="report-context"><strong>{{ $schoolClass->name }}</strong> · {{ $academicYear->referenceYearsLabel() }} · {{ $academicYear->school?->name }}</p>
-<p class="note">A soma considera apenas os períodos encerrados com média completa. * indica média parcial, fora da soma. O resultado final também considera a frequência anual e, quando aplicável, a regra de dependência da escola.</p>
+<p class="note">A soma considera apenas os períodos encerrados com média completa. * indica média parcial, fora da soma. Com todos os períodos completos, a aprovação também considera a média final arredondada, a frequência anual e, quando aplicável, a regra de dependência da escola.</p>
 @php
     $formatPoints = fn ($points) => number_format($points, abs(round($points, 1) - $points) > 0.0001 ? 2 : 1, ',', '.');
     $endedPeriods = $reports

@@ -1306,6 +1306,42 @@ class TeacherDiaryTest extends TestCase
         $this->assertSame(12, $enrollment->periodConvalidations()->count());
     }
 
+    public function test_final_result_uses_the_rounded_average_after_all_periods_are_complete(): void
+    {
+        [, $year, , $component, $firstPeriod, $enrollment] = $this->diaryScenario();
+        $component->course->update(['name' => '8º Ano', 'stage' => AcademicCourse::STAGE_ELEMENTARY]);
+        $year->update(['passing_points' => 24]);
+        $periods = collect([$firstPeriod]);
+        foreach ([2, 3, 4] as $position) {
+            $periods->push($year->periods()->create([
+                'name' => $position.'º Bimestre', 'position' => $position,
+                'starts_at' => '2026-04-11', 'ends_at' => '2026-12-18',
+            ]));
+        }
+        $scores = [5, 6.5, 6, 6];
+        foreach ($periods as $index => $period) {
+            $enrollment->periodConvalidations()->create([
+                'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
+                'score' => $scores[$index], 'source_school' => 'Escola de origem',
+                'attendance_lessons' => 20, 'attendance_absences' => 1,
+            ]);
+        }
+        $calculator = app(\App\Support\StudentFinalResultCalculator::class);
+        $this->assertSame(StudentEnrollment::FINAL_APPROVED, $calculator->calculate($enrollment->fresh())['status']);
+        $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $summary = $report['annualComponents']->sole();
+        $this->assertSame(23.5, $summary['points']);
+        $this->assertSame(6.0, \App\Support\ComponentApprovalCriteria::finalAverage($summary));
+
+        $last = $enrollment->periodConvalidations()->where('academic_period_id', $periods->last()->id)->sole();
+        $last->update(['score' => null]);
+        $this->assertSame(StudentEnrollment::FINAL_PENDING, $calculator->calculate($enrollment->fresh())['status']);
+
+        $year->school->update(['dependency_component_limit' => 0]);
+        $last->update(['score' => 5]);
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $calculator->calculate($enrollment->fresh())['status']);
+    }
+
     public function test_imported_period_grade_correction_updates_only_target_result_and_recalculates_closed_enrollment(): void
     {
         [, $year, $class, $component, $firstPeriod, $enrollment] = $this->diaryScenario();

@@ -302,6 +302,7 @@ with tempfile.TemporaryDirectory() as directory:
         commands.append(('Preparar o chat de atendimento', 'php artisan migrate --path=database/migrations/2026_12_03_000001_create_support_chat.php --force --no-ansi'))
         commands.append(('Preparar os anexos do chat de atendimento', 'php artisan migrate --path=database/migrations/2026_12_03_000002_create_support_attachments.php --force --no-ansi'))
         commands.append(('Preparar as respostas automáticas do chat', 'php artisan migrate --path=database/migrations/2026_12_03_000003_track_automatic_support_replies.php --force --no-ansi'))
+        commands.append(('Corrigir o resultado documentado do 8º ano de 2025', 'php artisan migrate --path=database/migrations/2026_12_08_000001_correct_documented_eighth_grade_result.php --force --no-ansi'))
         commands.append(('Conferir gêneros cadastrados por contagem', 'php -r \'require "vendor/autoload.php"; '
                          '$app = require "bootstrap/app.php"; $app->make(\\Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); '
                          '$people = \\Illuminate\\Support\\Facades\\DB::table("people"); '
