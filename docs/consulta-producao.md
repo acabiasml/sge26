@@ -56,6 +56,13 @@ Não é garantia de disponibilidade de serviços externos nem substitui backups.
 Uma consulta mostra o estado atual; auditoria incompleta não prova a causa de
 uma perda nem permite reconstruir automaticamente dados apagados.
 
+O escopo manual `final-result-rounding-review` exige uma chave pública PEM
+temporária em base64 no campo `approval_report_key`. Compara os resultados por
+pontos, em dependência e pendentes já gravados em todas as escolas com os dois
+cálculos feitos a partir dos dados atuais, com e sem arredondamento da média
+final. O relatório criptografado distingue os casos explicados pela regra das
+divergências que já existem no cálculo sem arredondamento. A consulta não grava.
+
 O escopo `diary-batch` confere até 20 turmas expressamente selecionadas em
 `classes` (`reference_year` e `name`), limitadas à fonte `lar`, `laura` ou `beaba`.
 Retorna matrizes, notas, chamadas e conteúdos do recorte em transação somente

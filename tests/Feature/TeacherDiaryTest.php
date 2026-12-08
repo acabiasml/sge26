@@ -1333,11 +1333,22 @@ class TeacherDiaryTest extends TestCase
         $this->assertSame(23.5, $summary['points']);
         $this->assertSame(6.0, \App\Support\ComponentApprovalCriteria::finalAverage($summary));
 
+        $year->school->update(['dependency_component_limit' => 0]);
+        $enrollment->update(['final_result_status' => StudentEnrollment::FINAL_RETAINED_POINTS]);
+        $review = app(\App\Support\FinalResultRoundingReview::class);
+        $inspection = $review->inspect();
+        $this->assertSame(1, $inspection['reviewed']);
+        $this->assertCount(1, $inspection['candidates']);
+        $this->assertSame($enrollment->id, $inspection['candidates'][0]['enrollment_id']);
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $inspection['candidates'][0]['before']['status']);
+        $this->assertSame(StudentEnrollment::FINAL_APPROVED, $inspection['candidates'][0]['after']['status']);
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $enrollment->fresh()->final_result_status);
+
         $last = $enrollment->periodConvalidations()->where('academic_period_id', $periods->last()->id)->sole();
         $last->update(['score' => null]);
         $this->assertSame(StudentEnrollment::FINAL_PENDING, $calculator->calculate($enrollment->fresh())['status']);
+        $this->assertEmpty($review->inspect()['candidates']);
 
-        $year->school->update(['dependency_component_limit' => 0]);
         $last->update(['score' => 5]);
         $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $calculator->calculate($enrollment->fresh())['status']);
     }

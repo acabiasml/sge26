@@ -18,7 +18,7 @@ final class ComponentApprovalCriteria
         return DiaryGradeCalculator::roundToNearestHalf((float) $summary['points'] / $periodCount);
     }
 
-    public static function evaluate(array $summary, float $annualPassingPoints): array
+    public static function evaluate(array $summary, float $annualPassingPoints, bool $useFinalRounding = true): array
     {
         $technical = $summary['component']->course?->stage === AcademicCourse::STAGE_TECHNICAL;
         $values = collect($summary['periods'] ?? [])->pluck('average.value')->filter(fn ($value) => $value !== null);
@@ -27,7 +27,8 @@ final class ComponentApprovalCriteria
         $target = $technical ? self::TECHNICAL_PASSING_POINTS_PER_PERIOD * $periodCount : $annualPassingPoints;
         $finalAverage = self::finalAverage($summary);
         // Preserve an explicit points threshold when the student has already reached it.
-        $passed = $value !== null && ($value >= $target || ($finalAverage !== null && $finalAverage * $periodCount >= $target));
+        $passed = $value !== null && ($value >= $target
+            || ($useFinalRounding && $finalAverage !== null && $finalAverage * $periodCount >= $target));
 
         return ['basis' => $technical ? 'period_points' : 'annual_points', 'value' => $value, 'target' => $target,
             'final_average' => $finalAverage, 'missing' => $passed ? 0 : max(0, round($target - ($value ?? 0), 2)), 'passed' => $passed];

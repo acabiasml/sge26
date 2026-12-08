@@ -18,19 +18,21 @@ def main():
     query = json.loads(config.read_text()) if config.exists() else {'person_id': 0}
     requested_scope = os.environ.get('HISTORY_QUERY_SCOPE', 'configured')
     if requested_scope != 'configured':
-        if requested_scope not in ('person-record-verification', 'person-record-web-verification', 'enrollment-record-web-verification', 'history-pdf-verification', 'high-school-cohorts', 'school-diary-completion', 'diary-restoration-proposal', 'class-approval-audit', 'student-document-layout'):
+        if requested_scope not in ('person-record-verification', 'person-record-web-verification', 'enrollment-record-web-verification', 'history-pdf-verification', 'high-school-cohorts', 'school-diary-completion', 'diary-restoration-proposal', 'class-approval-audit', 'student-document-layout', 'final-result-rounding-review'):
             raise ValueError('Escopo manual inválido.')
         query['scope'] = requested_scope
     scope = query.get('scope', 'student')
     if scope in ('person-record-web-verification', 'enrollment-record-web-verification') and requested_scope != scope:
         raise ValueError('A emissão web exige seleção manual explícita desse escopo.')
+    if scope == 'final-result-rounding-review' and requested_scope != scope:
+        raise ValueError('A revisão de médias finais exige seleção manual e chave pública temporária.')
     key_pem = pathlib.Path('scripts/history-report-public.pem').read_bytes()
     if scope == 'class-approval-audit':
         approval_year = os.environ.get('APPROVAL_YEAR', '')
         approval_teacher = os.environ.get('APPROVAL_TEACHER_HASH', '')
         if requested_scope != scope or not re.fullmatch(r'(?:19|20)[0-9]{2}', approval_year) or not re.fullmatch(r'[0-9a-f]{64}', approval_teacher):
             raise ValueError('Informe ano e seletor do docente para a conferência do panorama.')
-    if requested_scope in ('class-approval-audit', 'student-document-layout'):
+    if requested_scope in ('class-approval-audit', 'student-document-layout', 'final-result-rounding-review'):
         key_pem = base64.b64decode(os.environ['APPROVAL_REPORT_KEY'], validate=True)
     public = serialization.load_pem_public_key(key_pem)
     sources = {'technical-credential-verification': 'scripts/technical-credential-query.php.stub',
@@ -52,6 +54,7 @@ def main():
                'diary-workload-audit': 'scripts/diary-workload-audit-query.php.stub',
                'diary-progress': 'scripts/diary-progress-query.php.stub',
                'class-approval-audit': 'scripts/class-approval-audit.php.stub',
+               'final-result-rounding-review': 'scripts/final-result-rounding-review.php.stub',
                'student': 'scripts/history-readonly-diagnosis.php.stub',
                'liceu-itinerary': 'scripts/liceu-itinerary-query.php.stub',
                'high-school-diversified': 'scripts/high-school-diversified-query.php.stub',
@@ -209,7 +212,7 @@ def main():
                     if time.monotonic() >= deadline:
                         raise RuntimeError('O deploy da consulta ainda não chegou ao servidor.')
                     time.sleep(10)
-            stdin, stdout, stderr = client.exec_command('cd /home/u810745753/domains/ctjj.org/public_html/sge && php -d memory_limit=1G', timeout=360 if scope in ('student-identification-layout', 'student-document-layout') else 180 if scope in ('technical-credential-verification', 'legacy-outcome-audit', 'history-pdf-verification', 'school-diary-completion', 'diary-restoration-proposal', 'diary-supplement', 'class-approval-audit') else 60)
+            stdin, stdout, stderr = client.exec_command('cd /home/u810745753/domains/ctjj.org/public_html/sge && php -d memory_limit=1G', timeout=360 if scope in ('student-identification-layout', 'student-document-layout', 'final-result-rounding-review') else 180 if scope in ('technical-credential-verification', 'legacy-outcome-audit', 'history-pdf-verification', 'school-diary-completion', 'diary-restoration-proposal', 'diary-supplement', 'class-approval-audit') else 60)
             stdin.write(source)
             stdin.flush()
             stdin.channel.shutdown_write()

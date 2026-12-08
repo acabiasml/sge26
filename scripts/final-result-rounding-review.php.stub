@@ -1,0 +1,17 @@
+<?php
+
+use App\Support\FinalResultRoundingReview;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+DB::statement('SET TRANSACTION READ ONLY');
+DB::beginTransaction();
+try {
+    echo json_encode($app->make(FinalResultRoundingReview::class)->inspect(), JSON_THROW_ON_ERROR);
+} finally {
+    DB::rollBack();
+}

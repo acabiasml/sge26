@@ -11,7 +11,7 @@ class StudentFinalResultCalculator
     /**
      * @return array{status: string, details: array<string, mixed>}
      */
-    public function calculate(StudentEnrollment $enrollment): array
+    public function calculate(StudentEnrollment $enrollment, bool $useFinalRounding = true): array
     {
         $enrollment->loadMissing('schoolClass.academicYear.school');
 
@@ -77,7 +77,7 @@ class StudentFinalResultCalculator
         $attendancePercentage = (float) ($report['annualAttendance']['percentage'] ?? 0);
         $failedByPoints = $report['annualComponents']
             ->filter(fn (array $summary): bool => $summary['total_periods'] > 0
-                && ! ComponentApprovalCriteria::evaluate($summary, $passingPoints)['passed'])
+                && ! ComponentApprovalCriteria::evaluate($summary, $passingPoints, $useFinalRounding)['passed'])
             ->map(fn (array $summary): array => $this->componentSummary($summary, $passingPoints))
             ->values();
 
