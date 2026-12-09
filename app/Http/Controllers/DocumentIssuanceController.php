@@ -203,6 +203,13 @@ class DocumentIssuanceController extends Controller
             'target' => 'class',
             'icon' => 'fa-calendar-week',
         ],
+        'class-tracking-sheet' => [
+            'group' => 'Turma e diário',
+            'label' => 'Ficha de Acompanhamento da Turma',
+            'description' => 'Lista os alunos da turma por componente curricular, com seis colunas em branco para anotações.',
+            'target' => 'class',
+            'icon' => 'fa-clipboard-list',
+        ],
         'class-student-contacts' => [
             'group' => 'Turma e diário',
             'label' => 'Alunos e responsáveis da turma',
@@ -527,6 +534,7 @@ class DocumentIssuanceController extends Controller
 
             $types = collect(self::DOCUMENT_TYPES)->only($allowed)->all();
             if ($isTeacher && TeacherAccess::assignments($user)->exists()) {
+                $types['class-tracking-sheet'] = self::DOCUMENT_TYPES['class-tracking-sheet'];
                 $types['class-approval-overview'] = self::DOCUMENT_TYPES['class-approval-overview'];
                 $types['class-approval-overview']['description'] = 'Escolha uma turma para consultar o desempenho nos componentes que você leciona.';
             }
@@ -1225,6 +1233,7 @@ class DocumentIssuanceController extends Controller
         $confirmation = ! empty($data['confirm_missing_student_cpf']) ? 1 : null;
 
         return match ($data['type']) {
+            'class-tracking-sheet' => redirect()->route('classes.tracking-sheet.pdf', $class),
             'class-student-contacts' => redirect()->route('classes.student-contacts.pdf', ['class' => $class]),
             'class-schedule' => redirect()->route('academic-years.classes.schedules.pdf', [$class->academicYear, $class]),
             'class-report-cards' => redirect()->route('classes.report-cards.pdf', [

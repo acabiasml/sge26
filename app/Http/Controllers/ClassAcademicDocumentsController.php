@@ -35,6 +35,44 @@ class ClassAcademicDocumentsController extends Controller
 {
     public function __construct(private readonly StudentAttendanceCertificateBuilder $attendanceCertificateBuilder) {}
 
+    public function trackingSheet(Request $request, SchoolClass $class): Response
+    {
+        [$academicYear, $enrollments] = $this->classContext($request, $class, allowTeacher: true);
+        $class->load(['courses.components', 'componentAssignments.component']);
+        $assignments = $class->componentAssignments->keyBy('curriculum_component_id');
+
+        $components = $class->courses->flatMap->components
+            ->concat($class->componentAssignments->map->component->filter())
+            ->unique('id')
+            ->filter(fn (CurriculumComponent $component): bool => $component->active
+                && ($assignments->get($component->id)?->active ?? true))
+            ->sortBy(fn (CurriculumComponent $component): string => mb_strtolower(Str::ascii($component->name)))
+            ->values();
+
+        if ($components->isEmpty()) {
+            return $this->blocked(__('A turma não possui componentes curriculares ativos.'));
+        }
+
+        $title = __('Ficha de Acompanhamento da Turma');
+        $studentNames = $enrollments->pluck('student.full_name')->filter();
+        $issuedDocument = $this->issuedDocument(
+            $request, $class, 'class-tracking-sheet', $title, $studentNames->count(), '',
+        );
+
+        $pdf = Pdf::loadView('reports.class-tracking-sheet', [
+            'title' => $title,
+            'schoolName' => $academicYear->school->name,
+            'classLabel' => AcademicContextLabel::classWithStages($class->name, $class->courses),
+            'yearLabel' => $academicYear->referenceYearsLabel(),
+            'components' => $components,
+            'studentNames' => $studentNames,
+            'issuedDocument' => $issuedDocument,
+            'letterhead' => PdfLetterhead::forClass($class),
+        ])->setPaper('a4', 'portrait');
+
+        return PdfMetadata::stream($pdf, 'beaba-ficha-acompanhamento-turma-'.$class->id.'.pdf', $title);
+    }
+
     public function studentContacts(Request $request, SchoolClass $class): Response
     {
         [$academicYear, $enrollments] = $this->classContext($request, $class);

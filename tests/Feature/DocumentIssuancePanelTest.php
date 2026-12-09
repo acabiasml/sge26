@@ -88,6 +88,53 @@ class DocumentIssuancePanelTest extends TestCase
         $this->post($submit, $data + ['intent' => 'issue'])->assertForbidden();
     }
 
+    public function test_class_tracking_sheet_opens_a_pdf_with_one_page_per_active_component(): void
+    {
+        $school = School::create(['name' => 'Escola da ficha', 'active' => true]);
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $school->id);
+        $year = $school->academicYears()->create([
+            'name' => '2026', 'reference_year' => 2026, 'active' => true, 'approved_at' => now(),
+            'starts_at' => '2026-01-01', 'ends_at' => '2026-12-31',
+        ]);
+        $course = $year->courses()->create(['name' => 'Ensino Médio', 'stage' => 'medio']);
+        $class = $year->classes()->create(['name' => 'Turma da ficha', 'active' => true]);
+        $class->courses()->attach($course);
+        $math = $course->components()->create(['name' => 'Matemática', 'active' => true]);
+        $course->components()->create(['name' => 'Português', 'active' => true]);
+        $inactive = $course->components()->create(['name' => 'Inglês', 'active' => true]);
+        $class->componentAssignments()->create(['curriculum_component_id' => $math->id, 'active' => true]);
+        $class->componentAssignments()->create(['curriculum_component_id' => $inactive->id, 'active' => false]);
+
+        for ($number = 1; $number <= 35; $number++) {
+            $student = $this->personWithRole('Estudante da ficha '.$number, PersonSchoolRole::ROLE_STUDENT, $school->id);
+            $class->enrollments()->create([
+                'person_id' => $student->id, 'enrolled_at' => '2026-02-01', 'status' => StudentEnrollment::STATUS_ENROLLED,
+            ]);
+        }
+
+        $this->actingAs($manager)->get(route('document-issuance.index'))
+            ->assertOk()->assertSee('Ficha de Acompanhamento da Turma');
+        $this->getJson(route('document-issuance.targets', ['type' => 'class-tracking-sheet', 'q' => $class->name]))
+            ->assertOk()->assertJsonPath('targets.0.id', $class->id)->assertJsonPath('targets.0.enabled', true);
+
+        $pdfUrl = route('classes.tracking-sheet.pdf', $class);
+        $issue = $this->get(route('document-issuance.issue', ['type' => 'class-tracking-sheet', 'target_id' => $class->id]))
+            ->assertRedirectContains($pdfUrl.'?emissao=');
+        $pdf = $this->get($issue->headers->get('Location'))->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')->assertHeader('CDN-Cache-Control', 'no-store');
+
+        $this->assertSame(2, preg_match_all('~/Type\s+/Page\b~', $pdf->getContent()));
+
+        $issued = IssuedDocument::where('type', 'class-tracking-sheet')->sole();
+        $this->assertSame(35, $issued->payload['rows_count']);
+        $this->get(route('documents.verify', $issued->verification_code))
+            ->assertOk()->assertSee('Ficha de Acompanhamento da Turma');
+
+        $anotherSchool = School::create(['name' => 'Outra escola', 'active' => true]);
+        $this->actingAs($this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $anotherSchool->id))
+            ->get($pdfUrl)->assertForbidden();
+    }
+
     public function test_existing_elementary_history_does_not_hide_high_school_and_issuance_prepares_it_once(): void
     {
         $school = School::create(['name' => 'Escola das etapas', 'active' => true]);
