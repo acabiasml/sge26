@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\AcademicCourse;
+use App\Models\CurriculumComponent;
+use App\Models\DiaryAssessment;
 
 final class ComponentApprovalCriteria
 {
@@ -39,7 +41,8 @@ final class ComponentApprovalCriteria
         $periods = $summary['periods']->keyBy('period.id');
         $ended = $periods->filter(fn (array $item): bool => $item['period']->ends_at !== null
             && $item['period']->ends_at->toDateString() < $today);
-        $complete = $ended->filter(fn (array $item): bool => $item['average']['complete'] && $item['average']['value'] !== null);
+        $complete = $ended->filter(fn (array $item): bool => $item['average']['value'] !== null
+            && ($item['average']['complete'] || self::hasImportedPeriodAverage($item, $summary['component'])));
         $provisional = $periods->diffKeys($ended)->whereNotNull('average.value');
         $counted = $complete->union($provisional);
         $criteria = self::evaluate(array_replace($summary, [
@@ -63,5 +66,28 @@ final class ComponentApprovalCriteria
                 default => 'Abaixo da meta',
             },
         ];
+    }
+    private static function hasImportedPeriodAverage(array $item, CurriculumComponent $component): bool
+    {
+        if (($item['average']['completed_assessments'] ?? 0) !== 1) {
+            return false;
+        }
+
+        $period = $item['period'];
+
+        return collect($item['assessments'] ?? [])->contains(function (DiaryAssessment $assessment) use ($component, $period): bool {
+            if ($assessment->is_recovery || $assessment->results->whereNotNull('score')->isEmpty()) {
+                return false;
+            }
+
+            // The legacy importer stores the whole period average in one assessment.
+            return ($assessment->legacy_metadata['source'] ?? null) === 'medias'
+                || ($assessment->legacy_source !== null
+                    && $assessment->legacy_source === $component->legacy_source
+                    && $assessment->legacy_source === $period->legacy_source
+                    && (int) $component->legacy_id > 0
+                    && (int) $period->legacy_id > 0
+                    && (int) $assessment->legacy_id === (int) $component->legacy_id * 100000 + (int) $period->legacy_id);
+        });
     }
 }

@@ -114,6 +114,38 @@ class TechnicalComponentApprovalTest extends TestCase
         $this->assertSame(24.0, ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-10-01')['target']);
     }
 
+    public function test_overview_counts_an_imported_period_average_with_an_unused_assessment(): void
+    {
+        [$enrollment] = $this->scenario();
+        $course = $enrollment->courses()->sole();
+        $component = $course->components()->sole();
+        $component->update(['legacy_source' => 'lar', 'legacy_id' => 17]);
+        $periods = $enrollment->schoolClass->academicYear->periods()->orderBy('position')->get();
+        $first = $periods->first();
+        $first->update(['legacy_source' => 'lar', 'legacy_id' => 23]);
+
+        DiaryAssessment::where('curriculum_component_id', $component->id)->where('academic_period_id', $first->id)
+            ->sole()->update(['title' => 'Avaliação 2', 'legacy_source' => 'lar', 'legacy_id' => 1700023]);
+
+        foreach ($periods->take(2) as $period) {
+            DiaryAssessment::create([
+                'school_class_id' => $enrollment->school_class_id, 'curriculum_component_id' => $component->id,
+                'academic_period_id' => $period->id, 'title' => 'Avaliação adicional em branco',
+            ]);
+        }
+
+        $report = app(StudentReportCardBuilder::class)->build($enrollment, collect([$component->id]));
+        $summary = $report['annualComponents']->sole();
+        $progress = ComponentApprovalCriteria::forOverview($summary, $report['passingPoints'], '2025-12-20');
+
+        $this->assertFalse($summary['periods']->first()['average']['complete']);
+        $this->assertSame(3, $progress['complete_periods']);
+        $this->assertSame(27.0, $progress['value']);
+        $this->assertTrue($progress['counted_periods']->has($first->id));
+        $this->assertFalse($progress['counted_periods']->has($periods[1]->id));
+        $this->assertSame('Notas pendentes', $progress['status']);
+    }
+
     public function test_inactive_component_is_removed_from_matrix_totals_and_reports_while_source_results_remain(): void
     {
         [$enrollment, $technical, $result] = $this->scenario();
