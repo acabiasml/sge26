@@ -75,7 +75,7 @@ class TechnicalComponentApprovalTest extends TestCase
         $this->assertTrue($criteria['passed']);
     }
 
-    public function test_overview_does_not_count_partial_or_hidden_grades_and_reports_a_missing_period(): void
+    public function test_overview_counts_provisional_grades_and_flags_incomplete_closed_periods(): void
     {
         [$enrollment, $technical] = $this->scenario();
         $regular = $enrollment->courses()->first()->components()->first();
@@ -89,16 +89,27 @@ class TechnicalComponentApprovalTest extends TestCase
             $score(1, '2026-04-30', 10, true),
             $score(2, '2026-07-01', 10, true),
             $score(3, '2026-09-30', null, false),
-            $score(4, '2026-12-18', 10, true),
+            $score(4, '2026-12-18', 3, false),
         ]);
         $summary = ['component' => $regular, 'periods' => $periods, 'points' => 30, 'total_periods' => 4];
         $progress = ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-10-01');
         $this->assertSame([1, 2, 3], $progress['ended_periods']->keys()->all());
+        $this->assertSame([4], $progress['provisional_periods']->keys()->all());
+        $this->assertSame([1, 2, 4], $progress['counted_periods']->keys()->all());
         $this->assertSame('Notas pendentes', $progress['status']);
-        $this->assertSame(20.0, $progress['value']);
-        $this->assertSame(2.5, $progress['missing']);
+        $this->assertSame(2, $progress['complete_periods']);
+        $this->assertSame(23.0, $progress['value']);
+        $this->assertSame(0, $progress['missing']);
         $summary['periods'][2] = $score(3, '2026-09-30', 8, false);
-        $this->assertSame(20.0, ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-10-01')['value']);
+        $this->assertSame(23.0, ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-10-01')['value']);
+
+        $summary['periods'][2] = $score(3, '2026-09-30', 8, true);
+        $summary['periods'][3] = $score(4, '2026-12-18', 0, true);
+        $closingDay = ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-12-18');
+        $this->assertSame([4], $closingDay['provisional_periods']->keys()->all());
+        $this->assertSame(28.0, $closingDay['value']);
+        $this->assertSame('Em andamento', $closingDay['status']);
+        $this->assertSame('Meta atingida', ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-12-19')['status']);
         $summary['component'] = $technical;
         $this->assertSame(24.0, ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-10-01')['target']);
     }

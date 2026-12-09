@@ -2,6 +2,7 @@
 
 use App\Models\AcademicYear;
 use App\Models\CalendarDay;
+use App\Models\DiaryAssessment;
 use App\Models\DiaryAssessmentResult;
 use App\Models\SchoolClassComponent;
 use App\Models\StudentEnrollment;
@@ -47,20 +48,60 @@ try {
         $councilDays = $council === null ? collect() : $year->days()->where('type', CalendarDay::TYPE_CLASS_COUNCIL)
             ->whereBetween('date', [$third->ends_at->copy()->subDays((int) $council), $third->ends_at->copy()->addDays((int) $council)])
             ->orderBy('date')->get()->map(fn ($day) => $day->date->toDateString());
+        $componentIds = $group->pluck('curriculum_component_id');
         $reports = $class->enrollments()->where('status', StudentEnrollment::STATUS_ENROLLED)->get()
-            ->map(fn ($enrollment) => $builder->build($enrollment));
+            ->map(fn ($enrollment) => $builder->build($enrollment, $componentIds));
         return [
             'class_id' => $class->id, 'class' => $class->name, 'school' => $year->school?->name,
             'third_ends' => $third?->ends_at?->toDateString(), 'council_candidates' => $councilDays,
-            'components' => $group->unique('curriculum_component_id')->map(function ($assignment) use ($reports, $third, $today) {
+            'components' => $group->unique('curriculum_component_id')->map(function ($assignment) use ($reports, $periods, $third, $today) {
                 $rows = $reports->map(fn ($report) => [$report, $report['annualComponents']->firstWhere('component.id', $assignment->curriculum_component_id)])
                     ->filter(fn ($row) => $row[1] !== null);
                 $thirdGrades = $third ? DiaryAssessmentResult::whereNotNull('score')
                     ->whereHas('assessment', fn ($query) => $query->where('academic_period_id', $third->id)
                         ->where('school_class_id', $assignment->school_class_id)
                         ->where('curriculum_component_id', $assignment->curriculum_component_id))->get(['created_at', 'updated_at']) : collect();
+                $periodResults = $rows->map(fn ($row) => [
+                    'periods' => $row[1]['periods']->keyBy('period.id'),
+                    'overview' => ComponentApprovalCriteria::forOverview($row[1], $row[0]['passingPoints'], $today),
+                ]);
+
                 return [
                     'component' => $assignment->component?->name, 'enrollments' => $rows->count(),
+                    'assignment_active' => $assignment->active,
+                    'periods' => $periods->map(function ($period) use ($periodResults, $assignment, $today) {
+                        $averages = $periodResults->pluck('periods.'.$period->id.'.average')->filter();
+                        $complete = $averages->filter(fn ($average) => $average['complete'] && $average['value'] !== null);
+                        $assessmentResults = DiaryAssessmentResult::query()->whereNotNull('score')
+                            ->whereHas('assessment', fn ($query) => $query->where('academic_period_id', $period->id)
+                                ->where('school_class_id', $assignment->school_class_id)
+                                ->where('curriculum_component_id', $assignment->curriculum_component_id));
+                        $assessments = DiaryAssessment::query()
+                            ->where('academic_period_id', $period->id)->where('school_class_id', $assignment->school_class_id)
+                            ->where('curriculum_component_id', $assignment->curriculum_component_id)
+                            ->where('is_recovery', false)
+                            ->withCount(['results as active_results_count' => fn ($query) => $query->whereNotNull('score')
+                                ->whereHas('enrollment', fn ($query) => $query->where('status', StudentEnrollment::STATUS_ENROLLED))])
+                            ->get();
+
+                        return [
+                            'position' => $period->position, 'label' => $period->name,
+                            'ends_at' => $period->ends_at?->toDateString(),
+                            'ended' => $period->ends_at !== null && $period->ends_at->toDateString() < $today,
+                            'applicable' => $averages->count(),
+                            'complete' => $complete->count(),
+                            'partial' => $averages->filter(fn ($average) => ! $average['complete'] && $average['value'] !== null)->count(),
+                            'without_average' => $averages->whereNull('value')->count(),
+                            'counted' => $periodResults->filter(fn ($row) => $row['overview']['counted_periods']->has($period->id))->count(),
+                            'registered_results' => $assessmentResults->count(),
+                            'regular_assessments' => $assessments->map(fn (DiaryAssessment $assessment) => [
+                                'title' => $assessment->title, 'source' => $assessment->legacy_source,
+                                'school_rule_id' => $assessment->school_assessment_rule_id,
+                                'active_results' => $assessment->active_results_count,
+                            ]),
+                            'regular_completion' => $averages->countBy(fn ($average) => $average['completed_assessments'].'/'.$average['total_assessments']),
+                        ];
+                    })->values(),
                     'third_missing_now' => $third ? $rows->filter(function ($row) use ($third) {
                         $period = $row[1]['periods']->firstWhere('period.id', $third->id);
 

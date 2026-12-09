@@ -19,17 +19,17 @@ th { background: #eee; }
 </style></head><body>
 @include('reports.partials.letterhead', ['title' => 'Panorama de aprovação da turma', 'showTechnicalRegulation' => false])
 <p class="report-context"><strong>{{ $schoolClass->name }}</strong> · {{ $academicYear->referenceYearsLabel() }} · {{ $academicYear->school?->name }}</p>
-<p class="note">A soma considera apenas os períodos encerrados com média completa. * indica média parcial, fora da soma. Com todos os períodos completos, a aprovação também considera a média final arredondada, a frequência anual e, quando aplicável, a regra de dependência da escola.</p>
+<p class="note">A soma inclui médias completas de períodos encerrados e médias provisórias de períodos em aberto. * indica média incompleta de período encerrado, fora da soma. † indica média provisória, incluída na soma. A aprovação final também considera a média final arredondada, a frequência anual e, quando aplicável, a regra de dependência da escola.</p>
 @php
     $formatPoints = fn ($points) => number_format($points, abs(round($points, 1) - $points) > 0.0001 ? 2 : 1, ',', '.');
-    $endedPeriods = $reports
+    $visiblePeriods = $reports
         ->flatMap(fn ($report) => $report['annualComponents'])
-        ->flatMap(fn ($summary) => $summary['overview']['ended_periods']->values())
+        ->flatMap(fn ($summary) => $summary['overview']['ended_periods']->union($summary['overview']['provisional_periods'])->values())
         ->map(fn ($item) => $item['period'])
         ->unique('id')
         ->sortBy([['starts_at', 'asc'], ['position', 'asc']])
         ->values();
-    $periodWidth = $endedPeriods->isEmpty() ? 0 : 21 / $endedPeriods->count();
+    $periodWidth = $visiblePeriods->isEmpty() ? 0 : 21 / $visiblePeriods->count();
     $componentGroups = $reports
         ->flatMap(fn ($report) => $report['annualComponents']->map(fn ($summary) => [
             'report' => $report,
@@ -47,16 +47,16 @@ th { background: #eee; }
 <table class="component-table" style="margin-top:0">
 <colgroup>
 <col style="width:30%"><col style="width:9%">
-@foreach($endedPeriods as $endedPeriod)<col style="width:{{ $periodWidth }}%">@endforeach
+@foreach($visiblePeriods as $visiblePeriod)<col style="width:{{ $periodWidth }}%">@endforeach
 <col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:12%">
 </colgroup>
 <thead><tr>
 <th width="30%">Estudante</th>
 <th width="9%">{{ $teacherComponentScope ? 'Frequência no componente' : 'Frequência anual' }}</th>
-@foreach($endedPeriods as $endedPeriod)
-<th width="{{ $periodWidth }}%" title="{{ $endedPeriod->name }}">{{ preg_replace(['/\s+Bimestre$/iu', '/\s+Trimestre$/iu', '/\s+Semestre$/iu'], [' Bim.', ' Trim.', ' Sem.'], $endedPeriod->name) }}</th>
+@foreach($visiblePeriods as $visiblePeriod)
+<th width="{{ $periodWidth }}%" title="{{ $visiblePeriod->name }}">{{ preg_replace(['/\s+Bimestre$/iu', '/\s+Trimestre$/iu', '/\s+Semestre$/iu'], [' Bim.', ' Trim.', ' Sem.'], $visiblePeriod->name) }}</th>
 @endforeach
-<th width="9%">Pontos apurados / Meta</th><th width="9%">Faltam pontos</th><th width="10%">Períodos completos</th><th width="12%">Situação dos pontos</th>
+<th width="9%">Pontos apurados / Meta</th><th width="9%">Faltam pontos</th><th width="10%">Períodos consolidados</th><th width="12%">Situação dos pontos</th>
 </tr></thead>
 <tbody>
 @foreach($componentRows as $row)
@@ -68,12 +68,17 @@ th { background: #eee; }
 <tr><td class="student-name">{{ $report['studentName'] }}</td>
 @php $attendance = $teacherComponentScope ? $summary['attendance'] : $report['annualAttendance']; @endphp
 <td class="number">{{ $attendance['percentage'] === null ? '—' : number_format($attendance['percentage'], 1, ',', '.').'%' }}@unless($teacherComponentScope)<br><small>Mín. {{ $report['minimumAttendance'] }}%</small>@endunless</td>
-@foreach($endedPeriods as $endedPeriod)
+@foreach($visiblePeriods as $visiblePeriod)
 @php
-    $periodSummary = $progress['ended_periods']->get($endedPeriod->id);
+    $periodSummary = $summary['periods']->firstWhere('period.id', $visiblePeriod->id);
     $periodScore = $periodSummary['average']['value'] ?? null;
+    $scoreMarker = match (true) {
+        $progress['provisional_periods']->has($visiblePeriod->id) => '†',
+        ! ($periodSummary['average']['complete'] ?? false) => '*',
+        default => '',
+    };
 @endphp
-<td class="number">{{ $periodSummary === null ? '—' : ($periodScore === null ? 'Sem nota' : $formatPoints($periodScore).($periodSummary['average']['complete'] ? '' : '*')) }}</td>
+<td class="number">{{ $periodSummary === null ? '—' : ($periodScore === null ? 'Sem nota' : $formatPoints($periodScore).$scoreMarker) }}</td>
 @endforeach
 <td class="number">{{ $progress['value'] === null ? '—' : $formatPoints($progress['value']) }} / {{ $formatPoints($progress['target']) }}</td>
 <td class="number">{{ $progress['value'] === null ? '—' : $formatPoints($progress['missing']) }}</td>

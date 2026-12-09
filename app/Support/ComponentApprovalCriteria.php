@@ -36,18 +36,23 @@ final class ComponentApprovalCriteria
 
     public static function forOverview(array $summary, float $annualPassingPoints, string $today): array
     {
-        $ended = $summary['periods']->filter(fn (array $item): bool => $item['period']->ends_at !== null
-            && $item['period']->ends_at->toDateString() < $today)->keyBy('period.id');
+        $periods = $summary['periods']->keyBy('period.id');
+        $ended = $periods->filter(fn (array $item): bool => $item['period']->ends_at !== null
+            && $item['period']->ends_at->toDateString() < $today);
         $complete = $ended->filter(fn (array $item): bool => $item['average']['complete'] && $item['average']['value'] !== null);
+        $provisional = $periods->diffKeys($ended)->whereNotNull('average.value');
+        $counted = $complete->union($provisional);
         $criteria = self::evaluate(array_replace($summary, [
-            'periods' => $complete,
-            'points' => round($complete->sum('average.value'), 2),
+            'periods' => $counted,
+            'points' => round($counted->sum('average.value'), 2),
             'complete_periods' => $complete->count(),
         ]), $annualPassingPoints);
 
         return [
             'ended_periods' => $ended,
-            'value' => $complete->isEmpty() ? null : $criteria['value'],
+            'provisional_periods' => $provisional,
+            'counted_periods' => $counted,
+            'value' => $counted->isEmpty() ? null : $criteria['value'],
             'target' => $criteria['target'],
             'missing' => $criteria['missing'],
             'complete_periods' => $complete->count(),
