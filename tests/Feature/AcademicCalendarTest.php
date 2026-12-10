@@ -2797,6 +2797,9 @@ class AcademicCalendarTest extends TestCase
             'ends_at' => '2027-12-31',
         ]);
 
+        $director = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'direcao-calendario@ctjj.org');
+        $director->person->schoolRoles()->sole()->update(['position' => PersonSchoolRole::POSITION_DIRECTOR]);
+
         foreach (range(1, 4) as $period) {
             $start = \Illuminate\Support\Carbon::create(2027, 3 * $period - 2, 1);
             $year->periods()->create([
@@ -2816,12 +2819,32 @@ class AcademicCalendarTest extends TestCase
             ]);
         }
 
+        $boxes = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$boxes) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$boxes): void {
+                $node = $frame->get_node();
+                if (! $node instanceof \DOMElement) {
+                    return;
+                }
+
+                $class = $node->getAttribute('class');
+                if (in_array($class, ['signature-space', 'signature-line', 'signature-date', 'document-footer'], true)) {
+                    $boxes[$class] = $frame->get_border_box();
+                }
+            }]]);
+
+            return $pdf;
+        });
+
         $pdf = $this->actingAs($admin)
             ->get(route('academic-years.calendar-pdf', $year))
             ->assertOk()
             ->getContent();
 
         $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $pdf));
+        $this->assertGreaterThanOrEqual(28, $boxes['signature-space']['h']);
+        $this->assertGreaterThan($boxes['signature-line']['y'] + $boxes['signature-line']['h'], $boxes['signature-date']['y']);
+        $this->assertLessThan($boxes['document-footer']['y'], $boxes['signature-date']['y'] + $boxes['signature-date']['h']);
     }
 
     public function test_academic_matrices_pdf_creates_verifiable_document(): void
@@ -2862,7 +2885,7 @@ class AcademicCalendarTest extends TestCase
     {
         $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
         $year = $this->academicYear(['reference_year' => 2027]);
-        $area = KnowledgeArea::query()->where('name', 'Linguagens')->firstOrFail();
+        $areas = KnowledgeArea::query()->whereIn('name', ['Linguagens', 'Matemática'])->pluck('id', 'name');
 
         foreach (range(1, 6) as $number) {
             $course = $year->courses()->create([
@@ -2875,7 +2898,7 @@ class AcademicCalendarTest extends TestCase
 
             foreach (range(1, 48) as $component) {
                 $course->components()->create([
-                    'knowledge_area_id' => $area->id,
+                    'knowledge_area_id' => $areas[$component <= 12 ? 'Linguagens' : 'Matemática'],
                     'name' => sprintf('Componente curricular %02d', $component),
                     'weekly_lessons' => 2,
                     'active' => true,
@@ -2883,12 +2906,36 @@ class AcademicCalendarTest extends TestCase
             }
         }
 
+        $labels = [];
+        $components = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$labels, &$components) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$labels, &$components): void {
+                $node = $frame->get_node();
+                if (! $node instanceof \DOMElement || $node->tagName !== 'td') {
+                    return;
+                }
+
+                $class = $node->getAttribute('class');
+                $label = trim($node->textContent);
+                if (str_starts_with($class, 'area-cell') && $label !== '') {
+                    $labels[] = $label;
+                } elseif ($class === 'component-cell') {
+                    $components[] = $label;
+                }
+            }]]);
+
+            return $pdf;
+        });
+
         $pdf = $this->actingAs($admin)
             ->get(route('academic-years.matrices-pdf', $year))
             ->assertOk()
             ->getContent();
 
         $this->assertGreaterThanOrEqual(3, preg_match_all('~/Type\s*/Page\b~', $pdf));
+        $this->assertSame(['Linguagens', 'Matemática', 'Linguagens', 'Matemática'], $labels);
+        $expected = array_map(fn (int $number): string => sprintf('Componente curricular %02d', $number), range(1, 48));
+        $this->assertSame([...$expected, ...$expected], $components);
     }
 
     public function test_academic_matrix_pdf_title_does_not_repeat_stage_words_from_modality(): void

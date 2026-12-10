@@ -51,7 +51,9 @@
         .meta .period-dates { width: 50%; }
         .meta table td { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
         .signature { text-align: center; margin-top: 8px; }
-        .signature .line { border-top: .7px solid #6B3D2E; margin: 26px 14px 0; padding-top: 4px; font-weight: 600; }
+        .signature-line { border-top: .7px solid #6B3D2E; margin: 0 14px; padding-top: 4px; font-weight: 600; }
+        .signature-space { height: 38px; }
+        .signature-date { margin-top: 4px; }
         .signature .role { display: block; font-weight: 400; margin-top: 2px; }
     </style>
 </head>
@@ -152,13 +154,16 @@
                 </div>
 
                 <div class="signature">
-                    {{ $school?->city ?: 'Jarudore' }}{{ $school?->state ? '-'.$school->state : '' }},
-                    {{ $signatureDate?->format('d/m/Y') }}.
-                    <div class="line">
+                    <div class="signature-space"></div>
+                    <div class="signature-line">
                         {{ $directorName ?: 'Direção escolar' }}
                         @if ($directorName)
                             <span class="role">Direção escolar</span>
                         @endif
+                    </div>
+                    <div class="signature-date">
+                        {{ $school?->city ?: 'Jarudore' }}{{ $school?->state ? '-'.$school->state : '' }},
+                        {{ $signatureDate?->format('d/m/Y') }}.
                     </div>
                 </div>
             </td>

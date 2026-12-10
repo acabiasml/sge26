@@ -38,6 +38,8 @@
         .formation-heading { page-break-after: avoid; }
         .formation-heading td { background: #e3dfdc; font-weight: 600; text-transform: uppercase; }
         .area-cell { text-align: center; background: #f5f2ef; font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; font-size: 11px; }
+        .matrix-table .area-cell.area-continued { border-top: 0; }
+        .matrix-table .area-cell.area-continues { border-bottom: 0; }
         .component-cell { font-size: 11px; }
         .center-cell { text-align: center; width: auto; }
         .total-row td { font-weight: 600; background: #eee5df; text-transform: uppercase; }
@@ -102,11 +104,9 @@
                         @foreach ($formationGroup['areas'] as $areaGroup)
                             @foreach ($areaGroup['components'] as $component)
                                 <tr>
-                                    <td class="area-cell">
+                                    <td @class(['area-cell', 'area-continued' => ! $loop->first, 'area-continues' => ! $loop->last])>
                                         @if ($loop->first)
                                             @include('partials.knowledge-area-label', ['labelName' => $areaGroup['area'], 'labelArea' => $knowledgeAreaSubtitles->get(mb_strtolower(trim($areaGroup['area'])))])
-                                        @else
-                                            {{ $areaGroup['area'] }}
                                         @endif
                                     </td>
                                     <td class="component-cell">{{ $component['component'] }}</td>
