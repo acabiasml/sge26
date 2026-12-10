@@ -53,7 +53,7 @@
         .signature { text-align: center; margin-top: 8px; }
         .signature-line { border-top: .7px solid #6B3D2E; margin: 0 14px; padding-top: 4px; font-weight: 600; }
         .signature-space { height: 38px; }
-        .signature-date { margin-top: 4px; }
+        .signature-date { margin-bottom: 4px; }
         .signature .role { display: block; font-weight: 400; margin-top: 2px; }
     </style>
 </head>
@@ -154,16 +154,16 @@
                 </div>
 
                 <div class="signature">
+                    <div class="signature-date">
+                        {{ $school?->city ?: 'Jarudore' }}{{ $school?->state ? '-'.$school->state : '' }},
+                        {{ $signatureDate?->format('d/m/Y') }}.
+                    </div>
                     <div class="signature-space"></div>
                     <div class="signature-line">
                         {{ $directorName ?: 'Direção escolar' }}
                         @if ($directorName)
                             <span class="role">Direção escolar</span>
                         @endif
-                    </div>
-                    <div class="signature-date">
-                        {{ $school?->city ?: 'Jarudore' }}{{ $school?->state ? '-'.$school->state : '' }},
-                        {{ $signatureDate?->format('d/m/Y') }}.
                     </div>
                 </div>
             </td>

@@ -2843,8 +2843,9 @@ class AcademicCalendarTest extends TestCase
 
         $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $pdf));
         $this->assertGreaterThanOrEqual(28, $boxes['signature-space']['h']);
-        $this->assertGreaterThan($boxes['signature-line']['y'] + $boxes['signature-line']['h'], $boxes['signature-date']['y']);
-        $this->assertLessThan($boxes['document-footer']['y'], $boxes['signature-date']['y'] + $boxes['signature-date']['h']);
+        $this->assertGreaterThanOrEqual($boxes['signature-date']['y'] + $boxes['signature-date']['h'], $boxes['signature-space']['y']);
+        $this->assertGreaterThanOrEqual($boxes['signature-space']['y'] + $boxes['signature-space']['h'], $boxes['signature-line']['y']);
+        $this->assertLessThan($boxes['document-footer']['y'], $boxes['signature-line']['y'] + $boxes['signature-line']['h']);
     }
 
     public function test_academic_matrices_pdf_creates_verifiable_document(): void

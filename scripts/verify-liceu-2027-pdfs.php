@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 require __DIR__.'/../vendor/autoload.php';
 $app = require __DIR__.'/../bootstrap/app.php';
@@ -35,6 +36,40 @@ $pageCount = static function (string $pdf): int {
     return $pages;
 };
 
+$administrationRows = [];
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows) {
+    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows): void {
+        $node = $frame->get_node();
+        if (! $node instanceof DOMElement || $node->tagName !== 'tr'
+            || $node->parentNode?->parentNode?->getAttribute('class') !== 'matrix-table'
+            || ! str_contains(Str::lower(Str::ascii($node->textContent)), 'administracao')) {
+            return;
+        }
+
+        $cells = [];
+        foreach ($frame->get_children() as $cell) {
+            if (! $cell instanceof \Dompdf\FrameDecorator\TableCell) {
+                continue;
+            }
+
+            $cells[] = [
+                'texto' => Str::squish($cell->get_node()->textContent),
+                'largura_pt' => round($cell->get_content_box()['w'], 1),
+                'altura_texto_pt' => round($cell->get_content_height(), 1),
+                'linhas' => count(array_filter($cell->get_line_boxes(), fn ($line) => $line->get_frames() !== [])),
+            ];
+        }
+
+        $administrationRows[] = [
+            'pagina' => $canvas->get_page_number(),
+            'altura_pt' => round($frame->get_border_box()['h'], 1),
+            'celulas' => $cells,
+        ];
+    }]]);
+
+    return $pdf;
+});
+
 DB::beginTransaction();
 try {
     foreach ($years as $year) {
@@ -44,6 +79,7 @@ try {
         $request->setUserResolver(fn () => $administrator);
 
         $calendarPages = $pageCount(app(AcademicCalendarPdfController::class)($request, $year)->getContent());
+        $administrationRows = [];
         $matricesPages = $pageCount(app(AcademicMatricesPdfController::class)($request, $year)->getContent());
 
         echo json_encode([
@@ -51,6 +87,7 @@ try {
             'paginas_calendario' => $calendarPages,
             'matrizes' => $year->courses->count(),
             'paginas_matrizes' => $matricesPages,
+            'linhas_administracao' => $administrationRows,
         ], JSON_THROW_ON_ERROR).PHP_EOL;
 
         if ($calendarPages !== 1) {
