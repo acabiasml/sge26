@@ -21,6 +21,7 @@ use App\Models\StudentEnrollment;
 use App\Models\User;
 use App\Support\CredentialRegistry;
 use App\Support\OfficialDocumentPdf;
+use App\Support\PdfLetterhead;
 use App\Support\StudentHistoryEditGuard;
 use App\Support\UnifiedStudentHistorySynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +29,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -157,6 +159,48 @@ class AdminScreensTest extends TestCase
         Storage::disk('local')->delete($document->issuedDocument->file_path);
         $this->actingAs($manager)->get(route('official-documents.reissue', $document))->assertNotFound();
 
+    }
+
+    public function test_management_can_use_maintainer_letterhead_for_its_managed_schools(): void
+    {
+        Storage::fake('local');
+        $school = School::query()->create($this->officialSchoolData(['name' => 'Escola da Secretaria']));
+        $otherSchool = School::query()->create($this->officialSchoolData(['name' => 'Escola fora da Gestão']));
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $school->id);
+        $manager->person->schoolRoles()->sole()->update(['position' => PersonSchoolRole::POSITION_COORDINATOR]);
+        $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+
+        $url = route('official-documents.create');
+        $this->actingAs($admin)->get($url)->assertOk()->assertSee('Apenas Centro Técnico');
+        $this->actingAs($manager)->get($url)->assertOk()
+            ->assertSee('Cabeçalho da escola')->assertSee('Apenas Centro Técnico')->assertDontSee($otherSchool->name);
+
+        $letterhead = null;
+        View::composer('official-documents.pdf', function ($view) use (&$letterhead): void {
+            $letterhead = $view->getData()['letterhead'];
+        });
+        $data = [
+            'school_id' => $school->id, 'title' => 'Ofício em papel da mantenedora',
+            'orientation' => 'portrait', 'line_spacing' => '1.5', 'content_html' => '<p>Ofício de teste</p>',
+            'visibility' => OfficialDocument::VISIBILITY_PUBLIC,
+            'letterhead_scope' => OfficialDocument::LETTERHEAD_MAINTAINER,
+        ];
+        $this->postJson(route('official-documents.store'), array_replace($data, ['school_id' => $otherSchool->id]))
+            ->assertUnprocessable()->assertJsonValidationErrors('school_id');
+        $this->assertDatabaseCount('official_documents', 0);
+
+        $issuedPdf = $this->post(route('official-documents.store'), $data)
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $document = OfficialDocument::query()->sole();
+        $this->assertSame($school->id, $document->school_id);
+        $this->assertSame(OfficialDocument::LETTERHEAD_MAINTAINER, $document->letterheadScope());
+        $this->assertSame(PdfLetterhead::make()['lines'], $letterhead['lines']);
+        $this->assertNull($letterhead['school_logo']);
+        $this->assertSame(PdfLetterhead::make($school)['footer_lines'], $letterhead['footer_lines']);
+        $this->get(route('official-documents.edit', $document))
+            ->assertOk()->assertSee('value="maintainer" selected', false);
+        $this->get(route('official-documents.reissue', $document))
+            ->assertOk()->assertContent($issuedPdf->getContent());
     }
 
     public function test_official_document_retains_table_and_image_when_reedited_and_reissued(): void

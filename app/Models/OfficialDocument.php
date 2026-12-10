@@ -15,6 +15,9 @@ class OfficialDocument extends Model
     public const VISIBILITY_PUBLIC = 'public';
     public const VISIBILITY_PRIVATE = 'private';
 
+    public const LETTERHEAD_SCHOOL = 'school';
+    public const LETTERHEAD_MAINTAINER = 'maintainer';
+
     public const TYPE_NOTICE = 'comunicado';
     public const TYPE_LETTER = 'oficio';
     public const TYPE_HANDOUT = 'apostila';
@@ -73,6 +76,13 @@ class OfficialDocument extends Model
     public function issuedDocument(): BelongsTo
     {
         return $this->belongsTo(IssuedDocument::class);
+    }
+
+    public function letterheadScope(): string
+    {
+        return ($this->issuedDocument?->payload['letterhead_scope'] ?? null) === self::LETTERHEAD_MAINTAINER
+            ? self::LETTERHEAD_MAINTAINER
+            : self::LETTERHEAD_SCHOOL;
     }
 
     public function typeLabel(): string

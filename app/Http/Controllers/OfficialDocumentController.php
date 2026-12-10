@@ -85,6 +85,7 @@ class OfficialDocumentController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'content_html' => ['required', 'string', 'max:6000000'],
             'orientation' => ['required', Rule::in(['portrait', 'landscape'])],
+            'letterhead_scope' => ['nullable', Rule::in([OfficialDocument::LETTERHEAD_SCHOOL, OfficialDocument::LETTERHEAD_MAINTAINER])],
             'line_spacing' => ['required', 'numeric', 'min:1', 'max:2'],
             'visibility' => ['required', Rule::in([OfficialDocument::VISIBILITY_PUBLIC, OfficialDocument::VISIBILITY_PRIVATE])],
             'signature_mode' => ['nullable', Rule::in(['physical', 'digital'])],
@@ -93,6 +94,7 @@ class OfficialDocumentController extends Controller
         $school = School::query()->findOrFail($data['school_id']);
         abort_unless($request->user()->canManageSchool($school->id), 403);
 
+        $letterheadScope = $data['letterhead_scope'] ?? OfficialDocument::LETTERHEAD_SCHOOL;
         if ($message = OfficialDocumentCompliance::schoolMessage($school)) {
             throw ValidationException::withMessages(['school_id' => $message]);
         }
@@ -105,7 +107,7 @@ class OfficialDocumentController extends Controller
             ]);
         }
 
-        return DB::transaction(function () use ($request, $school, $data, $content): Response {
+        return DB::transaction(function () use ($request, $school, $data, $content, $letterheadScope): Response {
             $officialDocument = OfficialDocument::query()->create([
                 'school_id' => $school->id,
                 'created_by_user_id' => $request->user()->id,
@@ -120,7 +122,7 @@ class OfficialDocumentController extends Controller
                 'visibility' => $data['visibility'],
             ]);
 
-            $issuedDocument = $this->issuedDocument($request, $officialDocument);
+            $issuedDocument = $this->issuedDocument($request, $officialDocument, $letterheadScope);
             $officialDocument->update(['issued_document_id' => $issuedDocument->id]);
 
             return $this->archivedPdf($officialDocument);
@@ -228,11 +230,17 @@ class OfficialDocumentController extends Controller
             abort_unless($disk->exists($issued->file_path), 404);
             $bytes = $disk->get($issued->file_path);
         } else {
+            $document->loadMissing('school');
+            $letterhead = PdfLetterhead::make($document->school);
+            if ($document->letterheadScope() === OfficialDocument::LETTERHEAD_MAINTAINER) {
+                $letterhead = array_replace(PdfLetterhead::make(), ['footer_lines' => $letterhead['footer_lines']]);
+            }
+
             $pdf = app(OfficialDocumentPdf::class)->make([
-                'officialDocument' => $document->load('school'),
+                'officialDocument' => $document,
                 'issuedDocument' => $issued,
                 'verificationUrl' => route('documents.verify', $issued->verification_code),
-                'letterhead' => PdfLetterhead::make($document->school),
+                'letterhead' => $letterhead,
             ]);
             $response = PdfMetadata::stream($pdf, $this->filename($document), $document->title.' - Beabá');
             $bytes = $response->getContent();
@@ -248,7 +256,7 @@ class OfficialDocumentController extends Controller
         ]);
     }
 
-    private function issuedDocument(Request $request, OfficialDocument $officialDocument): IssuedDocument
+    private function issuedDocument(Request $request, OfficialDocument $officialDocument, string $letterheadScope): IssuedDocument
     {
         return IssuedDocument::query()->create([
             'uuid' => (string) Str::uuid(),
@@ -262,6 +270,7 @@ class OfficialDocumentController extends Controller
                 'official_document_id' => $officialDocument->id,
                 'official_document_type' => $officialDocument->type,
                 'official_document_type_label' => $officialDocument->typeLabel(),
+                'letterhead_scope' => $letterheadScope,
             ],
             'issued_at' => now(),
         ]);

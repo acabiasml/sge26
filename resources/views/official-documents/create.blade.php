@@ -57,6 +57,16 @@
                             </div>
                         </div>
 
+                        @php($letterheadScope = old('letterhead_scope', $sourceDocument?->letterheadScope()))
+                        <div class="form-group">
+                            <label for="letterhead_scope">{{ __('Cabeçalho') }}</label>
+                            <select id="letterhead_scope" name="letterhead_scope" class="form-control @error('letterhead_scope') is-invalid @enderror">
+                                <option value="{{ \App\Models\OfficialDocument::LETTERHEAD_SCHOOL }}">{{ __('Cabeçalho da escola') }}</option>
+                                <option value="{{ \App\Models\OfficialDocument::LETTERHEAD_MAINTAINER }}" @selected($letterheadScope === \App\Models\OfficialDocument::LETTERHEAD_MAINTAINER)>{{ __('Apenas Centro Técnico') }}</option>
+                            </select>
+                            @error('letterhead_scope') <div class="invalid-feedback">{{ __($message) }}</div> @enderror
+                        </div>
+
                         <div class="form-group">
                             <label for="visibility">{{ __('Visibilidade do documento') }}</label>
                             <select id="visibility" name="visibility" class="form-control @error('visibility') is-invalid @enderror" required>
