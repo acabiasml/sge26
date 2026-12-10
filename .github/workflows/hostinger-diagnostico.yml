@@ -5,6 +5,10 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      verify_liceu_2027_pdfs:
+        description: Conferir os PDFs do calendário e das matrizes de 2027 do Liceu
+        type: boolean
+        default: false
       link_liceu_third_year_itineraries:
         description: Vincular somente o 3º ano de 2026 do Liceu e seu 2º ano de 2025 ao técnico por módulos
         type: boolean
@@ -111,6 +115,7 @@ jobs:
           CORRECT_GEOGRAPHY_486: ${{ inputs.correct_geography_486 }}
           PENDING_YEAR_FOR_ENROLLMENT: ${{ inputs.pending_year_for_enrollment }}
           REPORT_PUBLIC_KEY: ${{ inputs.report_public_key }}
+          VERIFY_LICEU_2027_PDFS: ${{ inputs.verify_liceu_2027_pdfs }}
           EXPECTED_COMMIT: ${{ github.sha }}
           HOSTINGER_CONNECTION: ${{ secrets.HOSTINGER_CONNECTION }}
           HOSTINGER_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}

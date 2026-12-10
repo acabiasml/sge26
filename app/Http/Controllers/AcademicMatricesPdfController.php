@@ -60,8 +60,8 @@ class AcademicMatricesPdfController extends Controller
                 ['name', 'asc'],
             ])
             ->groupBy('stage')
+            ->flatMap(fn (Collection $stageCourses): Collection => $stageCourses->sortBy('name')->chunk(5))
             ->map(function (Collection $stageCourses): array {
-                $stageCourses = $stageCourses->sortBy('name')->values();
                 $firstCourse = $stageCourses->first();
                 $rows = collect();
 
@@ -145,12 +145,10 @@ class AcademicMatricesPdfController extends Controller
             ->groupBy('formation')
             ->map(fn (Collection $formationRows, string $formation): array => [
                 'formation' => $formation,
-                'rowspan' => $formationRows->count(),
                 'areas' => $formationRows
                     ->groupBy('area')
                     ->map(fn (Collection $areaRows, string $area): array => [
                         'area' => $area,
-                        'rowspan' => $areaRows->count(),
                         'components' => $areaRows->values(),
                     ])
                     ->values(),

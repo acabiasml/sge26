@@ -313,6 +313,8 @@ with tempfile.TemporaryDirectory() as directory:
                          '"fora_do_padrao" => (clone $people)->whereNotNull("school_gender")->whereNotIn("school_gender", ["Masculino","Feminino"])->count()], JSON_THROW_ON_ERROR), PHP_EOL;\''))
         commands.append(('Conferir integridade dos livros digitais', 'php artisan credentials:check --no-ansi'))
         commands.append(('Migrations', 'php artisan migrate:status --no-ansi'))
+        if os.environ.get('VERIFY_LICEU_2027_PDFS') == 'true':
+            commands.append(('PDFs do Liceu de 2027', 'php scripts/verify-liceu-2027-pdfs.php'))
         expected_commit = os.environ['EXPECTED_COMMIT']
         deadline = time.monotonic() + 180
         while True:
@@ -371,6 +373,9 @@ with tempfile.TemporaryDirectory() as directory:
                     raise RuntimeError('Há componentes dos históricos sem vínculo com o catálogo.')
             if label == 'Migrations' and 'Pending' in output:
                 raise RuntimeError('Há migrations pendentes em produção.')
+            if label == 'PDFs do Liceu de 2027' and not code:
+                for line in output.splitlines():
+                    print('::notice title=PDFs do Liceu de 2027::' + line, flush=True)
             if label == 'Nomes sociais cadastrados após a limpeza' and output.strip() != '0':
                 raise RuntimeError('Ainda há nomes sociais cadastrados em produção.')
             if code:

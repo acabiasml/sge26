@@ -2788,6 +2788,42 @@ class AcademicCalendarTest extends TestCase
         $this->assertStringStartsWith('BEABA-', $document->verification_code);
     }
 
+    public function test_full_academic_calendar_fits_on_one_pdf_page(): void
+    {
+        $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+        $year = $this->academicYear([
+            'reference_year' => 2027,
+            'starts_at' => '2027-01-01',
+            'ends_at' => '2027-12-31',
+        ]);
+
+        foreach (range(1, 4) as $period) {
+            $start = \Illuminate\Support\Carbon::create(2027, 3 * $period - 2, 1);
+            $year->periods()->create([
+                'name' => $period.'º Bimestre',
+                'starts_at' => $start,
+                'ends_at' => $start->copy()->addMonths(3)->subDay(),
+                'position' => $period,
+            ]);
+        }
+
+        foreach (range(1, 14) as $day) {
+            $year->days()->create([
+                'date' => sprintf('2027-10-%02d', $day),
+                'type' => CalendarDay::TYPE_HOLIDAY,
+                'title' => 'Atividades escolares e programação da comunidade no dia '.$day,
+                'counts_as_school_day' => false,
+            ]);
+        }
+
+        $pdf = $this->actingAs($admin)
+            ->get(route('academic-years.calendar-pdf', $year))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $pdf));
+    }
+
     public function test_academic_matrices_pdf_creates_verifiable_document(): void
     {
         $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
@@ -2820,6 +2856,39 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame($year->school_id, $document->school_id);
         $this->assertSame($year->id, $document->payload['academic_year_id']);
         $this->assertStringStartsWith('BEABA-', $document->verification_code);
+    }
+
+    public function test_academic_matrices_pdf_paginates_wide_and_long_stages(): void
+    {
+        $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+        $year = $this->academicYear(['reference_year' => 2027]);
+        $area = KnowledgeArea::query()->where('name', 'Linguagens')->firstOrFail();
+
+        foreach (range(1, 6) as $number) {
+            $course = $year->courses()->create([
+                'name' => 'Matriz do Ensino Fundamental '.$number,
+                'stage' => AcademicCourse::STAGE_ELEMENTARY,
+                'status' => 'iniciado',
+                'class_hour_minutes' => 50,
+                'active' => true,
+            ]);
+
+            foreach (range(1, 48) as $component) {
+                $course->components()->create([
+                    'knowledge_area_id' => $area->id,
+                    'name' => sprintf('Componente curricular %02d', $component),
+                    'weekly_lessons' => 2,
+                    'active' => true,
+                ]);
+            }
+        }
+
+        $pdf = $this->actingAs($admin)
+            ->get(route('academic-years.matrices-pdf', $year))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertGreaterThanOrEqual(3, preg_match_all('~/Type\s*/Page\b~', $pdf));
     }
 
     public function test_academic_matrix_pdf_title_does_not_repeat_stage_words_from_modality(): void

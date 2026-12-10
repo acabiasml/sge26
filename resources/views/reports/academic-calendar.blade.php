@@ -3,9 +3,10 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { size: A4 landscape; margin: 150px 16px 96px; }
+        @page { size: A4 landscape; margin: 20px 24px 108px; }
         body { font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; color: #2f241f; font-size: 11px; line-height: 1.14; }
         @include('reports.partials.letterhead-styles')
+        .document-footer { bottom: -86px !important; }
         .letterhead { margin-bottom: 6px; padding-bottom: 5px; }
         .document-title { font-size: 12px; margin-top: 4px; text-transform: uppercase; }
         .document-meta { font-size: 11px; }
@@ -13,9 +14,9 @@
         table { width: 100%; border-collapse: collapse; }
         .calendar-wrap { border: 1px solid #6B3D2E; padding: 2px; }
         .calendar th { background: #6B3D2E; color: #fff; border: .45px solid #6B3D2E; padding: 2px 1px; text-align: center; }
-        .calendar td { border: .45px solid #b99686; padding: .8px 1px; text-align: center; height: 10.4px; font-weight: 600; }
-        .calendar .month { text-align: left; font-weight: 600; color: #6B3D2E; width: 68px; background: #fffaf1; padding-left: 4px; }
-        .calendar .day-number { width: 18px; }
+        .calendar td { border: .45px solid #b99686; padding: 0 1px; text-align: center; line-height: 1; font-weight: 600; }
+        .calendar .month { text-align: left; font-weight: 600; color: #6B3D2E; width: 9%; white-space: nowrap; background: #fffaf1; padding-left: 4px; }
+        .calendar .day-number { width: 2.9%; }
         .calendar .school-day { background: #7FB069; color: #11270b; }
         .calendar .weekend { background: #ffffff; color: #1f1b18; }
         .calendar .holiday { background: #D94B43; color: #ffffff; }
@@ -34,20 +35,23 @@
         .calendar td.period-color-6, .period-color-6 { background: #80C8BC; color: #10342f; }
         .calendar td.period-color-7, .period-color-7 { background: #E2A0B8; color: #3a1825; }
         .calendar td.period-color-8, .period-color-8 { background: #BFA88F; color: #2f241f; }
-        .summary { margin-top: 6px; }
+        .summary { margin-top: 6px; table-layout: fixed; font-size: 11px; line-height: 1.05; }
         .summary td { vertical-align: top; }
+        .summary table { table-layout: fixed; }
         .panel { border: .6px solid #d8c8bf; padding: 4px; }
         .panel-title { color: #6B3D2E; font-weight: 600; text-transform: uppercase; font-size: 11px; margin-bottom: 2px; }
-        .legend { width: 34%; }
+        .legend { width: 21%; }
         .legend-table td { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
-        .legend .code { width: 18px; font-weight: 600; color: #6B3D2E; text-align: center; }
-        .special-dates { width: 30%; padding-left: 6px; }
+        .legend .code { width: 10%; font-weight: 600; color: #6B3D2E; text-align: center; }
+        .special-dates { width: 53%; padding-left: 6px; }
         .special-dates td { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
-        .special-dates .date { width: 42px; font-weight: 600; color: #6B3D2E; }
-        .meta { width: 18%; padding-left: 6px; font-size: 11px; color: #534741; }
+        .special-dates .date { width: 23%; font-weight: 600; color: #6B3D2E; }
+        .meta { width: 26%; padding-left: 6px; color: #534741; }
+        .meta .period-name { width: 27%; }
+        .meta .period-dates { width: 50%; }
         .meta table td { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
-        .signature { width: 18%; text-align: center; padding-left: 8px; font-size: 11px; }
-        .signature .line { border-top: .7px solid #6B3D2E; margin-top: 54px; padding-top: 4px; font-weight: 600; }
+        .signature { text-align: center; margin-top: 8px; }
+        .signature .line { border-top: .7px solid #6B3D2E; margin: 26px 14px 0; padding-top: 4px; font-weight: 600; }
         .signature .role { display: block; font-weight: 400; margin-top: 2px; }
     </style>
 </head>
@@ -59,6 +63,7 @@
         'letterhead' => $letterhead,
         'issuedDocument' => $issuedDocument,
         'verificationUrl' => $verificationUrl,
+        'repeatOnEveryPage' => false,
     ])
 
     <div class="calendar-subtitle">
@@ -96,7 +101,7 @@
                 <div class="panel">
                     <div class="panel-title">Legenda</div>
                     <table class="legend-table">
-                        @foreach (array_chunk($legend, 6, true) as $legendChunk)
+                        @foreach (array_chunk($legend, 2, true) as $legendChunk)
                             <tr>
                                 @foreach ($legendChunk as $code => $label)
                                     <td class="code">{{ $code }}</td>
@@ -111,14 +116,22 @@
                 <div class="panel">
                     <div class="panel-title">Datas especiais do calendário</div>
                     <table>
-                        @forelse ($specialDates as $specialDate)
-                            <tr>
-                                <td class="date">{{ $specialDate['date'] }}</td>
-                                <td>{{ $specialDate['description'] }}</td>
-                            </tr>
-                        @empty
-                            <tr><td>Nenhuma data especial cadastrada.</td></tr>
-                        @endforelse
+                        <tr>
+                            @forelse (array_chunk($specialDates, max(1, (int) ceil(count($specialDates) / 2))) as $dateColumn)
+                                <td>
+                                    <table>
+                                        @foreach ($dateColumn as $specialDate)
+                                            <tr>
+                                                <td class="date">{{ $specialDate['date'] }}</td>
+                                                <td>{{ $specialDate['description'] }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </table>
+                                </td>
+                            @empty
+                                <td>Nenhuma data especial cadastrada.</td>
+                            @endforelse
+                        </tr>
                     </table>
                 </div>
             </td>
@@ -128,8 +141,8 @@
                     <table>
                         @forelse ($periodSummary as $period)
                             <tr>
-                                <td class="{{ $period['color_class'] }}"><strong>{{ $period['name'] }}</strong></td>
-                                <td>{{ $period['starts_at'] }} a {{ $period['ends_at'] }}</td>
+                                <td class="period-name {{ $period['color_class'] }}"><strong>{{ $period['name'] }}</strong></td>
+                                <td class="period-dates">{{ $period['starts_at'] }} a {{ $period['ends_at'] }}</td>
                                 <td>{{ $period['school_days'] }} dias</td>
                             </tr>
                         @empty
@@ -137,15 +150,16 @@
                         @endforelse
                     </table>
                 </div>
-            </td>
-            <td class="signature">
-                {{ $school?->city ?: 'Jarudore' }}{{ $school?->state ? '-'.$school->state : '' }},
-                {{ $signatureDate?->format('d/m/Y') }}.
-                <div class="line">
-                    {{ $directorName ?: 'Direção escolar' }}
-                    @if ($directorName)
-                        <span class="role">Direção escolar</span>
-                    @endif
+
+                <div class="signature">
+                    {{ $school?->city ?: 'Jarudore' }}{{ $school?->state ? '-'.$school->state : '' }},
+                    {{ $signatureDate?->format('d/m/Y') }}.
+                    <div class="line">
+                        {{ $directorName ?: 'Direção escolar' }}
+                        @if ($directorName)
+                            <span class="role">Direção escolar</span>
+                        @endif
+                    </div>
                 </div>
             </td>
         </tr>

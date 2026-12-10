@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { size: A4 portrait; margin: 150px 20px 96px; }
+        @page { size: A4 portrait; margin: 24px 24px 108px; }
         body { font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; color: #1f1713; font-size: 11px; line-height: 1.18; }
         @include('reports.partials.letterhead-styles')
         .letterhead { margin-bottom: 7px; padding-bottom: 5px; }
@@ -20,6 +20,10 @@
         .matrix-subtitle { text-align: center; font-size: 11px; color: #534741; margin: 4px 0 5px; }
         table { width: 100%; border-collapse: collapse; }
         .matrix-table { border: .8px solid #2f241f; table-layout: fixed; }
+        .document-footer { bottom: -86px !important; }
+        .document-footer-text { width: 72%; }
+        .document-footer-qr, .document-footer-balance { width: 14%; }
+        .document-footer-contact, .document-footer-authentication, .document-footer-issuance { white-space: normal; }
         .matrix-table th {
             background: #ece8e4;
             color: #1f1713;
@@ -31,9 +35,10 @@
             font-weight: 600;
         }
         .matrix-table td { border: .5px solid #2f241f; padding: 2.6px 3.2px; vertical-align: middle; }
+        .formation-heading { page-break-after: avoid; }
         .formation-heading td { background: #e3dfdc; font-weight: 600; text-transform: uppercase; }
-        .area-cell { width: 25%; text-align: center; background: #f5f2ef; font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; font-size: 11px; }
-        .component-cell { width: 32%; font-size: 11px; }
+        .area-cell { text-align: center; background: #f5f2ef; font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; font-size: 11px; }
+        .component-cell { font-size: 11px; }
         .center-cell { text-align: center; width: auto; }
         .total-row td { font-weight: 600; background: #eee5df; text-transform: uppercase; }
         .meta-grid { margin-top: 7px; }
@@ -42,8 +47,8 @@
         .course-summary { margin-top: 7px; }
         .course-summary th { background: #f8f1eb; color: #6B3D2E; border: .5px solid #d8c8bf; padding: 3.4px 4px; text-align: left; }
         .course-summary td { border: .5px solid #d8c8bf; padding: 3.4px 4px; }
-        .signature-block { width: 38%; margin-left: auto; margin-top: 30px; text-align: center; font-size: 11px; }
-        .signature-date { margin-bottom: 48px; }
+        .signature-block { page-break-inside: avoid; width: 38%; margin-left: auto; margin-top: 14px; text-align: center; font-size: 11px; }
+        .signature-date { margin-bottom: 32px; }
         .signature-line { border-top: .8px solid #6B3D2E; padding-top: 5px; font-weight: 600; }
         .signature-role { display: block; font-weight: 400; margin-top: 2px; }
     </style>
@@ -58,6 +63,7 @@
                 'letterhead' => $matrixLetterhead,
                 'issuedDocument' => $issuedDocument,
                 'verificationUrl' => $verificationUrl,
+                'repeatOnEveryPage' => false,
             ])
 
             <div class="matrix-title">{{ $matrixGroup['title'] }}</div>
@@ -72,8 +78,8 @@
             <table class="matrix-table">
                 <thead>
                     <tr>
-                        <th rowspan="2">Área</th>
-                        <th rowspan="2">Componente curricular</th>
+                        <th rowspan="2" style="width: 24%">Área</th>
+                        <th rowspan="2" style="width: 31%">Componente curricular</th>
                         <th colspan="{{ $matrixGroup['courses']->count() }}">
                             @if($matrixGroup['value_mode'] === 'hours')
                                 Carga horária total por matriz (h)
@@ -94,13 +100,15 @@
                     @foreach ($matrixGroup['rows'] as $formationGroup)
                         <tr class="formation-heading"><td colspan="{{ 2 + $matrixGroup['courses']->count() }}">{{ $formationGroup['formation'] }}</td></tr>
                         @foreach ($formationGroup['areas'] as $areaGroup)
-                            @php($areaPrinted = false)
                             @foreach ($areaGroup['components'] as $component)
                                 <tr>
-                                    @if (! $areaPrinted)
-                                        <td class="area-cell" rowspan="{{ $areaGroup['rowspan'] }}">@include('partials.knowledge-area-label', ['labelName' => $areaGroup['area'], 'labelArea' => $knowledgeAreaSubtitles->get(mb_strtolower(trim($areaGroup['area'])))])</td>
-                                        @php($areaPrinted = true)
-                                    @endif
+                                    <td class="area-cell">
+                                        @if ($loop->first)
+                                            @include('partials.knowledge-area-label', ['labelName' => $areaGroup['area'], 'labelArea' => $knowledgeAreaSubtitles->get(mb_strtolower(trim($areaGroup['area'])))])
+                                        @else
+                                            {{ $areaGroup['area'] }}
+                                        @endif
+                                    </td>
                                     <td class="component-cell">{{ $component['component'] }}</td>
                                     @foreach ($matrixGroup['courses'] as $course)
                                         @php($usesHours = $component['uses_total_workload'][$course->id] ?? false)
@@ -213,6 +221,7 @@
             'letterhead' => $letterhead,
             'issuedDocument' => $issuedDocument,
             'verificationUrl' => $verificationUrl,
+            'repeatOnEveryPage' => false,
         ])
         <p>Nenhuma matriz cadastrada para este ano letivo.</p>
     @endforelse
