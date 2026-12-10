@@ -1,6 +1,27 @@
 name: Reconciliação protegida de diários documentados
 on:
   workflow_dispatch:
+    inputs:
+      calendar_phase:
+        description: Modo da proposta de calendário do Liceu
+        type: choice
+        options: [configured, inspect, dry-run, apply]
+        default: configured
+      calendar_transport:
+        description: Identificador do transporte privado do calendário
+        type: string
+      calendar_year_id:
+        description: ID do ano letivo de 2027 conferido
+        type: string
+      calendar_manifest:
+        description: Proposta de calendário criptografada
+        type: string
+      calendar_snapshot:
+        description: SHA-256 da simulação anterior
+        type: string
+      calendar_report_key:
+        description: Chave pública PEM em base64 para o relatório
+        type: string
   push:
     branches: [main]
     paths:
@@ -45,6 +66,7 @@ jobs:
       - name: Conferir alvo e executar o modo autorizado
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
+          CALENDAR_PROPOSAL_INPUTS: ${{ toJSON(inputs) }}
           HOSTINGER_CONNECTION: ${{ secrets.HOSTINGER_CONNECTION }}
           HOSTINGER_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
         run: python scripts/run-diary-reconciliation.py

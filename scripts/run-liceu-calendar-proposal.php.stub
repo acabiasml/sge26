@@ -1,0 +1,72 @@
+<?php
+
+use App\Models\AcademicYear;
+use App\Models\School;
+use App\Support\LiceuCalendarProposal;
+use Illuminate\Contracts\Console\Kernel;
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+try {
+    $request = json_decode(base64_decode('__CALENDAR_PROPOSAL_REQUEST__', true), true, flags: JSON_THROW_ON_ERROR);
+    $phase = $request['calendar_phase'];
+    $transport = $request['calendar_transport'] ?? '';
+    if (! preg_match('/\A[a-f0-9]{32}\z/', $transport) || ! in_array($phase, ['inspect', 'dry-run', 'apply'], true)) {
+        throw new RuntimeException('Modo ou transporte inválido para o calendário do Liceu.');
+    }
+
+    $path = storage_path('app/private/calendar-proposal/'.$transport.'.pem');
+    if ($phase === 'inspect') {
+        if (! is_dir(dirname($path))) {
+            mkdir(dirname($path), 0700, true);
+        }
+        if (! is_file($path)) {
+            $pair = openssl_pkey_new(['private_key_bits' => 3072, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+            if (! $pair || ! openssl_pkey_export($pair, $private)) {
+                throw new RuntimeException('Falha ao preparar o transporte privado.');
+            }
+            $file = fopen($path, 'x');
+            chmod($path, 0600);
+            fwrite($file, $private);
+            fclose($file);
+        }
+
+        $schools = School::query()->where('name', 'like', '%Liceu%')->get();
+        $years = AcademicYear::whereIn('school_id', $schools->modelKeys())->where('reference_year', 2027)
+            ->with('school:id,name')->withCount(['days', 'courses', 'classes'])->get();
+        $result = [
+            'mode' => $phase,
+            'transport_public_key' => openssl_pkey_get_details(openssl_pkey_get_private(file_get_contents($path)))['key'],
+            'schools' => $schools->map->only(['id', 'name']),
+            'years' => $years->map(fn (AcademicYear $year) => $year->only([
+                'id', 'school_id', 'name', 'starts_at', 'ends_at', 'approved_at', 'closed_at', 'active', 'days_count', 'classes_count', 'courses_count',
+            ]) + [
+                'periods' => $year->periods()->orderBy('position')->get()->map->only(['id', 'name', 'position', 'starts_at', 'ends_at']),
+                'school_days' => $year->schoolDayCount(),
+            ]),
+        ];
+    } else {
+        $envelope = json_decode(base64_decode($request['calendar_manifest'], true), true, flags: JSON_THROW_ON_ERROR);
+        if (! openssl_private_decrypt(base64_decode($envelope['key'], true), $key, file_get_contents($path), OPENSSL_PKCS1_OAEP_PADDING)) {
+            throw new RuntimeException('Falha ao abrir o transporte privado.');
+        }
+        $plain = openssl_decrypt(base64_decode($envelope['ciphertext'], true), 'aes-256-gcm', $key, OPENSSL_RAW_DATA,
+            base64_decode($envelope['nonce'], true), base64_decode($envelope['tag'], true));
+        if ($plain === false) {
+            throw new RuntimeException('A proposta não passou na verificação de integridade.');
+        }
+
+        $result = app(LiceuCalendarProposal::class)->register(
+            (int) $request['calendar_year_id'],
+            json_decode($plain, true, flags: JSON_THROW_ON_ERROR),
+            $phase === 'apply',
+            $request['calendar_snapshot'] ?? '',
+        );
+    }
+
+    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} catch (Throwable $error) {
+    echo json_encode(['mode' => 'error', 'message' => $error->getMessage()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+}

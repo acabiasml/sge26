@@ -13,6 +13,18 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
 def main():
+    inputs = json.loads(os.environ.get('CALENDAR_PROPOSAL_INPUTS') or '{}') or {}
+    calendar_phase = inputs.get('calendar_phase')
+    if calendar_phase and calendar_phase != 'configured':
+        if calendar_phase not in ('inspect', 'dry-run', 'apply'):
+            raise ValueError('Modo da proposta de calendário inválido.')
+        public_key = base64.b64decode(inputs.pop('calendar_report_key'), validate=True)
+        request = base64.b64encode(json.dumps(inputs).encode()).decode()
+        source = pathlib.Path('scripts/run-liceu-calendar-proposal.php.stub').read_text().replace('__CALENDAR_PROPOSAL_REQUEST__', request)
+    else:
+        public_key = pathlib.Path('scripts/history-report-public.pem').read_bytes()
+        source = pathlib.Path('scripts/run-diary-reconciliation.php.stub').read_text()
+    public = serialization.load_pem_public_key(public_key)
     with tempfile.TemporaryDirectory() as directory:
         hosts = pathlib.Path(directory) / 'known_hosts'
         hosts.write_text(os.environ['HOSTINGER_KNOWN_HOSTS'])
@@ -34,7 +46,7 @@ def main():
                     raise RuntimeError('O commit conferido não chegou ao servidor.')
                 time.sleep(10)
             stdin, stdout, stderr = client.exec_command('cd /home/u810745753/domains/ctjj.org/public_html/sge && php', timeout=600)
-            stdin.write(pathlib.Path('scripts/run-diary-reconciliation.php.stub').read_text())
+            stdin.write(source)
             stdin.flush()
             stdin.channel.shutdown_write()
             raw = stdout.read()
@@ -49,7 +61,6 @@ def main():
                 raw = json.dumps(result).encode()
         finally:
             client.close()
-    public = serialization.load_pem_public_key(pathlib.Path('scripts/history-report-public.pem').read_bytes())
     key, nonce = AESGCM.generate_key(bit_length=256), os.urandom(12)
     envelope = {
         'key': base64.b64encode(public.encrypt(key, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))).decode(),

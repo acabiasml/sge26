@@ -37,6 +37,12 @@ class AcademicCalendarSummary
             if ($group !== null) {
                 $items = &$groups[$group]['items'];
                 $title = trim((string) ($day->title ?: $day->description)) ?: __($day->label());
+                [$title, $memory] = array_pad(explode(' · Memória: ', $title, 2), 2, null);
+                if (filled($memory)) {
+                    $groups['memories']['items'][] = [
+                        'title' => $memory, 'type' => CalendarDay::TYPE_MEMORY, 'start' => $day->date, 'end' => $day->date,
+                    ];
+                }
                 $last = array_key_last($items);
 
                 if ($group === $lastGroup && $items[$last]['type'] === $day->type
