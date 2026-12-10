@@ -38,6 +38,7 @@
         .formation-heading { page-break-after: avoid; }
         .formation-heading td { background: #e3dfdc; font-weight: 600; text-transform: uppercase; }
         .area-cell { text-align: center; background: #f5f2ef; font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; font-size: 11px; }
+        .area-authorization { margin: 4px 0; color: #534741; }
         .matrix-table .area-cell.area-continued { border-top: 0; }
         .matrix-table .area-cell.area-continues { border-bottom: 0; }
         .component-cell { font-size: 11px; }
@@ -56,10 +57,16 @@
     </style>
 </head>
 <body>
-@php($knowledgeAreaSubtitles = \App\Models\KnowledgeArea::withSubtitlesByName())
+@php
+    $knowledgeAreas = \App\Models\KnowledgeArea::withSubtitlesByName();
+    $authorization = app(\App\Support\TechnicalProgramAuthorization::class);
+@endphp
     @forelse ($matrixGroups as $matrixGroup)
         <section class="matrix-page">
-            @php($matrixLetterhead = isset($letterhead['school']) ? \App\Support\PdfLetterhead::make($letterhead['school'], $matrixGroup['stage']) : $letterhead)
+            @php
+                $areaAuthorizations = [];
+                $matrixLetterhead = isset($letterhead['school']) ? \App\Support\PdfLetterhead::make($letterhead['school'], $matrixGroup['stage']) : $letterhead;
+            @endphp
             @include('reports.partials.letterhead', [
                 'title' => 'Matriz curricular - '.$academicYear->name,
                 'letterhead' => $matrixLetterhead,
@@ -102,11 +109,17 @@
                     @foreach ($matrixGroup['rows'] as $formationGroup)
                         <tr class="formation-heading"><td colspan="{{ 2 + $matrixGroup['courses']->count() }}">{{ $formationGroup['formation'] }}</td></tr>
                         @foreach ($formationGroup['areas'] as $areaGroup)
+                            @php
+                                $area = $knowledgeAreas->get(mb_strtolower(trim($areaGroup['area'])));
+                                if ($area) {
+                                    $areaAuthorizations[$areaGroup['area']] ??= $authorization->forArea($area, $academicYear->school_id);
+                                }
+                            @endphp
                             @foreach ($areaGroup['components'] as $component)
                                 <tr>
                                     <td @class(['area-cell', 'area-continued' => ! $loop->first, 'area-continues' => ! $loop->last])>
                                         @if ($loop->first)
-                                            @include('partials.knowledge-area-label', ['labelName' => $areaGroup['area'], 'labelArea' => $knowledgeAreaSubtitles->get(mb_strtolower(trim($areaGroup['area'])))])
+                                            {{ $areaGroup['area'] }}
                                         @endif
                                     </td>
                                     <td class="component-cell">{{ $component['component'] }}</td>
@@ -140,6 +153,10 @@
                     </tr>
                 </tbody>
             </table>
+
+            @foreach (array_filter($areaAuthorizations) as $areaName => $reference)
+                <p class="area-authorization"><strong>{{ $areaName }}</strong> · {{ $reference }}</p>
+            @endforeach
 
             @foreach ($matrixGroup['period_load_notes'] ?? [] as $note)
                 <p class="matrix-subtitle">{{ $note }}</p>

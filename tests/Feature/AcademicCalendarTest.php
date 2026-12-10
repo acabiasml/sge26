@@ -2887,6 +2887,8 @@ class AcademicCalendarTest extends TestCase
         $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
         $year = $this->academicYear(['reference_year' => 2027]);
         $areas = KnowledgeArea::query()->whereIn('name', ['Linguagens', 'Matemática'])->pluck('id', 'name');
+        $reference = 'Autorização conforme Resolução do Conselho Estadual de Educação publicada no Diário Oficial do Estado.';
+        KnowledgeArea::findOrFail($areas['Matemática'])->update(['subtitle' => $reference]);
 
         foreach (range(1, 6) as $number) {
             $course = $year->courses()->create([
@@ -2909,10 +2911,12 @@ class AcademicCalendarTest extends TestCase
 
         $labels = [];
         $components = [];
-        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$labels, &$components) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$labels, &$components): void {
+        $references = [];
+        $componentHeights = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$labels, &$components, &$references, &$componentHeights) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$labels, &$components, &$references, &$componentHeights): void {
                 $node = $frame->get_node();
-                if (! $node instanceof \DOMElement || $node->tagName !== 'td') {
+                if (! $node instanceof \DOMElement) {
                     return;
                 }
 
@@ -2922,6 +2926,9 @@ class AcademicCalendarTest extends TestCase
                     $labels[] = $label;
                 } elseif ($class === 'component-cell') {
                     $components[] = $label;
+                    $componentHeights[$label][] = $frame->get_border_box()['h'];
+                } elseif ($class === 'area-authorization') {
+                    $references[] = Str::squish($label);
                 }
             }]]);
 
@@ -2937,6 +2944,8 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame(['Linguagens', 'Matemática', 'Linguagens', 'Matemática'], $labels);
         $expected = array_map(fn (int $number): string => sprintf('Componente curricular %02d', $number), range(1, 48));
         $this->assertSame([...$expected, ...$expected], $components);
+        $this->assertSame(array_fill(0, 2, 'Matemática · '.$reference), $references);
+        $this->assertEqualsWithDelta($componentHeights[$expected[13]][0], $componentHeights[$expected[12]][0], 1);
     }
 
     public function test_academic_matrix_pdf_title_does_not_repeat_stage_words_from_modality(): void
