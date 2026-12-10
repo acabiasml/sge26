@@ -78,7 +78,7 @@ class AcademicCalendarPdfController extends Controller
                 if ($periodStarts->has($dateKey)) {
                     $markerPeriod = $periodStarts->get($dateKey);
                     $monthDays[$dayNumber] = [
-                        'code' => 'IP',
+                        'code' => 'IP'.($date->isSaturday() && $calendarDay?->counts_as_school_day ? '*' : ''),
                         'class' => $this->periodMarkerClass($markerPeriod, $periodColorIndexes->all(), 'period-start'),
                         'title' => $markerPeriod?->name,
                     ];
@@ -89,7 +89,7 @@ class AcademicCalendarPdfController extends Controller
                 if ($periodEnds->has($dateKey)) {
                     $markerPeriod = $periodEnds->get($dateKey);
                     $monthDays[$dayNumber] = [
-                        'code' => 'TP',
+                        'code' => 'TP'.($date->isSaturday() && $calendarDay?->counts_as_school_day ? '*' : ''),
                         'class' => $this->periodMarkerClass($markerPeriod, $periodColorIndexes->all(), 'period-end'),
                         'title' => $markerPeriod?->name,
                     ];
@@ -122,7 +122,7 @@ class AcademicCalendarPdfController extends Controller
             ];
         }
 
-        if ($calendarDay->type === CalendarDay::TYPE_WEEKEND) {
+        if ($calendarDay->type === CalendarDay::TYPE_WEEKEND && ! $calendarDay->counts_as_school_day) {
             return [
                 'code' => $date->isSaturday() ? 'S' : ($date->isSunday() ? 'D' : 'O'),
                 'class' => 'weekend',
@@ -144,7 +144,7 @@ class AcademicCalendarPdfController extends Controller
         }
 
         return match ($calendarDay->type) {
-            CalendarDay::TYPE_SCHOOL_DAY => 'school-day',
+            CalendarDay::TYPE_SCHOOL_DAY, CalendarDay::TYPE_WEEKEND => $calendarDay->counts_as_school_day ? 'school-day' : 'other',
             CalendarDay::TYPE_HOLIDAY => 'holiday',
             CalendarDay::TYPE_FINAL_VACATION, CalendarDay::TYPE_RECESS => 'recess',
             CalendarDay::TYPE_TRAINING, CalendarDay::TYPE_CLASS_COUNCIL => 'training',

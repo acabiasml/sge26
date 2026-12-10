@@ -17,6 +17,7 @@ class CalendarDay extends Model
     public const TYPE_WEEKEND = 'fim_de_semana';
     public const TYPE_TRAINING = 'formacao';
     public const TYPE_CLASS_COUNCIL = 'conselho_classe';
+    public const TYPE_MEMORY = 'memoria';
     public const TYPE_OTHER = 'outro';
 
     public const TYPE_LABELS = [
@@ -27,6 +28,7 @@ class CalendarDay extends Model
         self::TYPE_WEEKEND => 'Fim de semana',
         self::TYPE_TRAINING => 'Estudos pedagógicos',
         self::TYPE_CLASS_COUNCIL => 'Conselho de classe',
+        self::TYPE_MEMORY => 'Memória',
         self::TYPE_OTHER => 'Outro',
     ];
 
@@ -38,6 +40,7 @@ class CalendarDay extends Model
         self::TYPE_WEEKEND => '',
         self::TYPE_TRAINING => 'EP',
         self::TYPE_CLASS_COUNCIL => 'CC',
+        self::TYPE_MEMORY => 'M',
         self::TYPE_OTHER => 'O',
     ];
 
@@ -70,7 +73,9 @@ class CalendarDay extends Model
 
     public function printCode(): string
     {
-        return self::PRINT_CODES[$this->type] ?? 'O';
+        $code = $this->type === self::TYPE_SCHOOL_DAY ? '' : (self::PRINT_CODES[$this->type] ?? 'O');
+
+        return $code.($this->counts_as_school_day ? '*' : '');
     }
 
     /**
@@ -89,6 +94,7 @@ class CalendarDay extends Model
             'CC' => 'Conselho de classe',
             'IP' => 'Início de período avaliativo',
             'TP' => 'Término de período avaliativo',
+            'M' => 'Memória institucional',
             'O' => 'Outro',
         ];
     }

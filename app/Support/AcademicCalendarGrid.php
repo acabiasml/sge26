@@ -47,7 +47,7 @@ class AcademicCalendarGrid
                 'in_month' => $date->betweenIncluded($monthStart, $monthEnd),
                 'in_academic_year' => $date->betweenIncluded($academicYear->starts_at, $academicYear->ends_at),
                 'day' => $day,
-                'code' => $periodMarker['code'] ?? self::codeForDate($date, $day),
+                'code' => self::codeForDate($date, $day, $periodMarker),
                 'period_index' => $periodIndex,
                 'period_class' => $periodIndex ? 'sge-calendar-period-'.$periodIndex : null,
                 'label' => self::labelForDate($date, $day, $periodMarker),
@@ -135,8 +135,12 @@ class AcademicCalendarGrid
         ];
     }
 
-    private static function codeForDate(Carbon $date, ?CalendarDay $day): string
+    private static function codeForDate(Carbon $date, ?CalendarDay $day, ?array $periodMarker = null): string
     {
+        if ($periodMarker) {
+            return $periodMarker['code'].($date->isSaturday() && $day?->counts_as_school_day ? '*' : '');
+        }
+
         if ($day) {
             return $day->printCode() ?: ($date->isSunday() ? 'D' : ($date->isSaturday() ? 'S' : ''));
         }
@@ -151,7 +155,7 @@ class AcademicCalendarGrid
         }
 
         return $dayEntries
-            ->map(fn (array $entry): string => $entry['period_marker']['code'] ?? self::codeForDate($date, $entry['day']))
+            ->map(fn (array $entry): string => self::codeForDate($date, $entry['day'], $entry['period_marker']))
             ->filter()
             ->unique()
             ->values();
@@ -210,6 +214,10 @@ class AcademicCalendarGrid
     private static function labelForDate(Carbon $date, ?CalendarDay $day, ?array $periodMarker = null): string
     {
         $label = ($day ? __($day->label()) : null) ?? ($date->isSunday() ? __('Domingo') : ($date->isSaturday() ? __('Sábado') : __('Sem registro')));
+
+        if ($day?->counts_as_school_day && $day->type !== CalendarDay::TYPE_SCHOOL_DAY) {
+            $label .= ' · '.__('Dia letivo');
+        }
 
         return $periodMarker ? $periodMarker['label'].' - '.$label : $label;
     }

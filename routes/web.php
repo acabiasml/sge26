@@ -314,6 +314,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function (): void {
     Route::put('anos-letivos/{academicYear}/periodos/{period}/comportamento', [AcademicPeriodController::class, 'updateBehaviorGrades'])->name('academic-years.periods.behavior.update');
     Route::put('anos-letivos/{academicYear}/periodos/{period}/avaliacoes', [AcademicPeriodController::class, 'updateAssessmentRules'])->name('academic-years.periods.assessment-rules.update');
     Route::delete('anos-letivos/{academicYear}/periodos/{period}', [AcademicPeriodController::class, 'destroy'])->name('academic-years.periods.destroy');
+    Route::get('anos-letivos/{academicYear}/calendario/estado', [CalendarDayController::class, 'state'])->name('academic-years.calendar.state');
     Route::post('anos-letivos/{academicYear}/dias', [CalendarDayController::class, 'store'])->name('academic-years.days.store');
     Route::delete('anos-letivos/{academicYear}/dias/{day}', [CalendarDayController::class, 'destroy'])->name('academic-years.days.destroy');
     Route::get('anos-letivos/{academicYear}/cursos/create', [AcademicCourseController::class, 'create'])->name('academic-years.courses.create');

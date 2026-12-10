@@ -8,8 +8,8 @@ class StartApplicationSession extends StartSession
 {
     protected function saveSession($request): void
     {
-        // A presença pode ser renovada por uma aba aberta durante a inatividade.
-        if (! $request->routeIs('support.admin.presence')) {
+        // Consultas periódicas de abas abertas não renovam o prazo de inatividade.
+        if (! $request->routeIs('support.admin.presence', 'academic-years.calendar.state')) {
             parent::saveSession($request);
         }
     }

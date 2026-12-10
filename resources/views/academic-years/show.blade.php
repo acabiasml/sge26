@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @php($canChangeCalendar = ! $academicYear->isReadOnly() && (! $academicYear->approved_at || auth()->user()->isAdministrator()))
-@php($schoolDays = $academicYear->schoolDayCount())
+@php($schoolDays = $academicYear->days->where('counts_as_school_day', true)->count())
 @php($calendarMonths = \App\Support\AcademicCalendarGrid::forAcademicYear($academicYear))
 @php($readyCourses = $academicYear->courses->filter->hasMatrixComponents())
 @php($closureErrors = collect($closureIssues)->where('level', 'error'))
@@ -91,7 +91,7 @@
         <a href="#section-resumo" class="sge-section-nav-item" data-academic-tab="resumo" role="tab" aria-controls="section-resumo">
             <i class="fas fa-clipboard-list"></i>
             <span>{{ __('Resumo') }}</span>
-            <small>{{ $schoolDays }} {{ __('dias letivos') }}</small>
+            <small><span data-calendar-school-day-count>{{ $schoolDays }}</span> {{ __('dias letivos') }}</small>
         </a>
         <a href="#section-gestao" class="sge-section-nav-item" data-academic-tab="gestao" role="tab" aria-controls="section-gestao">
             <i class="fas fa-tasks"></i>
@@ -101,7 +101,7 @@
         <a href="#section-calendario" class="sge-section-nav-item" data-academic-tab="calendario" role="tab" aria-controls="section-calendario">
             <i class="fas fa-calendar-alt"></i>
             <span>{{ __('Calendário') }}</span>
-            <small>{{ $academicYear->days->count() }} {{ __('dias') }}</small>
+            <small><span data-calendar-day-count>{{ $academicYear->days->count() }}</span> {{ __('dias') }}</small>
         </a>
         <a href="#section-matrizes" class="sge-section-nav-item" data-academic-tab="matrizes" role="tab" aria-controls="section-matrizes">
             <i class="fas fa-book-open"></i>
@@ -127,7 +127,7 @@
                         <div><span>{{ __('Unidade escolar') }}</span><strong>{{ $academicYear->school?->name }}</strong></div>
                     </div>
                     <div class="sge-academic-metrics">
-                        <div><strong>{{ $schoolDays }}/{{ $academicYear->minimum_school_days }}</strong><span>{{ __('dias letivos previstos') }}</span></div>
+                        <div><strong><span data-calendar-school-day-count>{{ $schoolDays }}</span>/{{ $academicYear->minimum_school_days }}</strong><span>{{ __('dias letivos previstos') }}</span></div>
                         <div><strong>{{ $academicYear->periods->count() }}</strong><span>{{ __('períodos') }}</span></div>
                         <div><strong>{{ $readyCourses->count() }}/{{ $academicYear->courses->count() }}</strong><span>{{ __('matrizes prontas') }}</span></div>
                         <div><strong>{{ $activeClasses->count() }}@if(auth()->user()->isAdministrator())/{{ $visibleClasses->count() }}@endif</strong><span>{{ __('turmas em atividade') }}</span></div>
@@ -158,7 +158,7 @@
                         <dt>{{ __('Duração da hora-aula') }}</dt>
                         <dd>{{ $academicYear->class_hour_minutes }} {{ __('minutos') }}</dd>
                         <dt>{{ __('Dias letivos') }}</dt>
-                        <dd>{{ number_format($schoolDays, 0, ',', '.') }} {{ __('cadastrados de') }} {{ number_format((int) $academicYear->minimum_school_days, 0, ',', '.') }} {{ __('exigidos') }}</dd>
+                        <dd><span data-calendar-school-day-count>{{ number_format($schoolDays, 0, ',', '.') }}</span> {{ __('cadastrados de') }} {{ number_format((int) $academicYear->minimum_school_days, 0, ',', '.') }} {{ __('exigidos') }}</dd>
                         <dt>{{ __('Calendário') }}</dt>
                         <dd>{{ $academicYear->days->count() }} {{ __('dias cadastrados') }}</dd>
                         <dt>{{ __('Estrutura acadêmica') }}</dt>
@@ -211,79 +211,64 @@
         </div>
     </div>
 
-    <div id="section-calendario" data-academic-panel="calendario" role="tabpanel" class="sge-calendar-tab sge-anchor-section">
-    <div class="card shadow mb-3 sge-calendar-visual">
-        <div class="card-header py-3 d-flex align-items-center justify-content-between flex-wrap">
-            <h2 class="h6 m-0 font-weight-bold text-primary">{{ __('Calendário visual') }}</h2>
-            <div class="sge-calendar-legend small">
-                @foreach (\App\Models\CalendarDay::printLegend() as $code => $label)
-                    <span><strong>{{ $code ?: __('S/D') }}</strong> {{ __($label) }}</span>
-                @endforeach
-            </div>
-        </div>
-        <div class="card-body">
-            @include('academic-years._calendar-grid', [
-                'months' => $calendarMonths,
-                'interactive' => $canChangeCalendar,
-            ])
-        </div>
-    </div>
-
-    <div class="row sge-calendar-editor-row">
-        <div class="col-12 mb-4">
-            <div class="card shadow sge-calendar-editor">
-                <div class="card-header py-3">
-                    <h2 class="h6 m-0 font-weight-bold text-primary">{{ __('Editar dia ou faixa do calendário') }}</h2>
-                </div>
-                <div class="card-body">
-                    @if ($canChangeCalendar)
-                        <form method="POST" action="{{ route('academic-years.days.store', $academicYear) }}">
+    <div id="section-calendario" data-academic-panel="calendario" role="tabpanel" class="sge-calendar-tab sge-anchor-section"
+        data-calendar-state-url="{{ route('academic-years.calendar.state', $academicYear) }}"
+        data-calendar-save-error="{{ __('Não foi possível salvar o calendário. Tente novamente.') }}"
+        data-calendar-sync-error="{{ __('Não foi possível atualizar o calendário. A conexão será tentada novamente.') }}"
+        data-calendar-session-error="{{ __('A sessão expirou. Entre novamente para continuar a editar o calendário.') }}">
+        <div class="row sge-calendar-editor-row">
+            <div class="col-12 mb-4">
+                <div class="card shadow sge-calendar-editor">
+                    <div class="card-header py-3">
+                        <h2 class="h6 m-0 font-weight-bold text-primary">{{ __('Editar dia ou faixa do calendário') }}</h2>
+                    </div>
+                    <div class="card-body">
+                        <form method="POST" action="{{ route('academic-years.days.store', $academicYear) }}" data-calendar-form data-no-loading="true" @if(! $canChangeCalendar) hidden @endif>
                             @csrf
                             <div class="row">
                                 <div class="col-md-3 form-group">
-                                    <label for="date">{{ __('Data inicial') }}</label>
-                                    <input id="date" name="date" type="date" class="form-control @error('date') is-invalid @enderror" value="{{ old('date') }}" required>
+                                    <label for="calendar-date">{{ __('Data inicial') }}</label>
+                                    <input id="calendar-date" name="date" type="date" class="form-control @error('date') is-invalid @enderror" value="{{ old('date') }}" required>
                                     @error('date') <div class="invalid-feedback">{{ __($message) }}</div> @enderror
                                 </div>
                                 <div class="col-md-3 form-group">
-                                    <label for="date_end">{{ __('Data final') }} <span class="text-muted font-weight-normal">{{ __('(opcional)') }}</span></label>
-                                    <input id="date_end" name="date_end" type="date" class="form-control @error('date_end') is-invalid @enderror" value="{{ old('date_end') }}">
+                                    <label for="calendar-date_end">{{ __('Data final') }} <span class="text-muted font-weight-normal">{{ __('(opcional)') }}</span></label>
+                                    <input id="calendar-date_end" name="date_end" type="date" class="form-control @error('date_end') is-invalid @enderror" value="{{ old('date_end') }}">
                                     @error('date_end') <div class="invalid-feedback">{{ __($message) }}</div> @enderror
                                 </div>
                                 <div class="col-md-3 form-group">
-                                    <label for="type">{{ __('Tipo') }}</label>
-                                    <select id="type" name="type" class="form-control @error('type') is-invalid @enderror" required>
+                                    <label for="calendar-type">{{ __('Tipo') }}</label>
+                                    <select id="calendar-type" name="type" class="form-control @error('type') is-invalid @enderror" required>
                                         @foreach (\App\Models\CalendarDay::TYPE_LABELS as $value => $label)
-                                            <option value="{{ $value }}">{{ \App\Models\CalendarDay::labelWithPrintCode($value) }}</option>
+                                            <option value="{{ $value }}" @selected(old('type', \App\Models\CalendarDay::TYPE_SCHOOL_DAY) === $value)>{{ \App\Models\CalendarDay::labelWithPrintCode($value) }}</option>
                                         @endforeach
                                     </select>
                                     @error('type') <div class="invalid-feedback">{{ __($message) }}</div> @enderror
                                 </div>
                                 <div class="col-md-3 form-group d-flex align-items-end">
-                                    <div class="custom-control custom-checkbox mb-2">
-                                        <input class="custom-control-input" id="counts_as_school_day" name="counts_as_school_day" type="checkbox" value="1">
-                                        <label class="custom-control-label" for="counts_as_school_day">{{ __('Conta como letivo') }}</label>
-                                    </div>
+                                    <label class="sge-calendar-checkbox" for="calendar-counts_as_school_day">
+                                        <input id="calendar-counts_as_school_day" name="counts_as_school_day" type="checkbox" value="1" @checked(old('counts_as_school_day', ! old('date')))>
+                                        <span>{{ __('Conta como letivo') }}</span>
+                                    </label>
                                 </div>
                             </div>
                             <div class="form-group">
-                                <label for="title">{{ __('Título') }}</label>
-                                <input id="title" name="title" class="form-control" placeholder="{{ __('Feriado municipal, conselho de classe...') }}">
-                            </div>
-                            <div class="form-group">
-                                <label for="description">{{ __('Observações') }}</label>
-                                <textarea id="description" name="description" class="form-control" rows="2"></textarea>
+                                <label for="calendar-title">{{ __('Título') }}</label>
+                                <input id="calendar-title" name="title" class="form-control" maxlength="255" value="{{ old('title') }}" placeholder="{{ __('Feriado municipal, conselho de classe...') }}">
                             </div>
                             <p class="small text-muted mb-3">{{ __('Deixe a data final vazia para alterar somente um dia. Em uma faixa, a mesma configuração será aplicada a todas as datas.') }}</p>
                             <button class="btn btn-primary" type="submit">{{ __('Salvar no calendário') }}</button>
                         </form>
-                    @else
-                        <p class="mb-0 text-gray-600">{{ __('Calendário aprovado. Dias do calendário estão bloqueados para edição.') }}</p>
-                    @endif
+                        <p class="mb-0 text-gray-600" data-calendar-readonly @if($canChangeCalendar) hidden @endif>{{ __('Calendário disponível apenas para consulta.') }}</p>
+                        <p class="sge-calendar-feedback" data-calendar-feedback role="status"></p>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+
+        <div data-calendar-content>
+            @include('academic-years._calendar-content')
+        </div>
     </div>
 
     <div class="row">
@@ -398,45 +383,6 @@
     </div>
 
     @push('scripts')
-        <script>
-            document.querySelectorAll('[data-calendar-day]').forEach((button) => {
-                button.addEventListener('click', () => {
-                    const dateInput = document.getElementById('date');
-                    const dateEndInput = document.getElementById('date_end');
-                    const typeInput = document.getElementById('type');
-                    const countsInput = document.getElementById('counts_as_school_day');
-                    const titleInput = document.getElementById('title');
-                    const descriptionInput = document.getElementById('description');
-
-                    if (dateInput) {
-                        dateInput.value = button.dataset.calendarDay;
-                    }
-
-                    if (dateEndInput) {
-                        dateEndInput.value = button.dataset.calendarDay;
-                    }
-
-                    if (typeInput && button.dataset.calendarType) {
-                        typeInput.value = button.dataset.calendarType;
-                    }
-
-                    if (countsInput) {
-                        countsInput.checked = button.dataset.calendarCountsAsSchoolDay === '1';
-                    }
-
-                    if (titleInput) {
-                        titleInput.value = button.dataset.calendarDayTitle || '';
-                    }
-
-                    if (descriptionInput) {
-                        descriptionInput.value = button.dataset.calendarDescription || '';
-                    }
-
-                    document.getElementById('section-calendario')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    typeInput?.focus({ preventScroll: true });
-                });
-            });
-
-        </script>
+        <script src="{{ asset('template/js/sge-academic-calendar.js') }}?v={{ filemtime(public_path('template/js/sge-academic-calendar.js')) }}"></script>
     @endpush
 @endsection

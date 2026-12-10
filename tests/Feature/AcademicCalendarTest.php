@@ -672,6 +672,48 @@ class AcademicCalendarTest extends TestCase
             ->count());
     }
 
+    public function test_calendar_updates_another_users_snapshot_with_grouped_dates_and_school_saturday(): void
+    {
+        $year = $this->academicYear(['starts_at' => '2026-08-01', 'ends_at' => '2026-09-30']);
+        $editor = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+        $viewer = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'gestao-calendario@ctjj.org');
+        $outsider = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $this->academicYear()->school_id, 'gestao-externa@ctjj.org');
+        $state = route('academic-years.calendar.state', $year);
+        $store = route('academic-years.days.store', $year);
+        $year->periods()->create(['name' => 'III Bimestre', 'starts_at' => '2026-08-01', 'ends_at' => '2026-09-30', 'position' => 3]);
+        $year->days()->create(['date' => '2026-08-01', 'type' => CalendarDay::TYPE_WEEKEND, 'description' => 'Registro anterior']);
+
+        $this->actingAs($outsider)->getJson($state)->assertForbidden();
+        $initial = $this->actingAs($viewer)->getJson($state)->assertOk()->assertJsonPath('school_day_count', 0);
+        $revision = $initial->headers->get('ETag');
+        $this->getJson($state, ['If-None-Match' => $revision])->assertStatus(304);
+
+        $this->actingAs($editor)->postJson($store, ['date' => '2026-08-01', 'type' => CalendarDay::TYPE_WEEKEND, 'counts_as_school_day' => true])
+            ->assertOk()->assertJsonPath('message', 'Dia do calendário salvo com sucesso.');
+        $this->assertSame('Registro anterior', $year->days()->sole()->description);
+        $this->postJson($store, ['date' => '2026-08-10', 'date_end' => '2026-08-12', 'type' => CalendarDay::TYPE_RECESS, 'title' => 'Pausa entre aulas'])
+            ->assertOk();
+        $this->postJson($store, ['date' => '2026-08-15', 'type' => CalendarDay::TYPE_MEMORY, 'title' => 'Fundação da escola'])
+            ->assertOk();
+        $this->postJson($store, ['date' => '2026-09-07', 'type' => CalendarDay::TYPE_HOLIDAY, 'title' => 'Independência'])
+            ->assertOk();
+        $this->postJson($store, ['date' => '2026-09-08', 'date_end' => '2026-09-09', 'type' => CalendarDay::TYPE_RECESS, 'title' => 'Emenda da Independência'])
+            ->assertOk();
+
+        $html = $this->actingAs($viewer)->getJson($state, ['If-None-Match' => $revision])
+            ->assertOk()->assertJsonPath('school_day_count', 1)->assertJsonPath('day_count', 8)->json('html');
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
+        $xpath = new \DOMXPath($document);
+        $this->assertSame('IP*', $xpath->evaluate('string(//button[@data-calendar-day="2026-08-01"]/span[@class="sge-calendar-code"])'));
+        $this->assertSame('M', $xpath->evaluate('string(//button[@data-calendar-day="2026-08-15"]/span[@class="sge-calendar-code"])'));
+        $this->assertSame(1, $xpath->query('//details[@data-calendar-group="recesses"]//li')->length);
+        $this->assertSame(1, $xpath->query('//details[@data-calendar-group="bridges"]//li')->length);
+        $this->assertSame(2, $xpath->query('//details[@data-calendar-group="bridges"]//time')->length);
+        $this->assertStringContainsString('Fundação da escola', $xpath->evaluate('string(//details[@data-calendar-group="memories"]//li)'));
+        $this->assertStringContainsString('III Bimestre', $xpath->evaluate('string(//details[@data-calendar-group="periods"]//li)'));
+    }
+
     public function test_dashboard_shows_announcements_and_calendar_days(): void
     {
         $school = School::query()->create(['name' => 'Escola A', 'active' => true]);

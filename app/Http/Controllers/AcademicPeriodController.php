@@ -833,8 +833,14 @@ class AcademicPeriodController extends Controller
     private function applyPeriodToCalendarDays(AcademicPeriod $period): void
     {
         $now = now();
+        $memoryDates = $period->academicYear->days()->where('type', CalendarDay::TYPE_MEMORY)
+            ->get(['date'])->keyBy(fn (CalendarDay $day): string => $day->date->toDateString());
 
         foreach (CarbonPeriod::create($period->starts_at, $period->ends_at) as $date) {
+            if ($memoryDates->has($date->toDateString())) {
+                continue;
+            }
+
             $isIgnoredWeekend = ($period->ignore_saturdays && $date->isSaturday())
                 || ($period->ignore_sundays && $date->isSunday());
 
@@ -857,6 +863,7 @@ class AcademicPeriodController extends Controller
     private function resetCalendarDaysToVacation(AcademicYear $academicYear, $startsAt, $endsAt): void
     {
         $academicYear->days()
+            ->where('type', '!=', CalendarDay::TYPE_MEMORY)
             ->whereDate('date', '>=', $startsAt->toDateString())
             ->whereDate('date', '<=', $endsAt->toDateString())
             ->update([
@@ -874,6 +881,7 @@ class AcademicPeriodController extends Controller
             CalendarDay::TYPE_HOLIDAY,
             CalendarDay::TYPE_TRAINING,
             CalendarDay::TYPE_CLASS_COUNCIL,
+            CalendarDay::TYPE_MEMORY,
             CalendarDay::TYPE_OTHER,
         ];
 
@@ -925,6 +933,7 @@ class AcademicPeriodController extends Controller
             CalendarDay::TYPE_HOLIDAY,
             CalendarDay::TYPE_TRAINING,
             CalendarDay::TYPE_CLASS_COUNCIL,
+            CalendarDay::TYPE_MEMORY,
             CalendarDay::TYPE_OTHER,
         ];
 
