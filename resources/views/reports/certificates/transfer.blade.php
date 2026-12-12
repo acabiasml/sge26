@@ -52,16 +52,13 @@
         </p>
     @endif
 
-    <p class="certificate-text">
-        @if ($enrollment->status === \App\Models\StudentEnrollment::STATUS_TRANSFERRED && $enrollment->transferred_at)
+    @if ($enrollment->status === \App\Models\StudentEnrollment::STATUS_TRANSFERRED && $enrollment->transferred_at)
+        <p class="certificate-text">
             A transferência da matrícula foi registrada em
             <strong>{{ $enrollment->transferred_at->format('d/m/Y') }}</strong>.
             Os registros acadêmicos e de frequência existentes até a data de saída permanecem preservados no Beabá.
-        @else
-            A emissão deste atestado não altera a situação da matrícula nem efetiva a transferência.
-            Qualquer movimentação deverá ser registrada separadamente.
-        @endif
-    </p>
+        </p>
+    @endif
 
     <table class="summary">
         <tr><th>Estudante</th><td>{{ $student?->full_name }}</td></tr>

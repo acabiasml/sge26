@@ -2275,7 +2275,8 @@ class TeacherDiaryTest extends TestCase
             'issuedDocument' => $issuedBeforeTransfer,
             'letterhead' => PdfLetterhead::make($year->school),
         ])->render();
-        $this->assertStringContainsString('não altera a situação da matrícula nem efetiva a transferência', $certificateBeforeTransfer);
+        $this->assertStringNotContainsString('A emissão deste atestado não altera', $certificateBeforeTransfer);
+        $this->assertStringNotContainsString('Qualquer movimentação deverá ser registrada', $certificateBeforeTransfer);
         $this->assertStringNotContainsString('a se matricular no', $certificateBeforeTransfer);
         $this->assertStringNotContainsString('Data da transferência</th>', $certificateBeforeTransfer);
         $this->assertStringContainsString('SIPE nº 1757/2025', $certificateBeforeTransfer);
