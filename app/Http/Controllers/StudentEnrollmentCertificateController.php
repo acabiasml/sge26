@@ -138,6 +138,14 @@ class StudentEnrollmentCertificateController extends Controller
     public function transfer(Request $request, StudentEnrollment $enrollment, TransferCertificate $certificate): Response|RedirectResponse
     {
         [$academicYear, $class] = $this->context($request, $enrollment);
+        $preview = $request->routeIs('enrollments.transfer-certificate.preview');
+        if ($preview && ! Str::isUuid($request->query('emissao'))) {
+            return redirect()->route('enrollments.transfer-certificate.preview', [
+                'enrollment' => $enrollment,
+                'emissao' => (string) Str::uuid(),
+            ] + $request->only('confirm_missing_student_cpf'));
+        }
+
         if (! $request->boolean('confirm_missing_student_cpf')
             && OfficialDocumentCompliance::studentHasNoCpf($enrollment->student)
             && OfficialDocumentCompliance::studentMessage($enrollment->student, true) === null) {
@@ -160,16 +168,20 @@ class StudentEnrollmentCertificateController extends Controller
             'enrollment_status' => $enrollment->status,
             'transferred_at' => $enrollment->transferred_at?->toDateString(),
         ];
-        return DB::transaction(function () use ($request, $academicYear, $class, $enrollment, $payload, $certificate): Response {
+        return DB::transaction(function () use ($request, $academicYear, $class, $enrollment, $payload, $certificate, $preview): Response {
             $issuedAt = now();
             $payload['next_grade'] = $certificate->nextGrade($enrollment, $issuedAt);
-            $document = $request->routeIs('enrollments.transfer-certificate.preview')
+            $document = $preview
                 ? app(SchoolRecordPdf::class)->draft($request->user(), $academicYear->school, 'student-transfer-certificate', $enrollment->person_id, $payload)
                 : $this->issuedDocument($request, $academicYear, $enrollment, 'student-transfer-certificate', $payload, $issuedAt);
             $pdf = Pdf::loadView('reports.certificates.transfer', [
                 'academicYear' => $academicYear, 'class' => $class, 'enrollment' => $enrollment,
                 'issuedDocument' => $document, 'letterhead' => PdfLetterhead::forEnrollment($enrollment),
             ])->setPaper('a4', 'portrait');
+
+            if ($preview) {
+                return PdfMetadata::stream($pdf, 'beaba-previa-transferencia-'.$document->uuid.'.pdf', 'Prévia do atestado de transferência');
+            }
 
             return PdfMetadata::stream($pdf, 'beaba-atestado-transferencia-'.$enrollment->id.'.pdf');
         });

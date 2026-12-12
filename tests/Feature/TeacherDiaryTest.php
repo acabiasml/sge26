@@ -2324,8 +2324,15 @@ class TeacherDiaryTest extends TestCase
             'score' => 7, 'source_school' => 'Escola de origem', 'attendance_lessons' => 20, 'attendance_absences' => 1,
         ]);
         $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'gestao-proxima-serie@ctjj.org');
-        $this->actingAs($manager)->get(route('enrollments.transfer-certificate.preview', $enrollment))
-            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $url = route('enrollments.transfer-certificate.preview', $enrollment);
+        $first = $this->actingAs($manager)->get($url)->assertRedirectContains($url.'?emissao=')
+            ->assertHeader('CDN-Cache-Control', 'no-store')->headers->get('Location');
+        $second = $this->get($url)->assertRedirectContains($url.'?emissao=')->headers->get('Location');
+        $this->assertNotSame($first, $second);
+        $preview = $this->get($first)->assertOk()->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('CDN-Cache-Control', 'no-store');
+        $this->assertStringContainsString('beaba-previa-transferencia-', $preview->headers->get('Content-Disposition'));
+        $this->assertNotSame($preview->headers->get('Content-Disposition'), $this->get($second)->assertOk()->headers->get('Content-Disposition'));
         $this->assertDatabaseCount('issued_documents', 0);
         $this->get(route('enrollments.transfer-certificate.pdf', $enrollment))
             ->assertOk()->assertHeader('content-type', 'application/pdf');
@@ -2405,7 +2412,11 @@ class TeacherDiaryTest extends TestCase
             'name' => 'Mãe do Estudante', 'relationship_type' => PersonContact::TYPE_MOTHER, 'cpf' => '12345678909',
         ]);
 
-        $this->actingAs($manager)->get(route('enrollments.transfer-certificate.pdf', $enrollment))
+        $this->actingAs($manager)->followingRedirects()->get(route('enrollments.transfer-certificate.preview', $enrollment))
+            ->assertOk()->assertSee('Visualizar prévia');
+        $this->followingRedirects()->get(route('enrollments.transfer-certificate.preview', ['enrollment' => $enrollment, 'confirm_missing_student_cpf' => 1]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('enrollments.transfer-certificate.pdf', $enrollment))
             ->assertOk()->assertSee('Confirmo a emissão sem CPF do estudante')->assertDontSee('Referência do livro físico');
         $this->assertDatabaseCount('issued_documents', 0);
         $this->get(route('enrollments.transfer-certificate.pdf', ['enrollment' => $enrollment, 'confirm_missing_student_cpf' => 1]))
