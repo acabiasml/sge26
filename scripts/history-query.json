@@ -2,7 +2,37 @@
   "scope": "transfer-certificate-preview",
   "person_id": 0,
   "reference_year": 2026,
-  "recent_certificate": true,
-  "name_sha256": "21ca6f707efe555219153443939eff66756f914463f86f443be7a57657e3a672",
-  "short_name_sha256": "0e8f4a8fdd11fff8b061b4a6c1c57dbb705278d947413e7c878f2ffea9e79bdc"
+  "salt": "b1064bdefa6dfb6b45d9467b7b9cd0fe",
+  "students": [
+    [
+      "ba9b6a1d5bc5f1197de3574ae15c55729b9ec548a0d8da8233056e74e6ab3164",
+      "64f0d2956def98654673660b32e0497687a76aa380d8c4df60ea0604076a625f",
+      "4770ec148fa5159a942dab440bd3f4bdd0ca087e773e861257a280cbbb6bd8c1"
+    ],
+    [
+      "c1512f9ffcccc86980fd1d5833dbe3f75ef29794486ed316fc84f17c75017506",
+      "5f262454a33c1aa407fac9a1429ecee1cc32d89d0a7689e7d9c8b7272eb00eee",
+      "d95aa1b59d950b01c68869c32f98dd2407dae65104e4dcc55892ad16eaa99972"
+    ],
+    [
+      "f1bbba4954a4a154bdc5b7c80e3227358bf4be49a6d35a09eaf123a884957bf4",
+      "93105f8d44cde9b3af7c8b30b2224396791fef378ecf3ccc79816c3b88f99a70",
+      "66b1c52fb74a205045b7bcba687f923df6164c2bca6fab0898dd56172baadce9"
+    ],
+    [
+      "01dbe8d2d9361ebb536bb09dc35eaa657081ea1c7d8cf468a20431160a1ae362",
+      "01dbe8d2d9361ebb536bb09dc35eaa657081ea1c7d8cf468a20431160a1ae362",
+      "c3f309e1e2615d4fc1613d9c5007355443b9cad9b0d2d3c0e90200e5cc2acaed"
+    ],
+    [
+      "87c8031b9dbafce3c05e5f37ff1925ca6ad015f56b99ae6efa5ff79d17b5faac",
+      "124308d9b51cfc83dfbbb81a8e41a8e50e7101e84d33ae88df7db4999d2ceff8",
+      "3846abd78e8d5959d0be69ef684159dcfdccae7aa7881a513db01906094fe791"
+    ],
+    [
+      "1ca01a11eef715c9102b3eb34c8dab20c54d3c7b16a9e2bde2c5407fde784f80",
+      "5278f359071dedeec8ab6edd384b0dfcb3f2d92cefc6cb7cf2082199785f2781",
+      "6638d4d1803a15c6f01dea6f57c2ce9754c3dd64856f744c05601428c531591b"
+    ]
+  ]
 }

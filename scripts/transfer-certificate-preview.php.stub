@@ -2,6 +2,7 @@
 
 use App\Models\IssuedDocument;
 use App\Models\StudentEnrollment;
+use App\Models\Person;
 use App\Support\PdfLetterhead;
 use App\Support\StudentFinalResultCalculator;
 use App\Support\ComponentApprovalCriteria;
@@ -19,35 +20,10 @@ DB::beginTransaction();
 try {
     $query = StudentEnrollment::query()->whereHas('schoolClass.academicYear',
         fn ($year) => $year->where('reference_year', __REFERENCE_YEAR__));
-    $output = [];
-    if (__RECENT__) {
-        // Sem indicação de escola, restringir a busca a atestados dos últimos sete dias.
-        $recent = IssuedDocument::query()->where('type', 'student-transfer-certificate')
-            ->where('issued_at', '>=', now()->subDays(7))->with('person:id,full_name')
-            ->latest('id')->get(['id', 'person_id', 'payload'])->unique('person_id');
-        $ids = $recent->filter(function ($document) use (&$output) {
-            $name = Str::of($document->person?->full_name ?? '')->ascii()->lower()->squish()->toString();
-            if (hash('sha256', $name) === '__NAME_SHA256__') {
-                return true;
-            }
-            $words = explode(' ', $name);
-            if (count($words) >= 3 && hash('sha256', $words[0].' '.$words[1].' '.end($words)) === '__SHORT_HASH__') {
-                $output['possible_names'][] = $document->person->full_name;
-            }
-
-            return false;
-        })->pluck('payload.enrollment_id');
-        $query->whereKey($ids->filter()->all());
-    } else {
-        $query->whereHas('student', fn ($student) => $student->whereRaw('SHA2(LOWER(TRIM(full_name)), 256) = ?', ['__NAME_SHA256__']))
-            ->whereHas('schoolClass.academicYear.school', fn ($school) => $school->where('name', 'like', '%__SCHOOL__%'));
-    }
-    $matches = $query->with(['schoolClass.academicYear.school', 'student', 'courses', 'transferredBy'])->limit(2)->get();
-    $output['matches'] = $matches->count();
-    if ($matches->count() === 1) {
-        $enrollment = $matches->sole();
+    $inspect = function (StudentEnrollment $enrollment, bool $withPdf): array {
         $class = $enrollment->schoolClass;
         $academicYear = $class->academicYear;
+        $output = ['enrollment_status' => $enrollment->status, 'matrices' => $enrollment->courses->map->only(['name', 'stage'])];
         $output['school'] = $academicYear->school->name;
         $output['class'] = $class->name;
         $issuedAt = now();
@@ -67,6 +43,7 @@ try {
             $output['reason'] = $result['details']['reason'];
             $output['attendance'] = $report['annualAttendance']['percentage'] ?? null;
             $output['minimum_attendance'] = $report['minimumAttendance'];
+            $output['components'] = $report['annualComponents']->count();
             $output['below_target'] = $report['annualComponents']
                 ->filter(fn ($item) => $item['total_periods'] > 0
                     && ! ComponentApprovalCriteria::evaluate($item, $report['passingPoints'])['passed'])
@@ -95,14 +72,84 @@ try {
         ]);
         $issuedDocument->setRelation('issuedBy', null);
         $letterhead = PdfLetterhead::forEnrollment($enrollment);
-        $pdf = Pdf::loadView('reports.certificates.transfer', compact('academicYear', 'class', 'enrollment', 'issuedDocument', 'letterhead'))
-            ->setPaper('a4', 'portrait');
+        $view = compact('academicYear', 'class', 'enrollment', 'issuedDocument', 'letterhead');
         $output += [
             'preview_path' => route('enrollments.transfer-certificate.preview', $enrollment, false),
             'ends_at' => $academicYear->ends_at?->toDateString(),
             'next_grade' => $nextGrade,
-            'pdf_preview_base64' => base64_encode($pdf->output()),
         ];
+        if ($withPdf) {
+            $pdf = Pdf::loadView('reports.certificates.transfer', $view)->setPaper('a4', 'portrait');
+            $output['pdf_preview_base64'] = base64_encode($pdf->output());
+        } else {
+            $html = view('reports.certificates.transfer', $view)->render();
+            $output['sentence'] = str_contains(strip_tags($html), 'a se matricular no ');
+        }
+
+        return $output;
+    };
+    $selectors = json_decode('__STUDENTS__', true, flags: JSON_THROW_ON_ERROR);
+    $relations = ['schoolClass.academicYear.school', 'student', 'courses', 'transferredBy'];
+    if ($selectors !== null) {
+        $digest = fn (string $value) => hash('sha256', '__SALT__/'.$value);
+        $ids = $possible = [];
+        $people = Person::query()->whereHas('studentEnrollments.schoolClass.academicYear',
+            fn ($year) => $year->where('reference_year', __REFERENCE_YEAR__))->select(['id', 'full_name']);
+        foreach ($people->cursor() as $person) {
+            $name = Str::of($person->full_name)->ascii()->lower()->squish()->toString();
+            $words = explode(' ', $name);
+            $first = implode(' ', array_slice($words, 0, 2));
+            $full = $digest($name);
+            $short = $digest($first.' '.end($words));
+            $prefix = $digest($first);
+            foreach ($selectors as $index => $selector) {
+                if ($selector[0] === $full) {
+                    $ids[$index][] = $person->id;
+                } elseif ($selector[1] === $short || $selector[2] === $prefix) {
+                    $possible[$index][] = $person->full_name;
+                }
+            }
+        }
+        $output = [];
+        foreach ($selectors as $index => $selector) {
+            $peopleIds = $ids[$index] ?? [];
+            if (count($peopleIds) !== 1) {
+                $options = $possible[$index] ?? [];
+                $output[] = ['matches' => count($peopleIds), 'possible_name' => count($options) === 1 ? $options[0] : null];
+                continue;
+            }
+            $matches = (clone $query)->where('person_id', $peopleIds[0])->with($relations)->get();
+            $output[] = ['matches' => $matches->count(), 'enrollments' => $matches->map(fn ($item) => $inspect($item, false))];
+        }
+    } else {
+        $output = [];
+        if (__RECENT__) {
+            // Sem indicação de escola, restringir a busca a atestados dos últimos sete dias.
+            $recent = IssuedDocument::query()->where('type', 'student-transfer-certificate')
+                ->where('issued_at', '>=', now()->subDays(7))->with('person:id,full_name')
+                ->latest('id')->get(['id', 'person_id', 'payload'])->unique('person_id');
+            $ids = $recent->filter(function ($document) use (&$output) {
+                $name = Str::of($document->person?->full_name ?? '')->ascii()->lower()->squish()->toString();
+                if (hash('sha256', $name) === '__NAME_SHA256__') {
+                    return true;
+                }
+                $words = explode(' ', $name);
+                if (count($words) >= 3 && hash('sha256', $words[0].' '.$words[1].' '.end($words)) === '__SHORT_HASH__') {
+                    $output['possible_names'][] = $document->person->full_name;
+                }
+
+                return false;
+            })->pluck('payload.enrollment_id');
+            $query->whereKey($ids->filter()->all());
+        } else {
+            $query->whereHas('student', fn ($student) => $student->whereRaw('SHA2(LOWER(TRIM(full_name)), 256) = ?', ['__NAME_SHA256__']))
+                ->whereHas('schoolClass.academicYear.school', fn ($school) => $school->where('name', 'like', '%__SCHOOL__%'));
+        }
+        $matches = $query->with($relations)->limit(2)->get();
+        $output['matches'] = $matches->count();
+        if ($matches->count() === 1) {
+            $output += $inspect($matches->sole(), true);
+        }
     }
     echo json_encode($output, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 } finally {

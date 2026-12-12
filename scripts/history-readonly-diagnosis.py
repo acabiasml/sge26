@@ -173,6 +173,18 @@ def main():
     if scope in ('student-workload', 'student-transfer-grades', 'transfer-certificate-preview'):
         name_hash = query.get('name_sha256', '')
         reference_year = query.get('reference_year')
+        students = query.get('students') if scope == 'transfer-certificate-preview' else None
+        if students is not None:
+            salt = query.get('salt', '')
+            if (not isinstance(students, list) or not 1 <= len(students) <= 12
+                    or not re.fullmatch(r'[a-f0-9]{32}', salt)
+                    or any(not isinstance(row, list) or len(row) != 3
+                           or any(not isinstance(h, str) or not re.fullmatch(r'[a-f0-9]{64}', h) for h in row)
+                           for row in students)):
+                raise ValueError('Seleção inválida para comparar atestados.')
+            source = source.replace('__SALT__', salt)
+            name_hash = students[0][0]
+        source = source.replace('__STUDENTS__', json.dumps(students))
         if not re.fullmatch(r'[0-9a-f]{64}', name_hash) or type(reference_year) is not int or not 1900 <= reference_year <= 2100:
             raise ValueError('Seletor de estudante ou ano inválido.')
         source = source.replace('__NAME_SHA256__', name_hash).replace('__REFERENCE_YEAR__', str(reference_year))
@@ -183,6 +195,8 @@ def main():
             if recent:
                 if school or (short_hash and not re.fullmatch(r'[a-f0-9]{64}', short_hash)):
                     raise ValueError('Seletores inválidos para o atestado recente.')
+            elif students is not None:
+                school = ''
             elif not re.fullmatch(r'[a-z]{3,30}', school):
                 raise ValueError('Informe um trecho do nome da escola para a prévia.')
             source = source.replace('__SCHOOL__', school).replace('__RECENT__', 'true' if recent else 'false')

@@ -113,6 +113,15 @@ espaços normalizados. O hash opcional `short_name_sha256` das duas primeiras
 palavras e da última, separadas por espaços, permite conferir somente a grafia
 de nomes divergentes. A prévia exige correspondência completa.
 
+Para comparar até 12 estudantes no ano, use `students` e `salt` (32 dígitos
+hexadecimais aleatórios) no lugar da escola e do seletor individual. Cada
+linha contém três SHA-256 de `salt/texto`, com texto em minúsculas sem acentos
+e espaços normalizados, na ordem nome completo, duas primeiras palavras mais
+a última, duas primeiras palavras. Só o nome completo único permite consultar
+as matrículas. Em caso de divergência, os outros dois seletores permitem
+conferir a grafia de um único candidato. A comparação retorna os critérios
+e a presença da frase no modelo, sem exportar PDFs ou CPFs.
+
 O escopo `student-transfer-grades` usa os mesmos seletores e retorna as notas
 persistidas, datas das avaliações, médias exibidas por bimestre e uma prévia
 privada da ficha individual. A prévia não registra emissão. Tanto os dados
