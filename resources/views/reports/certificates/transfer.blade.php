@@ -48,7 +48,7 @@
 
     @if ($issuedDocument->payload['next_grade'] ?? null)
         <p class="certificate-text">
-            {{ $subject }} está apt{{ $suffix }} a se matricular no <strong>{{ $issuedDocument->payload['next_grade'] }}</strong>.
+            {{ $subject }} está apt{{ $suffix }} a se matricular no <strong>{{ $issuedDocument->payload['next_grade'] }}</strong> no próximo ano letivo.
         </p>
     @endif
 

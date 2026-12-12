@@ -2336,7 +2336,7 @@ class TeacherDiaryTest extends TestCase
             'academicYear' => $year, 'class' => $class, 'enrollment' => $enrollment,
             'issuedDocument' => $issuedDocument, 'letterhead' => PdfLetterhead::make($year->school),
         ])->render();
-        $this->assertStringContainsString('A estudante está apta a se matricular no 2º ano do Ensino Médio.', strip_tags($html));
+        $this->assertStringContainsString('A estudante está apta a se matricular no 2º ano do Ensino Médio no próximo ano letivo.', strip_tags($html));
         $this->assertStringContainsString('CPF 012.345.678-90', $html);
         $this->assertSame('01234567890', $enrollment->student->fresh()->cpf);
         $this->assertSame($enrollment->final_result_status, $enrollment->fresh()->final_result_status);
