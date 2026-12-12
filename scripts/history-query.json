@@ -2,6 +2,7 @@
   "scope": "transfer-certificate-preview",
   "person_id": 0,
   "reference_year": 2026,
-  "school": "domingos",
-  "name_sha256": "80fa083ce9e28d0e3422328b76824cf7ef6bc5e6d55dfa8171840cc5b851f67b"
+  "recent_certificate": true,
+  "name_sha256": "21ca6f707efe555219153443939eff66756f914463f86f443be7a57657e3a672",
+  "short_name_sha256": "0e8f4a8fdd11fff8b061b4a6c1c57dbb705278d947413e7c878f2ffea9e79bdc"
 }

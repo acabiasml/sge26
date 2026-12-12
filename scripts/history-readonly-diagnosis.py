@@ -178,9 +178,15 @@ def main():
         source = source.replace('__NAME_SHA256__', name_hash).replace('__REFERENCE_YEAR__', str(reference_year))
         if scope == 'transfer-certificate-preview':
             school = query.get('school', '')
-            if not re.fullmatch(r'[a-z]{3,30}', school):
+            recent = query.get('recent_certificate') is True
+            short_hash = query.get('short_name_sha256', '')
+            if recent:
+                if school or (short_hash and not re.fullmatch(r'[a-f0-9]{64}', short_hash)):
+                    raise ValueError('Seletores inválidos para o atestado recente.')
+            elif not re.fullmatch(r'[a-z]{3,30}', school):
                 raise ValueError('Informe um trecho do nome da escola para a prévia.')
-            source = source.replace('__SCHOOL__', school)
+            source = source.replace('__SCHOOL__', school).replace('__RECENT__', 'true' if recent else 'false')
+            source = source.replace('__SHORT_HASH__', short_hash if recent else '')
         if scope == 'student-transfer-grades':
             import datetime
             name_words = query.get('name_words', 20)

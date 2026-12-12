@@ -8,6 +8,7 @@ use App\Support\ComponentApprovalCriteria;
 use App\Support\TransferCertificate;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
@@ -16,17 +17,39 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 DB::statement('SET TRANSACTION READ ONLY');
 DB::beginTransaction();
 try {
-    $matches = StudentEnrollment::query()
-        ->whereHas('student', fn ($query) => $query->whereRaw('SHA2(LOWER(TRIM(full_name)), 256) = ?', ['__NAME_SHA256__']))
-        ->whereHas('schoolClass.academicYear', fn ($query) => $query->where('reference_year', __REFERENCE_YEAR__)
-            ->whereHas('school', fn ($school) => $school->where('name', 'like', '%__SCHOOL__%')))
-        ->with(['schoolClass.academicYear.school', 'student', 'courses', 'transferredBy'])
-        ->limit(2)->get();
-    $output = ['matches' => $matches->count()];
+    $query = StudentEnrollment::query()->whereHas('schoolClass.academicYear',
+        fn ($year) => $year->where('reference_year', __REFERENCE_YEAR__));
+    $output = [];
+    if (__RECENT__) {
+        // Sem indicação de escola, restringir a busca a atestados dos últimos sete dias.
+        $recent = IssuedDocument::query()->where('type', 'student-transfer-certificate')
+            ->where('issued_at', '>=', now()->subDays(7))->with('person:id,full_name')
+            ->latest('id')->get(['id', 'person_id', 'payload'])->unique('person_id');
+        $ids = $recent->filter(function ($document) use (&$output) {
+            $name = Str::of($document->person?->full_name ?? '')->ascii()->lower()->squish()->toString();
+            if (hash('sha256', $name) === '__NAME_SHA256__') {
+                return true;
+            }
+            $words = explode(' ', $name);
+            if (count($words) >= 3 && hash('sha256', $words[0].' '.$words[1].' '.end($words)) === '__SHORT_HASH__') {
+                $output['possible_names'][] = $document->person->full_name;
+            }
+
+            return false;
+        })->pluck('payload.enrollment_id');
+        $query->whereKey($ids->filter()->all());
+    } else {
+        $query->whereHas('student', fn ($student) => $student->whereRaw('SHA2(LOWER(TRIM(full_name)), 256) = ?', ['__NAME_SHA256__']))
+            ->whereHas('schoolClass.academicYear.school', fn ($school) => $school->where('name', 'like', '%__SCHOOL__%'));
+    }
+    $matches = $query->with(['schoolClass.academicYear.school', 'student', 'courses', 'transferredBy'])->limit(2)->get();
+    $output['matches'] = $matches->count();
     if ($matches->count() === 1) {
         $enrollment = $matches->sole();
         $class = $enrollment->schoolClass;
         $academicYear = $class->academicYear;
+        $output['school'] = $academicYear->school->name;
+        $output['class'] = $class->name;
         $issuedAt = now();
         $nextGrade = app(TransferCertificate::class)->nextGrade($enrollment, $issuedAt);
         $last = IssuedDocument::query()->where('type', 'student-transfer-certificate')

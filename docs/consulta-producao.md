@@ -106,6 +106,12 @@ O escopo `transfer-certificate-preview` usa os mesmos seletores e exige também
 Apenas uma matrícula correspondente permite gerar a prévia do atestado de
 transferência, sem registro de emissão. O PDF e o caminho para a prévia
 autenticada ficam no relatório criptografado.
+Quando a escola não for conhecida, `recent_certificate: true` substitui `school`
+e restringe a busca ao último atestado de cada pessoa nos últimos sete dias.
+Nesse modo, calcule o hash do nome completo sem acentos, em minúsculas e com
+espaços normalizados. O hash opcional `short_name_sha256` das duas primeiras
+palavras e da última, separadas por espaços, permite conferir somente a grafia
+de nomes divergentes. A prévia exige correspondência completa.
 
 O escopo `student-transfer-grades` usa os mesmos seletores e retorna as notas
 persistidas, datas das avaliações, médias exibidas por bimestre e uma prévia
