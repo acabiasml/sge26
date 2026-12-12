@@ -16,6 +16,15 @@ class Person extends Model
 {
     use Auditable, HasFactory, HasTitleCaseAttributes;
 
+    public function formattedCpf(): string
+    {
+        $digits = preg_replace('/\D/', '', (string) $this->cpf);
+
+        return strlen($digits) === 11
+            ? substr($digits, 0, 3).'.'.substr($digits, 3, 3).'.'.substr($digits, 6, 3).'-'.substr($digits, 9)
+            : ($this->cpf ?: '-');
+    }
+
     protected static function booted(): void
     {
         static::saving(function (Person $person): void {

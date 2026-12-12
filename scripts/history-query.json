@@ -1,6 +1,7 @@
 {
-  "scope": "student-transfer-grades",
+  "scope": "transfer-certificate-preview",
   "person_id": 0,
-  "reference_year": 2025,
-  "name_sha256": "cf756aa0ab28a3d22c52a4fcc30fc9a2e031083fc52ef73e63c81e3ca5f75884"
+  "reference_year": 2026,
+  "school": "domingos",
+  "name_sha256": "224ce0fdeb31c2cf2ae3b24a21933e9f0aa7087fb69b8850c7807cdcffd62c5e"
 }

@@ -101,6 +101,12 @@ cargas registradas no histórico com componentes, aulas semanais, duração da
 hora-aula e períodos das matrizes do ano escolhido. Não emite documento,
 não sincroniza histórico e não grava registros; o relatório segue criptografado.
 
+O escopo `transfer-certificate-preview` usa os mesmos seletores e exige também
+`school` (trecho do nome da escola com 3 a 30 letras minúsculas sem acentos).
+Apenas uma matrícula correspondente permite gerar a prévia do atestado de
+transferência, sem registro de emissão. O PDF e o caminho para a prévia
+autenticada ficam no relatório criptografado.
+
 O escopo `student-transfer-grades` usa os mesmos seletores e retorna as notas
 persistidas, datas das avaliações, médias exibidas por bimestre e uma prévia
 privada da ficha individual. A prévia não registra emissão. Tanto os dados

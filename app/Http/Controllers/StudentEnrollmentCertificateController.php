@@ -16,6 +16,7 @@ use App\Support\PdfLetterhead;
 use App\Support\PdfMetadata;
 use App\Support\SchoolRecordPdf;
 use App\Support\StudentAttendanceCertificateBuilder;
+use App\Support\TransferCertificate;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -134,7 +135,7 @@ class StudentEnrollmentCertificateController extends Controller
         return PdfMetadata::stream($pdf, 'beaba-atestado-frequencia-'.$scope['filename'].'-'.$enrollment->id.'-'.now()->format('Ymd-His').'.pdf');
     }
 
-    public function transfer(Request $request, StudentEnrollment $enrollment): Response|RedirectResponse
+    public function transfer(Request $request, StudentEnrollment $enrollment, TransferCertificate $certificate): Response|RedirectResponse
     {
         [$academicYear, $class] = $this->context($request, $enrollment);
         if (! $request->boolean('confirm_missing_student_cpf')
@@ -159,8 +160,12 @@ class StudentEnrollmentCertificateController extends Controller
             'enrollment_status' => $enrollment->status,
             'transferred_at' => $enrollment->transferred_at?->toDateString(),
         ];
-        return DB::transaction(function () use ($request, $academicYear, $class, $enrollment, $payload): Response {
-            $document = $this->issuedDocument($request, $academicYear, $enrollment, 'student-transfer-certificate', $payload);
+        return DB::transaction(function () use ($request, $academicYear, $class, $enrollment, $payload, $certificate): Response {
+            $issuedAt = now();
+            $payload['next_grade'] = $certificate->nextGrade($enrollment, $issuedAt);
+            $document = $request->routeIs('enrollments.transfer-certificate.preview')
+                ? app(SchoolRecordPdf::class)->draft($request->user(), $academicYear->school, 'student-transfer-certificate', $enrollment->person_id, $payload)
+                : $this->issuedDocument($request, $academicYear, $enrollment, 'student-transfer-certificate', $payload, $issuedAt);
             $pdf = Pdf::loadView('reports.certificates.transfer', [
                 'academicYear' => $academicYear, 'class' => $class, 'enrollment' => $enrollment,
                 'issuedDocument' => $document, 'letterhead' => PdfLetterhead::forEnrollment($enrollment),
@@ -547,7 +552,7 @@ class StudentEnrollmentCertificateController extends Controller
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function issuedDocument(Request $request, AcademicYear $academicYear, StudentEnrollment $enrollment, string $type, array $payload): IssuedDocument
+    private function issuedDocument(Request $request, AcademicYear $academicYear, StudentEnrollment $enrollment, string $type, array $payload, ?CarbonInterface $issuedAt = null): IssuedDocument
     {
         return IssuedDocument::query()->create([
             'uuid' => (string) Str::uuid(),
@@ -561,7 +566,7 @@ class StudentEnrollmentCertificateController extends Controller
                 'school_class_id' => $enrollment->school_class_id,
                 'student_enrollment_id' => $enrollment->id,
             ],
-            'issued_at' => now(),
+            'issued_at' => $issuedAt ?? now(),
         ]);
     }
 

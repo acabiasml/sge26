@@ -2276,6 +2276,7 @@ class TeacherDiaryTest extends TestCase
             'letterhead' => PdfLetterhead::make($year->school),
         ])->render();
         $this->assertStringContainsString('não altera a situação da matrícula nem efetiva a transferência', $certificateBeforeTransfer);
+        $this->assertStringNotContainsString('a se matricular no', $certificateBeforeTransfer);
         $this->assertStringNotContainsString('Data da transferência</th>', $certificateBeforeTransfer);
         $this->assertStringContainsString('SIPE nº 1757/2025', $certificateBeforeTransfer);
         $this->assertStringContainsString('Vigência encerrada em 31/12/2025', $certificateBeforeTransfer);
@@ -2309,6 +2310,88 @@ class TeacherDiaryTest extends TestCase
         $this->assertDatabaseCount('issued_documents', 4);
         $this->assertDatabaseCount('credential_registrations', 0);
         $this->assertDatabaseCount('credential_books', 0);
+    }
+
+    public function test_transfer_certificate_records_next_grade_and_formats_cpf_without_changing_enrollment(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-19 00:00', 'America/Cuiaba'));
+        [, $year, $class, $component, $period, $enrollment] = $this->diaryScenario(['passing_points' => 6]);
+        $component->course->update(['modality' => AcademicCourse::MODALITY_REGULAR]);
+        $enrollment->student->update(['cpf' => '01234567890', 'school_gender' => 'Feminino']);
+        $enrollment->periodConvalidations()->create([
+            'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
+            'score' => 7, 'source_school' => 'Escola de origem', 'attendance_lessons' => 20, 'attendance_absences' => 1,
+        ]);
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'gestao-proxima-serie@ctjj.org');
+        $this->actingAs($manager)->get(route('enrollments.transfer-certificate.preview', $enrollment))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertDatabaseCount('issued_documents', 0);
+        $this->get(route('enrollments.transfer-certificate.pdf', $enrollment))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        $issuedDocument = IssuedDocument::query()->where('type', 'student-transfer-certificate')->sole();
+        $this->assertSame('2º ano do Ensino Médio', $issuedDocument->payload['next_grade']);
+        $html = view('reports.certificates.transfer', [
+            'academicYear' => $year, 'class' => $class, 'enrollment' => $enrollment,
+            'issuedDocument' => $issuedDocument, 'letterhead' => PdfLetterhead::make($year->school),
+        ])->render();
+        $this->assertStringContainsString('A estudante está apta a se matricular no 2º ano do Ensino Médio.', strip_tags($html));
+        $this->assertStringContainsString('CPF 012.345.678-90', $html);
+        $this->assertSame('01234567890', $enrollment->student->fresh()->cpf);
+        $this->assertSame($enrollment->final_result_status, $enrollment->fresh()->final_result_status);
+        $this->assertTrue($enrollment->fresh()->isActive());
+        $this->assertSame('012.345.678-90', (new Person(['cpf' => '012.345.678-90']))->formattedCpf());
+        $this->assertSame('-', (new Person)->formattedCpf());
+    }
+
+    public function test_transfer_certificate_uses_local_calendar_and_only_recognized_next_grades(): void
+    {
+        [, , , $component, $period, $enrollment] = $this->diaryScenario(['passing_points' => 6]);
+        $enrollment->periodConvalidations()->create([
+            'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
+            'score' => 8, 'source_school' => 'Escola de origem', 'attendance_lessons' => 20, 'attendance_absences' => 1,
+        ]);
+        $certificate = app(\App\Support\TransferCertificate::class);
+        foreach (['2026-11-18 23:59', '2026-12-18 00:00', '2026-12-19 12:00'] as $date) {
+            $this->assertNull($certificate->nextGrade($enrollment, Carbon::parse($date, 'America/Cuiaba')->utc()));
+        }
+
+        $issuedAt = Carbon::parse('2026-12-17 23:59', 'America/Cuiaba')->utc();
+        foreach ([
+            [AcademicCourse::STAGE_ELEMENTARY, '6º Ano', '7º ano do Ensino Fundamental'],
+            [AcademicCourse::STAGE_ELEMENTARY, '8º Ano', '9º ano do Ensino Fundamental'],
+            [AcademicCourse::STAGE_ELEMENTARY, '9º Ano', '1º ano do Ensino Médio'],
+            [AcademicCourse::STAGE_HIGH_SCHOOL, '2ª Série', '3º ano do Ensino Médio'],
+            [AcademicCourse::STAGE_HIGH_SCHOOL, '3º Ano', null],
+            [AcademicCourse::STAGE_TECHNICAL, '1º Ano', null],
+        ] as [$stage, $name, $next]) {
+            $component->course->update(compact('stage', 'name'));
+            $this->assertSame($next, $certificate->nextGrade($enrollment->fresh(), $issuedAt), $name);
+        }
+    }
+
+    public function test_transfer_certificate_requires_complete_grades_and_approval_even_after_transfer(): void
+    {
+        [, $year, , $component, $period, $enrollment] = $this->diaryScenario(['passing_points' => 10]);
+        $last = $year->periods()->create(['name' => '2º Bimestre', 'position' => 2,
+            'starts_at' => '2026-04-11', 'ends_at' => '2026-12-18']);
+        $enrollment->update(['final_result_status' => StudentEnrollment::FINAL_APPROVED]);
+        $data = ['curriculum_component_id' => $component->id, 'source_school' => 'Escola de origem',
+            'attendance_lessons' => 20, 'attendance_absences' => 0];
+        $first = $enrollment->periodConvalidations()->create(['academic_period_id' => $period->id, 'score' => 10] + $data);
+        $certificate = app(\App\Support\TransferCertificate::class);
+        $date = Carbon::parse('2026-12-12 12:00');
+        $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
+        $first->update(['score' => 4]);
+        $second = $enrollment->periodConvalidations()->create(['academic_period_id' => $last->id, 'score' => 4] + $data);
+        $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
+        $second->update(['score' => 8, 'attendance_absences' => 18]);
+        $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
+        $second->update(['attendance_absences' => 0]);
+        $enrollment->update(['status' => StudentEnrollment::STATUS_TRANSFERRED, 'transferred_at' => '2026-12-11',
+            'final_result_status' => StudentEnrollment::FINAL_TRANSFERRED]);
+        $this->assertSame('2º ano do Ensino Médio', $certificate->nextGrade($enrollment->fresh(), $date));
+        $this->assertSame(StudentEnrollment::FINAL_TRANSFERRED, $enrollment->fresh()->final_result_status);
     }
 
     public function test_transfer_certificate_can_confirm_missing_student_cpf_without_a_book(): void

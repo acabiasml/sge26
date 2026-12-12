@@ -376,6 +376,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function (): void {
     Route::get('matriculas/{enrollment}/declaracao-conclusao-pdf', [StudentEnrollmentCertificateController::class, 'completionDeclaration'])->name('enrollments.completion-declaration.pdf');
     Route::get('matriculas/{enrollment}/atestado-frequencia-pdf', [StudentEnrollmentCertificateController::class, 'attendance'])->name('enrollments.attendance-certificate.pdf');
     Route::get('matriculas/{enrollment}/atestado-transferencia-pdf', [StudentEnrollmentCertificateController::class, 'transfer'])->name('enrollments.transfer-certificate.pdf');
+    Route::get('matriculas/{enrollment}/atestado-transferencia-previa', [StudentEnrollmentCertificateController::class, 'transfer'])->name('enrollments.transfer-certificate.preview');
     Route::match(['get', 'post'], 'matriculas/{enrollment}/atestado-transferencia', [StudentEnrollmentCertificateController::class, 'transfer']);
     Route::get('matriculas/{enrollment}/certificado-ensino-medio', [StudentEnrollmentCertificateController::class, 'highSchoolCertificate'])->name('enrollments.high-school-certificate.prepare');
     Route::post('matriculas/{enrollment}/certificado-ensino-medio', [StudentEnrollmentCertificateController::class, 'highSchoolCertificate'])->name('enrollments.high-school-certificate.register');

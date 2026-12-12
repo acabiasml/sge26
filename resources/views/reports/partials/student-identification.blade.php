@@ -17,10 +17,7 @@
         ])->filter()->join(' - '),
         $identityStudent->postal_code ? 'CEP '.$identityStudent->postal_code : null,
     ])->filter()->join(', ');
-    $identityCpfDigits = preg_replace('/\D/', '', (string) $identityStudent->cpf);
-    $identityCpf = strlen($identityCpfDigits) === 11
-        ? substr($identityCpfDigits, 0, 3).'.'.substr($identityCpfDigits, 3, 3).'.'.substr($identityCpfDigits, 6, 3).'-'.substr($identityCpfDigits, 9, 2)
-        : ($identityStudent->cpf ?: '-');
+    $identityCpf = $identityStudent->formattedCpf();
     $identitySpans = ['CPF' => 2, 'Naturalidade' => 4, 'Ano letivo' => 2, 'Turma e etapa' => 4];
     $identityFields = $bulletinIdentity
         ? [

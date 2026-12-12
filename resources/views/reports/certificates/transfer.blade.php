@@ -20,6 +20,11 @@
 <body>
     @php
         $student = $enrollment->student;
+        [$subject, $suffix] = match (\App\Support\SchoolGender::fromRecordedValue($student?->school_gender)) {
+            \App\Support\SchoolGender::Feminine => ['A estudante', 'a'],
+            \App\Support\SchoolGender::Masculine => ['O estudante', 'o'],
+            default => ['O(A) estudante', 'o(a)'],
+        };
         $courses = $enrollment->courses->pluck('name')->join(' + ') ?: '-';
         $stages = \App\Support\AcademicContextLabel::stages($enrollment->courses);
         $stageHeading = \App\Support\AcademicContextLabel::stageHeading($enrollment->courses);
@@ -34,12 +39,18 @@
 
     <p class="certificate-text">
         Atestamos, para fins de transferência escolar, que <strong>{{ $student?->full_name }}</strong>,
-        CPF {{ $student?->cpf ?: '-' }}, filho(a) de {{ $student?->mother_name ?: '-' }},
-        {{ $enrollment->isActive() ? 'encontra-se matriculado(a)' : 'esteve matriculado(a)' }} nesta instituição no ano letivo <strong>{{ $academicYear->referenceYearsLabel() }}</strong>,
+        CPF {{ $student?->formattedCpf() ?? '-' }}, filh{{ $suffix }} de {{ $student?->mother_name ?: '-' }},
+        {{ $enrollment->isActive() ? 'encontra-se' : 'esteve' }} matriculad{{ $suffix }} nesta instituição no ano letivo <strong>{{ $academicYear->referenceYearsLabel() }}</strong>,
         na turma <strong>{{ $class->name }}</strong>, {{ mb_strtolower($stageHeading) }} <strong>{{ $stages }}</strong>, vinculada à(s) matriz(es)
         <strong>{{ $courses }}</strong>, com matrícula registrada em
         <strong>{{ $enrollment->enrolled_at?->format('d/m/Y') ?? '-' }}</strong>.
     </p>
+
+    @if ($issuedDocument->payload['next_grade'] ?? null)
+        <p class="certificate-text">
+            {{ $subject }} está apt{{ $suffix }} a se matricular no <strong>{{ $issuedDocument->payload['next_grade'] }}</strong>.
+        </p>
+    @endif
 
     <p class="certificate-text">
         @if ($enrollment->status === \App\Models\StudentEnrollment::STATUS_TRANSFERRED && $enrollment->transferred_at)

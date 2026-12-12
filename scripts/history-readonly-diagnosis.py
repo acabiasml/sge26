@@ -60,6 +60,7 @@ def main():
                'high-school-diversified': 'scripts/high-school-diversified-query.php.stub',
                'history-catalog-classification': 'scripts/history-catalog-classification-query.php.stub',
                'student-workload': 'scripts/student-workload-query.php.stub',
+               'transfer-certificate-preview': 'scripts/transfer-certificate-preview.php.stub',
                'student-transfer-grades': 'scripts/student-transfer-grades-query.php.stub',
                'class-diary-reconciliation': 'scripts/class-diary-reconciliation-query.php.stub',
                'history-issuance': 'scripts/history-issuance-query.php.stub',
@@ -169,12 +170,17 @@ def main():
         if person_id <= 0 or type(reference_year) is not int or not 1900 <= reference_year <= 2100:
             raise ValueError('Estudante ou ano inválido para conferir a rematrícula.')
         source = source.replace('__REFERENCE_YEAR__', str(reference_year))
-    if scope in ('student-workload', 'student-transfer-grades'):
+    if scope in ('student-workload', 'student-transfer-grades', 'transfer-certificate-preview'):
         name_hash = query.get('name_sha256', '')
         reference_year = query.get('reference_year')
         if not re.fullmatch(r'[0-9a-f]{64}', name_hash) or type(reference_year) is not int or not 1900 <= reference_year <= 2100:
             raise ValueError('Seletor de estudante ou ano inválido.')
         source = source.replace('__NAME_SHA256__', name_hash).replace('__REFERENCE_YEAR__', str(reference_year))
+        if scope == 'transfer-certificate-preview':
+            school = query.get('school', '')
+            if not re.fullmatch(r'[a-z]{3,30}', school):
+                raise ValueError('Informe um trecho do nome da escola para a prévia.')
+            source = source.replace('__SCHOOL__', school)
         if scope == 'student-transfer-grades':
             import datetime
             name_words = query.get('name_words', 20)

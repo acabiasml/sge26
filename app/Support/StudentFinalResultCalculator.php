@@ -46,7 +46,15 @@ class StudentFinalResultCalculator
             ]];
         }
 
-        $report = $this->reportCardBuilder->build($enrollment);
+        return $this->calculateFromReport($this->reportCardBuilder->build($enrollment), $useFinalRounding);
+    }
+
+    /**
+     * @param  array<string, mixed>  $report
+     * @return array{status: string, details: array<string, mixed>}
+     */
+    public function calculateFromReport(array $report, bool $useFinalRounding = true): array
+    {
         $academicYear = $report['academicYear'];
         $school = $academicYear->school;
         $passingPoints = (float) $report['passingPoints'];

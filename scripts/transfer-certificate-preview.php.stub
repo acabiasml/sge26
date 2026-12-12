@@ -1,0 +1,47 @@
+<?php
+
+use App\Models\IssuedDocument;
+use App\Models\StudentEnrollment;
+use App\Support\PdfLetterhead;
+use App\Support\TransferCertificate;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\DB;
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+DB::statement('SET TRANSACTION READ ONLY');
+DB::beginTransaction();
+try {
+    $matches = StudentEnrollment::query()
+        ->whereHas('student', fn ($query) => $query->whereRaw('SHA2(LOWER(TRIM(full_name)), 256) = ?', ['__NAME_SHA256__']))
+        ->whereHas('schoolClass.academicYear', fn ($query) => $query->where('reference_year', __REFERENCE_YEAR__)
+            ->whereHas('school', fn ($school) => $school->where('name', 'like', '%__SCHOOL__%')))
+        ->with(['schoolClass.academicYear.school', 'student', 'courses', 'transferredBy'])
+        ->limit(2)->get();
+    $output = ['matches' => $matches->count()];
+    if ($matches->count() === 1) {
+        $enrollment = $matches->sole();
+        $class = $enrollment->schoolClass;
+        $academicYear = $class->academicYear;
+        $issuedAt = now();
+        $nextGrade = app(TransferCertificate::class)->nextGrade($enrollment, $issuedAt);
+        $issuedDocument = new IssuedDocument([
+            'issued_at' => $issuedAt, 'payload' => ['is_draft' => true, 'next_grade' => $nextGrade],
+        ]);
+        $issuedDocument->setRelation('issuedBy', null);
+        $letterhead = PdfLetterhead::forEnrollment($enrollment);
+        $pdf = Pdf::loadView('reports.certificates.transfer', compact('academicYear', 'class', 'enrollment', 'issuedDocument', 'letterhead'))
+            ->setPaper('a4', 'portrait');
+        $output += [
+            'preview_path' => route('enrollments.transfer-certificate.preview', $enrollment, false),
+            'ends_at' => $academicYear->ends_at?->toDateString(),
+            'next_grade' => $nextGrade,
+            'pdf_preview_base64' => base64_encode($pdf->output()),
+        ];
+    }
+    echo json_encode($output, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} finally {
+    DB::rollBack();
+}
