@@ -29,10 +29,27 @@ try {
         $academicYear = $class->academicYear;
         $issuedAt = now();
         $nextGrade = app(TransferCertificate::class)->nextGrade($enrollment, $issuedAt);
+        $last = IssuedDocument::query()->where('type', 'student-transfer-certificate')
+            ->where('person_id', $enrollment->person_id)->where('school_id', $academicYear->school_id)
+            ->where('payload->enrollment_id', $enrollment->id)->latest('id')->first();
+        $output['last_certificate'] = $last ? [
+            'issued_at' => $last->issued_at?->timezone('America/Cuiaba')->toDateTimeString(),
+            'next_grade' => $last->payload['next_grade'] ?? null,
+            'evaluated' => array_key_exists('next_grade', $last->payload),
+        ] : null;
         if ($nextGrade === null) {
             $report = app(TransferCertificate::class)->academicReport($enrollment);
             $result = app(StudentFinalResultCalculator::class)->calculateFromReport($report);
             $output['academic_status'] = $result['status'];
+            $output['reason'] = $result['details']['reason'];
+            $output['attendance'] = $report['annualAttendance']['percentage'] ?? null;
+            $output['minimum_attendance'] = $report['minimumAttendance'];
+            $output['below_target'] = $report['annualComponents']
+                ->filter(fn ($item) => $item['total_periods'] > 0
+                    && ! ComponentApprovalCriteria::evaluate($item, $report['passingPoints'])['passed'])
+                ->map(fn ($item) => ['name' => $item['component']->name, 'points' => $item['points'],
+                    'target' => ComponentApprovalCriteria::evaluate($item, $report['passingPoints'])['target'],
+                    'final_average' => ComponentApprovalCriteria::finalAverage($item)])->values();
             $output['missing_attendance'] = $report['annualAttendance']['percentage'] === null;
             $output['pending'] = $report['periodReports']->map(fn ($period) => [
                 'period' => $period['period']->name,
@@ -41,6 +58,12 @@ try {
                         'name' => $item['component']->name,
                         'completed' => $item['average']['completed_assessments'],
                         'expected' => $item['average']['total_assessments'],
+                        'assessments' => $item['assessments']->reject(fn ($test) => $test->is_recovery)
+                            ->map(fn ($test) => ['title' => $test->title, 'graded' => $test->results->whereNotNull('score')->isNotEmpty(),
+                                'legacy_source' => $test->legacy_source, 'source' => $test->legacy_metadata['source'] ?? null,
+                                'legacy_id' => $test->legacy_id, 'rule' => $test->school_assessment_rule_id])->values(),
+                        'component_legacy_id' => $item['component']->legacy_id,
+                        'period_legacy_id' => $item['period']->legacy_id,
                     ])->values(),
             ])->filter(fn ($period) => $period['components']->isNotEmpty())->values();
         }
