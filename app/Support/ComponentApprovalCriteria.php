@@ -41,8 +41,7 @@ final class ComponentApprovalCriteria
         $periods = $summary['periods']->keyBy('period.id');
         $ended = $periods->filter(fn (array $item): bool => $item['period']->ends_at !== null
             && $item['period']->ends_at->toDateString() < $today);
-        $complete = $ended->filter(fn (array $item): bool => $item['average']['value'] !== null
-            && ($item['average']['complete'] || self::hasImportedPeriodAverage($item, $summary['component'])));
+        $complete = $ended->filter(fn (array $item): bool => self::hasCompletePeriodGrade($item, $summary['component']));
         $provisional = $periods->diffKeys($ended)->whereNotNull('average.value');
         $counted = $complete->union($provisional);
         $criteria = self::evaluate(array_replace($summary, [
@@ -67,6 +66,13 @@ final class ComponentApprovalCriteria
             },
         ];
     }
+
+    public static function hasCompletePeriodGrade(array $item, CurriculumComponent $component): bool
+    {
+        return $item['average']['value'] !== null
+            && ($item['average']['complete'] || self::hasImportedPeriodAverage($item, $component));
+    }
+
     private static function hasImportedPeriodAverage(array $item, CurriculumComponent $component): bool
     {
         if (($item['average']['completed_assessments'] ?? 0) !== 1) {

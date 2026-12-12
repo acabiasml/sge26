@@ -4,7 +4,7 @@ use App\Models\IssuedDocument;
 use App\Models\StudentEnrollment;
 use App\Support\PdfLetterhead;
 use App\Support\StudentFinalResultCalculator;
-use App\Support\StudentReportCardBuilder;
+use App\Support\ComponentApprovalCriteria;
 use App\Support\TransferCertificate;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
@@ -30,13 +30,13 @@ try {
         $issuedAt = now();
         $nextGrade = app(TransferCertificate::class)->nextGrade($enrollment, $issuedAt);
         if ($nextGrade === null) {
-            $report = app(StudentReportCardBuilder::class)->build($enrollment);
+            $report = app(TransferCertificate::class)->academicReport($enrollment);
             $result = app(StudentFinalResultCalculator::class)->calculateFromReport($report);
             $output['academic_status'] = $result['status'];
             $output['missing_attendance'] = $report['annualAttendance']['percentage'] === null;
             $output['pending'] = $report['periodReports']->map(fn ($period) => [
                 'period' => $period['period']->name,
-                'components' => $period['components']->reject(fn ($item) => $item['average']['complete'])
+                'components' => $period['components']->reject(fn ($item) => ComponentApprovalCriteria::hasCompletePeriodGrade($item, $item['component']))
                     ->map(fn ($item) => [
                         'name' => $item['component']->name,
                         'completed' => $item['average']['completed_assessments'],

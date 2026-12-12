@@ -146,6 +146,31 @@ class TechnicalComponentApprovalTest extends TestCase
         $this->assertSame('Notas pendentes', $progress['status']);
     }
 
+    public function test_transfer_certificate_counts_an_imported_period_average_but_never_a_partial_grade(): void
+    {
+        [$enrollment, , $technicalResult] = $this->scenario();
+        $course = $enrollment->courses()->sole();
+        $course->update(['name' => '1º Ano']);
+        $component = $course->components()->sole();
+        $first = $enrollment->schoolClass->academicYear->periods()->orderBy('position')->first();
+        $assessment = DiaryAssessment::where('curriculum_component_id', $component->id)
+            ->where('academic_period_id', $first->id)->sole();
+        DiaryAssessment::create([
+            'school_class_id' => $enrollment->school_class_id, 'curriculum_component_id' => $component->id,
+            'academic_period_id' => $first->id, 'title' => 'Avaliação adicional em branco',
+        ]);
+        $certificate = app(\App\Support\TransferCertificate::class);
+        $date = \Illuminate\Support\Carbon::parse('2025-12-10 12:00');
+        $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
+        $component->update(['legacy_source' => 'lar', 'legacy_id' => 17]);
+        $first->update(['legacy_source' => 'lar', 'legacy_id' => 23]);
+        $assessment->update(['legacy_source' => 'lar', 'legacy_id' => 1700023]);
+        $this->assertSame('2º ano do Ensino Médio', $certificate->nextGrade($enrollment->fresh(), $date));
+        $this->assertSame('pendente', app(StudentFinalResultCalculator::class)->calculate($enrollment->fresh())['status']);
+        $technicalResult->update(['score' => 5]);
+        $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
+    }
+
     public function test_inactive_component_is_removed_from_matrix_totals_and_reports_while_source_results_remain(): void
     {
         [$enrollment, $technical, $result] = $this->scenario();

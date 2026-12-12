@@ -37,12 +37,28 @@ final class TransferCertificate
         }
 
         // A transferência encerra o vínculo, mas não substitui a análise das notas e da frequência.
-        $report = $this->reports->build($enrollment);
+        $report = $this->academicReport($enrollment);
         if (! $report['annualComponents']->contains(fn (array $item): bool => $item['component']->academic_course_id === $course->id)
             || $this->results->calculateFromReport($report)['status'] !== StudentEnrollment::FINAL_APPROVED) {
             return null;
         }
 
         return $grade === 9 ? '1º ano do Ensino Médio' : ($grade + 1).'º ano do '.$course->stageLabel();
+    }
+
+    /** @return array<string, mixed> */
+    public function academicReport(StudentEnrollment $enrollment): array
+    {
+        $report = $this->reports->build($enrollment);
+        // Como no panorama, uma média bimestral importada já representa o período inteiro.
+        $report['annualComponents'] = $report['annualComponents']->map(function (array $summary): array {
+            $summary['complete_periods'] = $summary['periods']->filter(
+                fn (array $item): bool => ComponentApprovalCriteria::hasCompletePeriodGrade($item, $summary['component'])
+            )->count();
+
+            return $summary;
+        });
+
+        return $report;
     }
 }
