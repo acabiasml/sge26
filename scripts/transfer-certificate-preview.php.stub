@@ -92,7 +92,9 @@ try {
     $relations = ['schoolClass.academicYear.school', 'student', 'courses', 'transferredBy'];
     if ($selectors !== null) {
         $digest = fn (string $value) => hash('sha256', '__SALT__/'.$value);
-        $ids = $possible = [];
+        $ids = $possible = $recentNames = [];
+        $recentIds = IssuedDocument::query()->where('type', 'student-transfer-certificate')
+            ->where('issued_at', '>=', now()->subDays(7))->pluck('person_id')->flip();
         $people = Person::query()->whereHas('studentEnrollments.schoolClass.academicYear',
             fn ($year) => $year->where('reference_year', __REFERENCE_YEAR__))->select(['id', 'full_name']);
         foreach ($people->cursor() as $person) {
@@ -102,11 +104,15 @@ try {
             $full = $digest($name);
             $short = $digest($first.' '.end($words));
             $prefix = $digest($first);
+            $recentName = $digest(substr($words[0], 0, 4).' '.end($words));
             foreach ($selectors as $index => $selector) {
                 if ($selector[0] === $full) {
                     $ids[$index][] = $person->id;
                 } elseif ($selector[1] === $short || $selector[2] === $prefix) {
                     $possible[$index][] = $person->full_name;
+                }
+                if (($selector[3] ?? null) === $recentName && $recentIds->has($person->id)) {
+                    $recentNames[$index][] = $person->full_name;
                 }
             }
         }
@@ -114,7 +120,7 @@ try {
         foreach ($selectors as $index => $selector) {
             $peopleIds = $ids[$index] ?? [];
             if (count($peopleIds) !== 1) {
-                $options = $possible[$index] ?? [];
+                $options = $recentNames[$index] ?? $possible[$index] ?? [];
                 $output[] = ['matches' => count($peopleIds), 'possible_name' => count($options) === 1 ? $options[0] : null];
                 continue;
             }

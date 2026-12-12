@@ -50,6 +50,7 @@ final class TransferCertificate
     public function academicReport(StudentEnrollment $enrollment): array
     {
         $report = $this->reports->build($enrollment);
+        // Filtre apenas as notas do atestado, preservando a frequência anual da matrícula.
         // Como no panorama, uma média bimestral importada já representa o período inteiro.
         $report['annualComponents'] = $report['annualComponents']->map(function (array $summary): array {
             $summary['complete_periods'] = $summary['periods']->filter(
@@ -57,7 +58,8 @@ final class TransferCertificate
             )->count();
 
             return $summary;
-        });
+        })->filter(fn (array $summary): bool => $summary['total_periods'] > 0
+            && $summary['complete_periods'] === $summary['total_periods'])->values();
 
         return $report;
     }

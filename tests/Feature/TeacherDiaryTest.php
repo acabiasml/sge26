@@ -2318,6 +2318,7 @@ class TeacherDiaryTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-19 00:00', 'America/Cuiaba'));
         [, $year, $class, $component, $period, $enrollment] = $this->diaryScenario(['passing_points' => 6]);
         $component->course->update(['modality' => AcademicCourse::MODALITY_REGULAR]);
+        $component->course->components()->create(['name' => 'Arte', 'weekly_lessons' => 1, 'active' => true]);
         $enrollment->student->update(['cpf' => '01234567890', 'school_gender' => 'Feminino']);
         $enrollment->periodConvalidations()->create([
             'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
@@ -2368,6 +2369,7 @@ class TeacherDiaryTest extends TestCase
         foreach ([
             [AcademicCourse::STAGE_ELEMENTARY, '6º Ano', '7º ano do Ensino Fundamental'],
             [AcademicCourse::STAGE_ELEMENTARY, '8º Ano', '9º ano do Ensino Fundamental'],
+            [AcademicCourse::STAGE_ELEMENTARY, '8° Ano', '9º ano do Ensino Fundamental'],
             [AcademicCourse::STAGE_ELEMENTARY, '9º Ano', '1º ano do Ensino Médio'],
             [AcademicCourse::STAGE_HIGH_SCHOOL, '2ª Série', '3º ano do Ensino Médio'],
             [AcademicCourse::STAGE_HIGH_SCHOOL, '3º Ano', null],
@@ -2378,7 +2380,35 @@ class TeacherDiaryTest extends TestCase
         }
     }
 
-    public function test_transfer_certificate_requires_complete_grades_and_approval_even_after_transfer(): void
+    public function test_transfer_certificate_only_evaluates_complete_components_without_changing_annual_closure(): void
+    {
+        [, $year, , $math, $first, $enrollment] = $this->diaryScenario(['passing_points' => 10]);
+        $last = $year->periods()->create(['name' => '2º Bimestre', 'position' => 2,
+            'starts_at' => '2026-04-11', 'ends_at' => '2026-12-18']);
+        $art = $math->course->components()->create(['name' => 'Arte', 'weekly_lessons' => 1, 'active' => true]);
+        $record = fn ($subject, $period, $score) => $enrollment->periodConvalidations()->create([
+            'academic_period_id' => $period->id, 'curriculum_component_id' => $subject->id,
+            'source_school' => 'Escola de origem', 'score' => $score,
+            'attendance_lessons' => 20, 'attendance_absences' => 0,
+        ]);
+        $record($math, $first, 10);
+        $record($art, $first, 1);
+        $certificate = app(\App\Support\TransferCertificate::class);
+        $date = Carbon::parse('2026-12-12 12:00');
+        $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
+
+        $record($math, $last, 6);
+        $this->assertSame([$math->id], $certificate->academicReport($enrollment->fresh())['annualComponents']->pluck('component.id')->all());
+        $this->assertSame('2º ano do Ensino Médio', $certificate->nextGrade($enrollment->fresh(), $date));
+        $this->assertSame(StudentEnrollment::FINAL_PENDING, app(\App\Support\StudentFinalResultCalculator::class)->calculate($enrollment->fresh())['status']);
+
+        $finalArt = $record($art, $last, 0);
+        $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
+        $finalArt->update(['score' => 9]);
+        $this->assertSame('2º ano do Ensino Médio', $certificate->nextGrade($enrollment->fresh(), $date));
+    }
+
+    public function test_transfer_certificate_requires_a_complete_component_and_approval_even_after_transfer(): void
     {
         [, $year, , $component, $period, $enrollment] = $this->diaryScenario(['passing_points' => 10]);
         $last = $year->periods()->create(['name' => '2º Bimestre', 'position' => 2,

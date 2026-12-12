@@ -119,7 +119,10 @@ linha contém três SHA-256 de `salt/texto`, com texto em minúsculas sem acento
 e espaços normalizados, na ordem nome completo, duas primeiras palavras mais
 a última, duas primeiras palavras. Só o nome completo único permite consultar
 as matrículas. Em caso de divergência, os outros dois seletores permitem
-conferir a grafia de um único candidato. A comparação retorna os critérios
+conferir a grafia de um único candidato. Um quarto hash opcional (quatro
+primeiras letras do primeiro nome, espaço e último sobrenome) limita essa
+conferência de grafia a atestados dos últimos sete dias quando há correspondência.
+A comparação retorna os critérios
 e a presença da frase no modelo, sem exportar PDFs ou CPFs.
 
 O escopo `student-transfer-grades` usa os mesmos seletores e retorna as notas

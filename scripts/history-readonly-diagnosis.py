@@ -178,7 +178,7 @@ def main():
             salt = query.get('salt', '')
             if (not isinstance(students, list) or not 1 <= len(students) <= 12
                     or not re.fullmatch(r'[a-f0-9]{32}', salt)
-                    or any(not isinstance(row, list) or len(row) != 3
+                    or any(not isinstance(row, list) or len(row) not in (3, 4)
                            or any(not isinstance(h, str) or not re.fullmatch(r'[a-f0-9]{64}', h) for h in row)
                            for row in students)):
                 raise ValueError('Seleção inválida para comparar atestados.')
