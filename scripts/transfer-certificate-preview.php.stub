@@ -36,7 +36,8 @@ try {
             'next_grade' => $last->payload['next_grade'] ?? null,
             'evaluated' => array_key_exists('next_grade', $last->payload),
         ] : null;
-        if ($nextGrade === null) {
+        // A comparação informa também quais componentes ficaram fora da análise.
+        if (! $withPdf || $nextGrade === null) {
             $report = app(TransferCertificate::class)->academicReport($enrollment);
             $result = app(StudentFinalResultCalculator::class)->calculateFromReport($report);
             $output['academic_status'] = $result['status'];
