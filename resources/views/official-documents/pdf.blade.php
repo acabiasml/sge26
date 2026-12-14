@@ -3,11 +3,13 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { size: A4 {{ $officialDocument->orientation }}; margin: {{ $contentTopMargin ?? 150 }}px 24px 106px; }
+        @page { size: A4 {{ $officialDocument->orientation }}; margin: {{ $contentTopMargin ?? 150 }}px 24px 80px; }
         body { font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; color: #2f241f; font-size: 12pt; line-height: {{ number_format((float) $officialDocument->line_spacing, 2, '.', '') }}; }
         @include('reports.partials.letterhead-styles')
         .letterhead-repeat { top: -{{ ($contentTopMargin ?? 150) - 16 }}px; }
-        .document-footer { bottom: -90px !important; }
+        .document-footer { bottom: -68px !important; padding-top: 3px; }
+        .document-footer-layout .document-footer-qr { height: 56px; }
+        .document-footer-qr img { width: 56px; height: 56px; }
         .document-footer-layout .document-footer-qr,
         .document-footer-layout .document-footer-balance { width: 14%; }
         .document-footer-layout .document-footer-text { width: 72%; }
