@@ -225,22 +225,31 @@ class AdminScreensTest extends TestCase
         $this->get(route('official-documents.reissue', $document))->assertOk()->assertContent($bytes);
     }
 
-    public function test_long_official_document_keeps_content_below_wrapped_letterhead_on_every_page(): void
+    public function test_long_official_document_keeps_three_footer_lines_clear_of_body_and_pagination_on_every_page(): void
     {
         $document = new OfficialDocument(['title' => str_repeat('Título extenso do documento ', 7), 'orientation' => 'portrait', 'line_spacing' => 1.5,
             'content_html' => str_repeat('<p>CONTEUDO Texto para verificar a separação entre o cabeçalho e o corpo do documento.</p>', 90)]);
-        $issued = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'PREVIA']);
+        $issued = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'BEABA-TEST-ABCD-1234']);
         $issued->setRelation('issuedBy', null);
         foreach (['portrait', 'landscape'] as $orientation) {
             $document->orientation = $orientation;
             $pdf = app(OfficialDocumentPdf::class)->make([
                 'officialDocument' => $document, 'issuedDocument' => $issued,
                 'verificationUrl' => 'https://ctjj.org/sge/documentos/verificar/PREVIA',
-                'letterhead' => ['lines' => ['Centro Técnico Juvenil de Jarudore', 'Certificação institucional', 'Escola de teste', 'CNPJ e endereço', 'Credenciamento e autorização']],
+                'letterhead' => [
+                    'lines' => ['Centro Técnico Juvenil de Jarudore', 'Certificação institucional', 'Escola de teste', 'CNPJ e endereço', 'Credenciamento e autorização'],
+                    'footer_lines' => [
+                        'Tel.: (66) 99999-9999 | E-mail: secretaria@escola.example | Site: https://escola.example',
+                        'Endereço: '.str_repeat('Rua de teste com endereço extenso ', 4).'CEP 78000-000',
+                    ],
+                ],
             ]);
             $headers = [];
             $bodies = [];
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$headers, &$bodies): void {
+            $bottoms = [];
+            $footers = [];
+            $lines = [];
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$headers, &$bodies, &$bottoms, &$footers, &$lines): void {
                 $node = $frame->get_node();
                 $box = $frame->get_border_box();
                 $page = $canvas->get_page_number();
@@ -248,16 +257,72 @@ class AdminScreensTest extends TestCase
                     $headers[$page] = $box['y'] + $box['h'];
                 }
                 if ($node->nodeType === XML_TEXT_NODE && str_starts_with($node->nodeValue, 'CONTEUDO')) {
+                    $bottoms[$page] = max($bottoms[$page] ?? 0, $box['y'] + $box['h']);
                     $bodies[$page] = min($bodies[$page] ?? PHP_FLOAT_MAX, $box['y']);
+                }
+                if ($node instanceof \DOMElement && $node->tagName === 'footer') {
+                    $footers[$page] = $box['y'];
+                }
+                if ($node->nodeType === XML_TEXT_NODE && $node->parentNode instanceof \DOMElement
+                    && str_starts_with($node->parentNode->getAttribute('class'), 'document-footer-')
+                    && trim($node->nodeValue) !== '') {
+                    $lines[$page][] = $box['y'];
+                    $this->assertGreaterThan(80, $box['x']);
+                    $this->assertLessThan($canvas->get_width() - 85, $box['x'] + $box['w']);
                 }
             }]]);
             $this->assertStringStartsWith('%PDF-', $pdf->output());
             $this->assertGreaterThan(1, count($bodies));
             foreach ($bodies as $page => $top) {
                 $this->assertArrayHasKey($page, $headers);
+                $this->assertCount(3, array_unique($lines[$page]));
+                $this->assertGreaterThan($bottoms[$page] + 5, $footers[$page]);
                 $this->assertGreaterThan($headers[$page] + 5, $top, 'Conteúdo sobreposto ao cabeçalho na página '.$page);
             }
         }
+    }
+
+    public function test_minutes_footer_repair_replaces_only_the_unsigned_file_at_the_same_url(): void
+    {
+        Storage::fake('local');
+        $school = School::query()->create($this->officialSchoolData());
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $school->id, 'ata@escola.example');
+        $uuid = (string) Str::uuid();
+        $path = 'issued-documents/'.$uuid.'.pdf';
+        $issued = IssuedDocument::query()->create([
+            'uuid' => $uuid, 'verification_code' => 'BEABA-TEST-ABCD-1234', 'file_path' => $path,
+            'type' => 'official-document', 'school_id' => $school->id, 'issued_by_user_id' => $manager->id,
+            'person_id' => $manager->person_id, 'issued_at' => '2026-10-20 13:20:35',
+        ]);
+        $document = OfficialDocument::unguarded(fn () => OfficialDocument::query()->create([
+            'id' => 25, 'school_id' => $school->id, 'created_by_user_id' => $manager->id,
+            'issued_document_id' => $issued->id, 'title' => 'Ata do Conselho de Classe do 3º Bimestre de 2026',
+            'content_html' => str_repeat('<p>Texto para testar o rodapé.</p>', 90),
+            'type' => OfficialDocument::TYPE_OTHER, 'orientation' => 'portrait', 'line_spacing' => 1.5,
+        ]));
+        $disk = Storage::disk('local');
+        $original = $issued->fresh()->getAttributes();
+        $disk->put($path, '%PDF-1.4 /ByteRange');
+        try {
+            require base_path('scripts/repair-minutes-footer.php');
+            $this->fail('O arquivo com assinatura não deve ser substituído.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Arquivo ausente, inválido ou assinado.', $e->getMessage());
+        }
+        $this->assertSame('%PDF-1.4 /ByteRange', $disk->get($path));
+        $disk->put($path, '%PDF-1.4');
+        ob_start();
+        try {
+            require base_path('scripts/repair-minutes-footer.php');
+        } finally {
+            ob_end_clean();
+        }
+        $bytes = $disk->get($path);
+        $this->assertGreaterThan(10000, strlen($bytes));
+        $this->assertSame([$path], $disk->allFiles());
+        $this->assertSame($original, $issued->fresh()->getAttributes());
+        $this->assertDatabaseCount('issued_documents', 1);
+        $this->actingAs($manager)->get(route('official-documents.reissue', $document))->assertOk()->assertContent($bytes);
     }
 
     public function test_saved_document_can_be_reedited_without_changing_original(): void

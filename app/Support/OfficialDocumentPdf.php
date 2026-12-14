@@ -2,30 +2,61 @@
 
 namespace App\Support;
 
+use App\Models\OfficialDocument;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class OfficialDocumentPdf
 {
+    public function forDocument(OfficialDocument $document): \Barryvdh\DomPDF\PDF
+    {
+        $issued = $document->issuedDocument;
+        $document->loadMissing('school');
+        $letterhead = PdfLetterhead::make($document->school);
+        if ($document->letterheadScope() === OfficialDocument::LETTERHEAD_MAINTAINER) {
+            $letterhead = array_replace(PdfLetterhead::make(), ['footer_lines' => $letterhead['footer_lines']]);
+        }
+
+        return $this->make([
+            'officialDocument' => $document,
+            'issuedDocument' => $issued,
+            'verificationUrl' => route('documents.verify', $issued->verification_code),
+            'letterhead' => $letterhead,
+        ]);
+    }
+
     public function make(array $data): \Barryvdh\DomPDF\PDF
     {
-        // Measure only the actual letterhead, including wrapped title/school lines.
         // Dompdf frame dimensions are points; CSS page margins here use pixels.
-        $probe = Pdf::loadView('official-documents.pdf', array_merge($data, ['measureLetterhead' => true]))
+        $probe = Pdf::loadView('official-documents.pdf', array_merge($data, ['measureLayout' => true]))
             ->setPaper('a4', $data['officialDocument']->orientation);
-        $height = 0;
+        $header = 0;
+        $footerFontSizes = [];
         $probe->getDomPDF()->setCallbacks([[
             'event' => 'end_frame',
-            'f' => function ($frame) use (&$height): void {
+            'f' => static function ($frame) use (&$header, &$footerFontSizes): void {
                 $node = $frame->get_node();
-                if ($node instanceof \DOMElement && $node->tagName === 'header' && str_contains($node->getAttribute('class'), 'letterhead')) {
-                    $height = max($height, $frame->get_border_box()['h']);
+                if (! $node instanceof \DOMElement) {
+                    return;
+                }
+                if ($node->tagName === 'header') {
+                    $header = $frame->get_border_box()['h'];
+                }
+                // Keep each footer line on one row, inside the space between the QR and page number.
+                $class = $node->getAttribute('class');
+                if ($node->tagName === 'div' && str_starts_with($class, 'document-footer-')) {
+                    $width = $frame->get_content_box()['w'];
+                    $textWidth = $frame->get_current_line_box()->w;
+                    if ($textWidth > $width) {
+                        $footerFontSizes[$class] = floor($frame->get_style()->font_size * ($width - 2) / $textWidth * 100) / 100;
+                    }
                 }
             },
         ]]);
         $probe->render();
-        $margin = max(150, (int) ceil($height * 96 / 72) + 16 + 20);
 
-        return Pdf::loadView('official-documents.pdf', array_merge($data, ['contentTopMargin' => $margin]))
-            ->setPaper('a4', $data['officialDocument']->orientation);
+        return Pdf::loadView('official-documents.pdf', array_merge($data, [
+            'contentTopMargin' => max(150, (int) ceil($header * 96 / 72) + 16 + 20),
+            'footerFontSizes' => $footerFontSizes,
+        ]))->setPaper('a4', $data['officialDocument']->orientation);
     }
 }

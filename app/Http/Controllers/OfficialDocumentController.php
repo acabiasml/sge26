@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Support\OfficialDocumentCompliance;
 use App\Support\OfficialDocumentContent;
 use App\Support\OfficialDocumentPdf;
-use App\Support\PdfLetterhead;
 use App\Support\PdfMetadata;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -230,18 +229,7 @@ class OfficialDocumentController extends Controller
             abort_unless($disk->exists($issued->file_path), 404);
             $bytes = $disk->get($issued->file_path);
         } else {
-            $document->loadMissing('school');
-            $letterhead = PdfLetterhead::make($document->school);
-            if ($document->letterheadScope() === OfficialDocument::LETTERHEAD_MAINTAINER) {
-                $letterhead = array_replace(PdfLetterhead::make(), ['footer_lines' => $letterhead['footer_lines']]);
-            }
-
-            $pdf = app(OfficialDocumentPdf::class)->make([
-                'officialDocument' => $document,
-                'issuedDocument' => $issued,
-                'verificationUrl' => route('documents.verify', $issued->verification_code),
-                'letterhead' => $letterhead,
-            ]);
+            $pdf = app(OfficialDocumentPdf::class)->forDocument($document);
             $response = PdfMetadata::stream($pdf, $this->filename($document), $document->title.' - Beabá');
             $bytes = $response->getContent();
             $path = 'issued-documents/'.$issued->uuid.'.pdf';

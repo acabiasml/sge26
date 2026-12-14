@@ -3,10 +3,17 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { size: A4 {{ $officialDocument->orientation }}; margin: {{ $contentTopMargin ?? 150 }}px 24px 72px; }
+        @page { size: A4 {{ $officialDocument->orientation }}; margin: {{ $contentTopMargin ?? 150 }}px 24px 106px; }
         body { font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; color: #2f241f; font-size: 12pt; line-height: {{ number_format((float) $officialDocument->line_spacing, 2, '.', '') }}; }
         @include('reports.partials.letterhead-styles')
         .letterhead-repeat { top: -{{ ($contentTopMargin ?? 150) - 16 }}px; }
+        .document-footer { bottom: -90px !important; }
+        .document-footer-layout .document-footer-qr,
+        .document-footer-layout .document-footer-balance { width: 14%; }
+        .document-footer-layout .document-footer-text { width: 72%; }
+        @foreach($footerFontSizes ?? [] as $line => $size)
+            .{{ $line }} { font-size: {{ $size }}pt; }
+        @endforeach
         .official-content { margin-top: 0; }
         .official-content h2 { font-size: 16px; color: #44693D; margin: 14px 0 8px; }
         .official-content h3 { font-size: 14px; color: #44693D; margin: 12px 0 7px; }
@@ -32,12 +39,12 @@
         'verificationUrl' => $verificationUrl,
     ])
 
-    @unless($measureLetterhead ?? false)
-    <main class="official-content">
-        {!! $officialDocument->content_html !!}
-    </main>
-
-    @include('reports.partials.document-footer', ['issuedDocument' => $issuedDocument])
+    @unless($measureLayout ?? false)
+        <main class="official-content">
+            {!! $officialDocument->content_html !!}
+        </main>
     @endunless
+
+    @include('reports.partials.document-footer', ['showPageNumbers' => !($measureLayout ?? false)])
 </body>
 </html>
