@@ -1,12 +1,47 @@
 <?php
 
-// Somente leitura, limitado ao Liceu; saída agregada sem notas ou estudantes.
+use App\Models\DiaryAssessment;
+use App\Models\SchoolClassComponent;
+use App\Models\StudentEnrollment;
+use App\Models\StudentPeriodConvalidation;
+use App\Support\DiaryGradeCalculator;
+use Illuminate\Support\Facades\DB;
+
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-Illuminate\Support\Facades\DB::statement('SET TRANSACTION READ ONLY');
-Illuminate\Support\Facades\DB::beginTransaction();
+DB::statement('SET TRANSACTION READ ONLY');
+DB::beginTransaction();
 try {
-    $school = App\Models\School::where('id', 1)->where('legacy_source', 'beaba')->firstOrFail();
-    echo json_encode(app(App\Support\SchoolDiaryCompletionAudit::class)->forSchool($school, 2022, 2025), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-} finally { Illuminate\Support\Facades\DB::rollBack(); }
+    $now = now('America/Cuiaba');
+    $assignments = SchoolClassComponent::whereKey([195, 197, 576])->where('teacher_person_id', 6)->where('school_class_id', 15)
+        ->with('component.course', 'schoolClass.academicYear', 'schoolClass.enrollments.courses', 'schoolClass.enrollments.student:id,full_name')
+        ->orderBy('id')->get();
+    if ($assignments->count() !== 3) { throw new RuntimeException('Diários de referência divergentes.'); }
+    $result = $assignments->map(function ($assignment) use ($now) {
+        $class = $assignment->schoolClass;
+        $year = $class->academicYear;
+        if ($year->school_id !== 1 || $year->reference_year !== 2026) { throw new RuntimeException('Turma fora do recorte.'); }
+        $period = $year->periods()->where('position', 4)->findOrFail(20);
+        $start = $period->starts_at->toDateString();
+        $cutoff = min($period->ends_at->toDateString(), $now->toDateString());
+        $course = $assignment->component->course;
+        $eligible = $class->enrollments->filter(fn ($enrollment) => $enrollment->courses->contains('id', $course->id)
+            && ($enrollment->enrolled_at?->toDateString() ?? $start) <= $cutoff
+            && ($enrollment->attendanceEndsAt() ?? $cutoff) >= $cutoff
+            && ! in_array($enrollment->status, [StudentEnrollment::STATUS_CANCELLED, StudentEnrollment::STATUS_RECLASSIFIED], true))
+            ->sortByDesc('enrolled_at')->unique('person_id');
+        $assessments = DiaryAssessment::where('school_class_id', $class->id)->where('curriculum_component_id', $assignment->curriculum_component_id)
+            ->where('academic_period_id', $period->id)->with('results:id,diary_assessment_id,student_enrollment_id,score')->get();
+        $origin = StudentPeriodConvalidation::whereIn('student_enrollment_id', $eligible->pluck('id'))
+            ->where('academic_period_id', $period->id)->where('curriculum_component_id', $assignment->curriculum_component_id)
+            ->whereNotNull('score')->pluck('student_enrollment_id');
+        $averages = app(DiaryGradeCalculator::class)->averages($eligible, $assessments);
+        return ['component' => $assignment->component->name,
+            'incomplete' => $eligible->reject(fn ($e) => $origin->contains($e->id) || $averages[$e->id]['complete'])
+                ->map(fn ($e) => ['name' => $e->student?->full_name, 'partial' => $averages[$e->id]['value'] !== null])->values()];
+    });
+    echo json_encode(['as_of' => $now->toIso8601String(), 'diaries' => $result], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} finally {
+    DB::rollBack();
+}
