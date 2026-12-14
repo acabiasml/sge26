@@ -5,10 +5,6 @@ on:
       - main
   workflow_dispatch:
     inputs:
-      repair_minutes_footer:
-        description: Refazer o PDF da ata 25 de outubro de 2026 com a paginação corrigida
-        type: boolean
-        default: false
       verify_liceu_2027_pdfs:
         description: Conferir os PDFs do calendário e das matrizes de 2027 do Liceu
         type: boolean
@@ -119,7 +115,6 @@ jobs:
           CORRECT_GEOGRAPHY_486: ${{ inputs.correct_geography_486 }}
           PENDING_YEAR_FOR_ENROLLMENT: ${{ inputs.pending_year_for_enrollment }}
           REPORT_PUBLIC_KEY: ${{ inputs.report_public_key }}
-          REPAIR_MINUTES_FOOTER: ${{ inputs.repair_minutes_footer }}
           VERIFY_LICEU_2027_PDFS: ${{ inputs.verify_liceu_2027_pdfs }}
           EXPECTED_COMMIT: ${{ github.sha }}
           HOSTINGER_CONNECTION: ${{ secrets.HOSTINGER_CONNECTION }}

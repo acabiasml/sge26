@@ -313,12 +313,6 @@ with tempfile.TemporaryDirectory() as directory:
                          '"fora_do_padrao" => (clone $people)->whereNotNull("school_gender")->whereNotIn("school_gender", ["Masculino","Feminino"])->count()], JSON_THROW_ON_ERROR), PHP_EOL;\''))
         commands.append(('Conferir integridade dos livros digitais', 'php artisan credentials:check --no-ansi'))
         commands.append(('Migrations', 'php artisan migrate:status --no-ansi'))
-        if os.environ.get('REPAIR_MINUTES_FOOTER') == 'true':
-            commands.append(('Refazer o rodapé da ata autorizada',
-                             'php -d display_errors=stderr -r ' + shlex.quote(
-                                 r'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; '
-                                 r'$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap(); '
-                                 r'require "scripts/repair-minutes-footer.php";')))
         if os.environ.get('VERIFY_LICEU_2027_PDFS') == 'true':
             commands.append(('PDFs do Liceu de 2027', 'php scripts/verify-liceu-2027-pdfs.php'))
         expected_commit = os.environ['EXPECTED_COMMIT']

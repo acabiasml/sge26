@@ -324,51 +324,6 @@ class AdminScreensTest extends TestCase
         }
     }
 
-    public function test_minutes_footer_repair_replaces_only_the_unsigned_file_at_the_same_url(): void
-    {
-        Storage::fake('local');
-        $school = School::query()->create($this->officialSchoolData());
-        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $school->id, 'ata@escola.example');
-        $uuid = (string) Str::uuid();
-        $path = 'issued-documents/'.$uuid.'.pdf';
-        $issued = IssuedDocument::query()->create([
-            'uuid' => $uuid, 'verification_code' => 'BEABA-TEST-ABCD-1234', 'file_path' => $path,
-            'type' => 'official-document', 'school_id' => $school->id, 'issued_by_user_id' => $manager->id,
-            'person_id' => $manager->person_id, 'issued_at' => '2026-10-20 13:20:35',
-        ]);
-        $document = OfficialDocument::unguarded(fn () => OfficialDocument::query()->create([
-            'id' => 25, 'school_id' => $school->id, 'created_by_user_id' => $manager->id,
-            'issued_document_id' => $issued->id, 'title' => 'Ata do Conselho de Classe do 3º Bimestre de 2026',
-            'content_html' => str_repeat('<p>Texto para testar o rodapé.</p>', 80),
-            'type' => OfficialDocument::TYPE_OTHER, 'orientation' => 'portrait', 'line_spacing' => 1.5,
-        ]));
-        $disk = Storage::disk('local');
-        $original = $issued->fresh()->getAttributes();
-        $disk->put($path, '%PDF-1.4 /ByteRange');
-        try {
-            require base_path('scripts/repair-minutes-footer.php');
-            $this->fail('O arquivo com assinatura não deve ser substituído.');
-        } catch (\RuntimeException $e) {
-            $this->assertSame('Arquivo ausente, inválido ou assinado.', $e->getMessage());
-        }
-        $this->assertSame('%PDF-1.4 /ByteRange', $disk->get($path));
-        $disk->put($path, app(OfficialDocumentPdf::class)->forDocument($document)->output());
-        ob_start();
-        try {
-            require base_path('scripts/repair-minutes-footer.php');
-        } finally {
-            ob_end_clean();
-        }
-        $bytes = $disk->get($path);
-        $this->assertGreaterThan(10000, strlen($bytes));
-        $this->assertSame([$path], $disk->allFiles());
-        $this->assertTrue($issued->fresh()->payload['append_blank_page']);
-        $this->assertSame($original['verification_code'], $issued->fresh()->verification_code);
-        $this->assertSame($original['issued_at'], $issued->fresh()->getRawOriginal('issued_at'));
-        $this->assertDatabaseCount('issued_documents', 1);
-        $this->actingAs($manager)->get(route('official-documents.reissue', $document))->assertOk()->assertContent($bytes);
-    }
-
     public function test_saved_document_can_be_reedited_without_changing_original(): void
     {
         $school = School::query()->create($this->officialSchoolData(['name' => 'Escola A']));
