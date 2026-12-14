@@ -142,6 +142,10 @@ try {
                         ? collect(array_keys($expected))->diff($recordedAttendance)->diff($recordedContents)->sort()->values()->all() : [],
                     'enrollments' => $eligible->count(), 'grades_complete' => $complete, 'grades_partial' => $partial,
                     'grades_from_origin' => $withOrigin->count(), 'assessments' => $tests->where('is_recovery', false)->count(),
+                    'workload_hours' => $component->calculatedWorkloadHours($course), 'class_hour_minutes' => $course->class_hour_minutes,
+                    'incomplete_students' => $eligible->filter(fn ($e) => ! $withOrigin->contains('id', $e->id) && ! $averages[$e->id]['complete'])
+                        ->map(fn ($e) => ['key' => hash('sha256', $checkedAt->toIso8601String().':'.$e->person_id),
+                            'status' => $e->status, 'entered_on' => $e->enrolled_at?->toDateString()])->values()->all(),
                 ];
             }
         }
