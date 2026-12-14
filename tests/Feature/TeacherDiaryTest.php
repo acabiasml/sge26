@@ -1219,6 +1219,68 @@ class TeacherDiaryTest extends TestCase
         ]);
     }
 
+    public function test_grade_mirror_prints_one_letterhead_and_keeps_rows_clear_of_the_footer_on_each_page(): void
+    {
+        [, $year, $class, $component, $period] = $this->diaryScenario();
+        $periods = collect([$period, (clone $period)->forceFill(['id' => $period->id + 1, 'name' => '2º Bimestre'])]);
+        $components = collect(range(1, 17))->map(fn (int $id) => [
+            'id' => $id, 'name' => 'Disciplina '.$id, 'formation' => 'Formação geral básica',
+            'area' => $id === 1 ? 'Matemática e suas Tecnologias' : 'Linguagens e suas Tecnologias',
+            'component' => (clone $component)->forceFill(['id' => $id])->setRelation('area', null),
+        ]);
+        $periodReports = $periods->map(fn ($item) => ['period' => $item, 'components' => $components]);
+        $reports = collect(range(1, 24))->map(fn (int $number) => [
+            'student' => new Person(['full_name' => 'Estudante '.$number]), 'periodReports' => $periodReports,
+        ]);
+        $issued = (new IssuedDocument(['verification_code' => 'BEABA-TEST-ABCD-1234', 'issued_at' => now()]))
+            ->setRelation('issuedBy', null);
+        $issued->payload = ['authorization_renewal_notices' => ['Autorização em renovação.']];
+        $pdf = Pdf::loadView('reports.class-grade-mirror', [
+            'academicYear' => $year, 'schoolClass' => $class, 'periods' => $periods, 'reports' => $reports,
+            'components' => $components, 'letterhead' => PdfLetterhead::forClass($class),
+            'issuedDocument' => $issued, 'scoreView' => 'numeros',
+            'verificationUrl' => route('documents.verify', $issued->verification_code),
+        ])->setPaper('a4', 'landscape');
+
+        $headers = $footers = $bottoms = [];
+        $rows = $notices = 0;
+        $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => static function ($frame, $canvas) use (&$headers, &$footers, &$bottoms, &$rows, &$notices): void {
+            $node = $frame->get_node();
+            if (! $node instanceof \DOMElement) {
+                return;
+            }
+            $page = $canvas->get_page_number();
+            $box = $frame->get_border_box();
+            if ($node->tagName === 'header') {
+                $headers[$page][] = $box['y'];
+            }
+            if ($node->tagName === 'footer') {
+                $footers[$page][] = $box['y'];
+            }
+            if ($node->tagName === 'p' && str_contains($node->textContent, 'Autorização em renovação.')) {
+                $notices++;
+            }
+            $class = $node->getAttribute('class');
+            if ($class === 'student-name') {
+                $rows++;
+            }
+            if (in_array($class, ['mirror-table', 'student-name', 'mirror-notes'], true)) {
+                $bottoms[$page] = max($bottoms[$page] ?? 0, $box['y'] + $box['h']);
+            }
+        }]]);
+        $pdf->render();
+        $pages = $pdf->getDomPDF()->getCanvas()->get_page_count();
+        $this->assertGreaterThan(4, $pages);
+        $this->assertSame(4, $notices);
+        $this->assertSame(4 * $reports->count(), $rows);
+        foreach (range(1, $pages) as $page) {
+            $this->assertCount(1, $headers[$page] ?? []);
+            $this->assertCount(1, $footers[$page] ?? []);
+            $this->assertArrayHasKey($page, $bottoms);
+            $this->assertGreaterThan($bottoms[$page] + 5, $footers[$page][0], 'Rodapé sobreposto na página '.$page);
+        }
+    }
+
     public function test_individual_and_class_report_cards_use_director_and_secretary_signatures(): void
     {
         [, $year, , , , $enrollment] = $this->diaryScenario();

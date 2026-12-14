@@ -1,3 +1,4 @@
+@if($showLetterhead ?? true)
 <header class="letterhead {{ ($repeatOnEveryPage ?? true) ? 'letterhead-repeat' : '' }}">
     <table class="letterhead-table">
         <tr>
@@ -24,6 +25,7 @@
         </tr>
     </table>
 </header>
+@endif
 @foreach(($showRenewalNotices ?? true) ? ($issuedDocument->payload['authorization_renewal_notices'] ?? $letterhead['renewal_notices'] ?? []) : [] as $notice)
     <p style="margin: 4px 0 8px; font-size: 9pt;"><strong>{{ __('Ressalva') }}</strong> — {{ $notice }}</p>
 @endforeach

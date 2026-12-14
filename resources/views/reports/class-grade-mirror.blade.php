@@ -11,6 +11,7 @@
         .letterhead-line { font-size: 11px; line-height: 1.12; }
         .letterhead-line-main { font-size: 11px; }
         .document-title { font-size: 12.5px; margin: 4px 0 0; text-transform: uppercase; }
+        .document-footer { bottom: -86px !important; }
         .mirror-context { margin: 0 0 6px; text-align: center; }
         .mirror-context strong { font-size: 11px; text-transform: uppercase; }
         .mirror-context span { color: #555; display: block; margin-top: 2px; }
@@ -85,11 +86,10 @@
             $showBehavior = $loop->last;
         @endphp
 
+        {{-- O Dompdf repete o timbre fixo em cada página. As ressalvas pertencem a cada bloco. --}}
         @include('reports.partials.letterhead', [
             'title' => 'Espelho de notas',
-            'letterhead' => $letterhead,
-            'issuedDocument' => $issuedDocument,
-            'verificationUrl' => $verificationUrl,
+            'showLetterhead' => $pageNumber === 1,
         ])
 
         <div class="mirror-context">
