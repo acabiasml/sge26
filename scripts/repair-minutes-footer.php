@@ -36,11 +36,18 @@ DB::transaction(static function (): void {
         throw new RuntimeException('Arquivo ausente, inválido ou assinado.');
     }
 
+    $issued->payload = array_replace($issued->payload ?? [], ['append_blank_page' => true]);
     $document->setRelation('issuedDocument', $issued);
     $pdf = app(OfficialDocumentPdf::class)->forDocument($document);
-    $lines = [];
-    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => static function ($frame, $canvas) use (&$lines): void {
+    $lines = $headers = $blankPages = $content = [];
+    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => static function ($frame, $canvas) use (&$lines, &$headers, &$blankPages, &$content): void {
         $node = $frame->get_node();
+        $page = $canvas->get_page_number();
+        if ($node instanceof DOMElement) {
+            if ($node->tagName === 'header') $headers[$page] = true;
+            if ($node->tagName === 'main') $content[$page] = true;
+            if ($node->getAttribute('class') === 'blank-final-page') $blankPages[] = $page;
+        }
         if ($node->nodeType !== XML_TEXT_NODE || ! ($node->parentNode instanceof DOMElement)
             || ! str_starts_with($node->parentNode->getAttribute('class'), 'document-footer-')
             || trim($node->nodeValue) === '') {
@@ -57,6 +64,10 @@ DB::transaction(static function (): void {
     if (! str_starts_with($bytes, '%PDF-') || $pages < 4 || count($lines) !== $pages) {
         throw new RuntimeException('PDF incompleto.');
     }
+    if (count($headers) !== $pages || $blankPages !== [$pages] || isset($content[$pages])
+        || ! in_array($pages, [5, 6], true) || ! isset($content[$pages - 1])) {
+        throw new RuntimeException('A página timbrada deve ser a última e acrescentar exatamente uma página.');
+    }
     foreach ($lines as $rows) {
         if (count(array_unique($rows)) !== 3) {
             throw new RuntimeException('Rodapé com número incorreto de linhas.');
@@ -66,6 +77,7 @@ DB::transaction(static function (): void {
     // A troca por rename no mesmo diretório mantém a leitura atômica durante a reemissão.
     $tmp = $path.'.'.Str::uuid().'.tmp';
     try {
+        $issued->saveOrFail();
         if (! $disk->put($tmp, $bytes, 'private') || $disk->get($tmp) !== $bytes
             || $disk->get($path) !== $previous || ! $disk->move($tmp, $path) || $disk->get($path) !== $bytes) {
             throw new RuntimeException('Falha na substituição ou na leitura do arquivo.');
@@ -73,5 +85,5 @@ DB::transaction(static function (): void {
     } finally {
         $disk->delete($tmp);
     }
-    echo "Ata atualizada e relida. Páginas: $pages. Três linhas por rodapé, paginação livre. Sem assinatura ou registro protegido.\n";
+    echo "Ata atualizada e relida. Páginas: $pages. Última página timbrada sem conteúdo. Cabeçalhos e rodapés de três linhas verificados, paginação livre. Sem assinatura ou registro protegido.\n";
 });

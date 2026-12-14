@@ -55,7 +55,8 @@ class OfficialDocumentPdf
         $probe->render();
 
         return Pdf::loadView('official-documents.pdf', array_merge($data, [
-            'contentTopMargin' => max(150, (int) ceil($header * 96 / 72) + 16 + 20),
+            // The footer uses 8 extra pixels. Keep the same body height and a 12px gap below the header.
+            'contentTopMargin' => max(142, (int) ceil($header * 96 / 72) + 16 + 12),
             'footerFontSizes' => $footerFontSizes,
         ]))->setPaper('a4', $data['officialDocument']->orientation);
     }

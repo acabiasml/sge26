@@ -45,6 +45,9 @@
         <main class="official-content">
             {!! $officialDocument->content_html !!}
         </main>
+        @if($issuedDocument->payload['append_blank_page'] ?? false)
+            <div class="blank-final-page" style="page-break-before: always; height: 1px;"></div>
+        @endif
     @endunless
 
     @include('reports.partials.document-footer', ['showPageNumbers' => !($measureLayout ?? false)])

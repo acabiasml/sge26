@@ -347,6 +347,8 @@ No editor de documentos oficiais:
 - **Reemitir** abre a mesma geração para visualizar ou imprimir novamente, mantendo o código;
 - a lista de documentos emitidos possui paginação e mostra código, data e responsável pela emissão.
 
+O botão **Incluir página em branco no final** acrescenta uma página sem conteúdo, com o mesmo cabeçalho, rodapé e numeração. A última página entra no total de páginas do PDF. A opção pode ser desativada antes de emitir ou ao editar uma cópia.
+
 O editor usa Summernote 0.9.1 (MIT), servido localmente em `public/template/vendor/summernote`, sem CDN. Permite tabelas, imagens PNG/JPEG, redimensionamento, descrição alternativa e desfazer/refazer. As imagens são incorporadas ao conteúdo salvo e ao PDF; reemitir mantém o arquivo original. Limites: 1 MB por imagem, 4096 pixels por lado, 8 megapixels e 4 MB de imagens por documento. O servidor valida as imagens e preserva apenas HTML e estilos permitidos, incluindo células mescladas e alinhamentos.
 
 O editor também oferece cores e marca-texto, links clicáveis, tachado, sobrescrito/subscrito, linha horizontal, espaçamento por parágrafo e tamanhos de fonte de 8 a 36. Esses recursos são preservados no HTML salvo e no PDF. Detalhes da revisão documental estão em [docs/auditoria-documental-pdfs.md](docs/auditoria-documental-pdfs.md).

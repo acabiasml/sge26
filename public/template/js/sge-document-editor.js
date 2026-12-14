@@ -4,6 +4,15 @@
     if (!input || !window.jQuery?.fn.summernote) return;
     const $editor = window.jQuery(input);
     const form = document.getElementById('official-document-form');
+    const blankPage = document.getElementById('append_blank_page');
+    const togglePage = document.getElementById('blank-page-toggle');
+    togglePage.addEventListener('click', () => {
+        const enabled = blankPage.value !== '1';
+        blankPage.value = enabled ? '1' : '0';
+        togglePage.setAttribute('aria-pressed', String(enabled));
+        togglePage.classList.toggle('active', enabled);
+        togglePage.querySelector('.fa-check').hidden = !enabled;
+    });
     const feedback = document.getElementById('editor-feedback');
     const labels = window.sgeDocumentEditor;
     const descriptionModal = document.getElementById('imageDescriptionModal');

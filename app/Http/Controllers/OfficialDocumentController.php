@@ -87,6 +87,7 @@ class OfficialDocumentController extends Controller
             'letterhead_scope' => ['nullable', Rule::in([OfficialDocument::LETTERHEAD_SCHOOL, OfficialDocument::LETTERHEAD_MAINTAINER])],
             'line_spacing' => ['required', 'numeric', 'min:1', 'max:2'],
             'visibility' => ['required', Rule::in([OfficialDocument::VISIBILITY_PUBLIC, OfficialDocument::VISIBILITY_PRIVATE])],
+            'append_blank_page' => ['sometimes', 'boolean'],
             'signature_mode' => ['nullable', Rule::in(['physical', 'digital'])],
         ]);
 
@@ -259,6 +260,7 @@ class OfficialDocumentController extends Controller
                 'official_document_type' => $officialDocument->type,
                 'official_document_type_label' => $officialDocument->typeLabel(),
                 'letterhead_scope' => $letterheadScope,
+                'append_blank_page' => $request->boolean('append_blank_page'),
             ],
             'issued_at' => now(),
         ]);

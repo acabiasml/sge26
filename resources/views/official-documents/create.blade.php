@@ -94,6 +94,19 @@
                         </div>
 
                         <div class="form-group">
+                            @php($appendPage = (bool) old('append_blank_page', $sourceDocument?->issuedDocument?->payload['append_blank_page'] ?? false))
+                            <input type="hidden" name="append_blank_page" id="append_blank_page" value="{{ (int) $appendPage }}">
+                            <button type="button" id="blank-page-toggle" class="btn btn-outline-primary btn-sm @if($appendPage) active @endif"
+                                    aria-pressed="{{ $appendPage ? 'true' : 'false' }}" aria-describedby="blank-page-help">
+                                <i class="far fa-file mr-1" aria-hidden="true"></i>
+                                {{ __('Incluir página em branco no final') }}
+                                <i class="fas fa-check ml-1" aria-hidden="true" @if(!$appendPage) hidden @endif></i>
+                            </button>
+                            <p class="small text-muted mt-1 mb-0" id="blank-page-help">{{ __('A página extra mantém o cabeçalho, o rodapé e a numeração.') }}</p>
+                            @error('append_blank_page') <div class="invalid-feedback d-block">{{ __($message) }}</div> @enderror
+                        </div>
+
+                        <div class="form-group">
                             <label for="official-signature-mode">{{ __('Forma de assinatura') }}</label>
                             <select class="form-control" name="signature_mode" id="official-signature-mode" aria-describedby="official-signature-help">
                                 <option value="physical">{{ __('Física · imprimir o PDF') }}</option>
