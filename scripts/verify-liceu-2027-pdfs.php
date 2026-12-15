@@ -38,15 +38,24 @@ $pageCount = static function (string $pdf): int {
 
 $administrationRows = [];
 $matrixTotals = [];
+$formationHours = [];
+$yearSubtitles = [];
 $rowHeights = [];
 $signatureBoxes = [];
-$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$rowHeights, &$signatureBoxes) {
-    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$rowHeights, &$signatureBoxes): void {
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes) {
+    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes): void {
         $node = $frame->get_node();
         if (! $node instanceof DOMElement) {
             return;
         }
         $class = $node->getAttribute('class');
+        if ($class === 'matrix-subtitle' && str_starts_with($subtitle = Str::squish($node->textContent), 'Ano letivo')) {
+            $yearSubtitles[] = $subtitle;
+        }
+        if ($class === 'formation-hours-row') {
+            $formationHours[] = collect(iterator_to_array($node->childNodes))->filter(fn ($cell) => $cell instanceof DOMElement)
+                ->map(fn (DOMElement $cell) => Str::squish($cell->textContent))->values()->all();
+        }
         if ($class === 'component-cell' && in_array($name = Str::squish($node->textContent), ['Administração Aplicada ao Setor Moveleiro', 'Filosofia', 'Geografia'], true)) {
             $rowHeights[$name] = round($frame->get_border_box()['h'], 1);
         }
@@ -101,6 +110,8 @@ try {
         $calendarPages = $pageCount(app(AcademicCalendarPdfController::class)($request, $year)->getContent());
         $administrationRows = [];
         $matrixTotals = [];
+        $formationHours = [];
+        $yearSubtitles = [];
         $rowHeights = [];
         $signatureBoxes = [];
         $matricesPages = $pageCount(app(AcademicMatricesPdfController::class)($request, $year)->getContent());
@@ -121,6 +132,8 @@ try {
             'paginas_matrizes' => $matricesPages,
             'linhas_administracao' => $administrationRows,
             'totais_das_matrizes' => $matrixTotals,
+            'cargas_horarias_por_formacao' => $formationHours,
+            'subtitulos_das_matrizes' => $yearSubtitles,
             'alturas_dos_componentes_pt' => $rowHeights,
             'espaco_das_assinaturas' => $signatureSpaces,
         ], JSON_THROW_ON_ERROR).PHP_EOL;

@@ -48,12 +48,10 @@
         .matrix-table .subtotal-row th, .subtotal-row td { font-weight: 600; background: #f5f2ef; }
         .matrix-table .subtotal-row th { text-align: left; }
         .total-row td { font-weight: 600; background: #eee5df; text-transform: uppercase; }
-        .meta-grid { margin-top: 7px; }
-        .meta-grid td { border: .5px solid #d8c8bf; padding: 3.4px 4px; }
-        .meta-label { width: 26%; background: #f8f1eb; color: #6B3D2E; font-weight: 600; }
         .course-summary { margin-top: 7px; }
         .course-summary th { background: #f8f1eb; color: #6B3D2E; border: .5px solid #d8c8bf; padding: 3.4px 4px; text-align: left; }
         .course-summary td { border: .5px solid #d8c8bf; padding: 3.4px 4px; }
+        .formation-hours .center-cell { text-align: center; }
         .signature-block { page-break-inside: avoid; width: 38%; margin-left: auto; margin-top: 14px; text-align: center; font-size: 11px; }
         .signature-space { height: 62pt; }
         .signature-line { border-top: .8px solid #6B3D2E; padding-top: 5px; font-weight: 600; }
@@ -79,13 +77,7 @@
             ])
 
             <div class="matrix-title">{{ $matrixGroup['title'] }}</div>
-            <div class="matrix-subtitle">
-                Ano letivo {{ $academicYear->referenceYearsLabel() }}
-                &middot; Calendário: {{ $academicYear->name }}
-                &middot; {{ $academicYear->starts_at?->format('d/m/Y') }} a {{ $academicYear->ends_at?->format('d/m/Y') }}
-                &middot; Dias letivos: {{ $academicYear->schoolDayCount() }}
-                &middot; Aprovação: {{ number_format((float) $academicYear->passing_points, 1, ',', '.') }} pontos e {{ $academicYear->minimum_attendance_percentage }}% de frequência
-            </div>
+            <div class="matrix-subtitle">Ano letivo {{ $academicYear->referenceYearsLabel() }}</div>
 
             <table class="matrix-table">
                 <thead>
@@ -176,25 +168,6 @@
                 <p class="matrix-subtitle">{{ $note }}</p>
             @endforeach
 
-            <table class="meta-grid">
-                <tr>
-                    <td class="meta-label">Ano letivo</td>
-                    <td>{{ $academicYear->referenceYearsLabel() }}</td>
-                    <td class="meta-label">Período do calendário</td>
-                    <td>{{ $academicYear->starts_at?->format('d/m/Y') }} a {{ $academicYear->ends_at?->format('d/m/Y') }}</td>
-                </tr>
-                <tr>
-                    <td class="meta-label">Dias letivos</td>
-                    <td>{{ $academicYear->schoolDayCount() }}</td>
-                    <td class="meta-label">Critérios de aprovação</td>
-                    <td>{{ number_format((float) $academicYear->passing_points, 1, ',', '.') }} pontos · {{ $academicYear->minimum_attendance_percentage }}% de frequência</td>
-                </tr>
-                <tr>
-                    <td class="meta-label">Matrizes impressas</td>
-                    <td colspan="3">{{ $matrixGroup['courses']->pluck('name')->join(', ') }}</td>
-                </tr>
-            </table>
-
             <table class="course-summary">
                 <thead>
                     <tr>
@@ -217,6 +190,30 @@
                     @endforeach
                 </tbody>
             </table>
+
+            @if ($matrixGroup['value_mode'] === 'weekly' && $matrixGroup['rows']->count() > 1)
+                <table class="course-summary formation-hours">
+                    <thead>
+                        <tr><th colspan="{{ 1 + $matrixGroup['courses']->count() }}">Carga horária por formação (h)</th></tr>
+                        <tr>
+                            <th scope="col" style="width: 36%">Formação</th>
+                            @foreach ($matrixGroup['courses'] as $course)
+                                <th scope="col" class="center-cell">{{ $course->name }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($matrixGroup['rows'] as $formationGroup)
+                            <tr class="formation-hours-row">
+                                <th scope="row">{{ $formationGroup['formation'] }}</th>
+                                @foreach ($matrixGroup['courses'] as $course)
+                                    <td class="center-cell">{{ $formationGroup['subtotal_hours'][$course->id] }}</td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
 
             @foreach($matrixGroup['courses'] as $regularCourse)
                 @foreach($regularCourse->technicalItineraries as $technicalOffer)

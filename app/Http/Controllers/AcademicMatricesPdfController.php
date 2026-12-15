@@ -133,6 +133,11 @@ class AcademicMatricesPdfController extends Controller
                     $group['subtotals'] = $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
                         $course->id => $this->loadTotal($course, collect($components[$course->id] ?? []), $valueMode, $periodTotals[$course->id]),
                     ]);
+                    if ($valueMode === 'weekly') {
+                        $group['subtotal_hours'] = $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
+                            $course->id => $this->loadTotal($course, collect($components[$course->id] ?? []), 'hours', false),
+                        ]);
+                    }
 
                     return $group;
                 });

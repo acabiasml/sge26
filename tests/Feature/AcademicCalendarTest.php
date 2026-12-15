@@ -967,6 +967,7 @@ class AcademicCalendarTest extends TestCase
         $row = collect($group['rows'])->flatMap(fn ($formation) => $formation['areas'])->flatMap(fn ($area) => $area['components'])->first();
         $this->assertSame('2 / 2 / 1 / 1', $row['weekly_lessons'][$course->id]);
         $this->assertSame('2 / 2 / 1 / 1', $group['rows']->first()['subtotals'][$course->id]);
+        $this->assertSame('46,67', $group['rows']->first()['subtotal_hours'][$course->id]);
         $this->assertSame('2 / 2 / 1 / 1', $group['totals'][$course->id]);
         $this->assertSame(2, $component->weeklyLessonsForDate($periods[0]->starts_at));
         $this->assertSame(1, $component->weeklyLessonsForDate($periods[2]->starts_at));
@@ -2964,7 +2965,7 @@ class AcademicCalendarTest extends TestCase
             'authorization_act' => 'Ato 056/2025-CEE/MT', 'official_gazette_reference' => 'DOE-MT nº 28.918',
         ]);
         $first = $year->courses()->create(['name' => '1º Ano', 'stage' => 'medio', 'class_hour_minutes' => 60, 'itinerary_name' => 'Rótulo antigo']);
-        $second = $year->courses()->create(['name' => '2º Ano', 'stage' => 'medio', 'class_hour_minutes' => 60]);
+        $second = $year->courses()->create(['name' => '2º Ano', 'stage' => 'medio', 'class_hour_minutes' => 50]);
         $first->components()->create(['name' => 'Língua Portuguesa', 'knowledge_area_id' => $basicArea->id, 'weekly_lessons' => 5]);
         $second->components()->create(['name' => 'Língua Portuguesa', 'knowledge_area_id' => $basicArea->id, 'weekly_lessons' => 6]);
         foreach (['Filosofia', 'Geografia'] as $name) {
@@ -2977,19 +2978,22 @@ class AcademicCalendarTest extends TestCase
         $first->components()->create(['name' => 'Informática', 'knowledge_area_id' => $technicalArea->id, 'weekly_lessons' => 3, 'active' => false]);
 
         $rows = [];
+        $subtitles = [];
         $technicalLabels = [];
         $componentHeights = [];
         $signature = [];
-        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$rows, &$technicalLabels, &$componentHeights, &$signature) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$rows, &$technicalLabels, &$componentHeights, &$signature): void {
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$rows, &$subtitles, &$technicalLabels, &$componentHeights, &$signature) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$rows, &$subtitles, &$technicalLabels, &$componentHeights, &$signature): void {
                 $node = $frame->get_node();
                 if (! $node instanceof \DOMElement) {
                     return;
                 }
                 $class = $node->getAttribute('class');
-                if (in_array($class, ['subtotal-row', 'total-row'], true)) {
-                    $rows[] = collect(iterator_to_array($node->childNodes))->filter(fn ($cell) => $cell instanceof \DOMElement)
+                if (in_array($class, ['subtotal-row', 'total-row', 'formation-hours-row'], true)) {
+                    $rows[$class][] = collect(iterator_to_array($node->childNodes))->filter(fn ($cell) => $cell instanceof \DOMElement)
                         ->map(fn ($cell) => Str::squish($cell->textContent))->values()->all();
+                } elseif ($class === 'matrix-subtitle') {
+                    $subtitles[] = Str::squish($node->textContent);
                 } elseif (str_starts_with($class, 'area-cell') && str_contains($node->textContent, 'Curso Técnico')) {
                     $technicalLabels[] = $node->textContent;
                 } elseif ($class === 'component-cell') {
@@ -3003,11 +3007,16 @@ class AcademicCalendarTest extends TestCase
         });
 
         $this->actingAs($admin)->get(route('academic-years.matrices-pdf', $year))->assertOk();
+        $this->assertSame(['Ano letivo 2026'], $subtitles);
         $this->assertSame([
             ['Subtotal · Formação Geral Básica', '7', '6'],
             ['Subtotal · Itinerário Formativo', '7', '0'],
-            ['TOTAL', '14', '6'],
-        ], $rows);
+        ], $rows['subtotal-row']);
+        $this->assertSame([['TOTAL', '14', '6']], $rows['total-row']);
+        $this->assertSame([
+            ['Formação Geral Básica', '280,00', '200,00'],
+            ['Itinerário Formativo', '280,00', '0,00'],
+        ], $rows['formation-hours-row']);
         $this->assertCount(1, $technicalLabels);
         $this->assertStringContainsString('Curso Técnico em Móveis', $technicalLabels[0]);
         $this->assertStringContainsString('Ato 056/2025-CEE/MT · DOE-MT', $technicalLabels[0]);
