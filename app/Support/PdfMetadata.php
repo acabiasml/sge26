@@ -7,10 +7,12 @@ use Symfony\Component\HttpFoundation\Response;
 
 class PdfMetadata
 {
-    public static function stream(mixed $pdf, string $filename, ?string $title = null): Response
+    public static function stream(mixed $pdf, string $filename, ?string $title = null, bool $rendered = false): Response
     {
         $title ??= self::titleFromFilename($filename);
-        $pdf->render();
+        if (! $rendered) {
+            $pdf->render();
+        }
         $pdf->addInfo([
             'Title' => $title,
             'Subject' => $title.' emitido pelo Beabá',

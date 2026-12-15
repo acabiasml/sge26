@@ -2922,7 +2922,11 @@ class AcademicCalendarTest extends TestCase
         $boxes = [];
         $captions = [];
         $this->app->extend('dompdf.wrapper', function ($pdf) use (&$boxes, &$captions) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$boxes, &$captions): void {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'begin_page_render', 'f' => function ($frame, $canvas) use (&$boxes, &$captions): void {
+                if ($canvas->get_page_number() === 1) {
+                    $boxes = $captions = [];
+                }
+            }], ['event' => 'end_frame', 'f' => function ($frame) use (&$boxes, &$captions): void {
                 $node = $frame->get_node();
                 if (! $node instanceof \DOMElement) {
                     return;
@@ -2954,10 +2958,23 @@ class AcademicCalendarTest extends TestCase
         $this->assertLessThan($boxes['document-footer']['y'], $boxes['signature-line']['y'] + $boxes['signature-line']['h']);
     }
 
-    public function test_calendar_pdf_lists_every_special_date_through_december_across_pages(): void
+    public function test_calendar_pdf_fits_a_dense_list_of_special_dates_on_one_page(): void
     {
         $year = $this->academicYear(['reference_year' => 2027, 'starts_at' => '2027-01-01', 'ends_at' => '2027-12-31']);
         $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+        $director = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'direcao-calendario@ctjj.org');
+        $director->person->schoolRoles()->sole()->update(['position' => PersonSchoolRole::POSITION_DIRECTOR]);
+
+        foreach (range(1, 4) as $position) {
+            $start = Carbon::create(2027, 3 * $position - 2, 1);
+            $year->periods()->create([
+                'name' => $position.'º Bimestre',
+                'starts_at' => $start,
+                'ends_at' => $start->copy()->addMonths(3)->subDay(),
+                'position' => $position,
+            ]);
+        }
+
         foreach (range(0, 59) as $index) {
             $year->days()->create([
                 'date' => Carbon::parse('2027-01-03')->addDays($index * 6),
@@ -2970,8 +2987,13 @@ class AcademicCalendarTest extends TestCase
 
         $entries = [];
         $footerTops = [];
-        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$entries, &$footerTops) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$entries, &$footerTops): void {
+        $signatureBoxes = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$entries, &$footerTops, &$signatureBoxes) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'begin_page_render', 'f' => function ($frame, $canvas) use (&$entries, &$footerTops, &$signatureBoxes): void {
+                if ($canvas->get_page_number() === 1) {
+                    $entries = $footerTops = $signatureBoxes = [];
+                }
+            }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$entries, &$footerTops, &$signatureBoxes): void {
                 $node = $frame->get_node();
                 if (! $node instanceof \DOMElement) {
                     return;
@@ -2981,6 +3003,8 @@ class AcademicCalendarTest extends TestCase
                 if ($class === 'special-date-label') {
                     $box = $frame->get_border_box();
                     $entries[] = ['title' => Str::squish($node->textContent), 'page' => $page, 'bottom' => $box['y'] + $box['h']];
+                } elseif (in_array($class, ['signature-date', 'signature-space', 'signature-line'], true)) {
+                    $signatureBoxes[$class] = $frame->get_border_box();
                 } elseif ($class === 'document-footer') {
                     $footerTops[$page] = $frame->get_border_box()['y'];
                 }
@@ -2989,11 +3013,14 @@ class AcademicCalendarTest extends TestCase
             return $pdf;
         });
 
-        $this->actingAs($admin)->get(route('academic-years.calendar-pdf', $year))->assertOk();
+        $response = $this->actingAs($admin)->get(route('academic-years.calendar-pdf', $year))->assertOk();
+        $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $response->getContent()));
         $this->assertCount(61, $entries);
         $this->assertStringContainsString('Evento especial 60', $entries[59]['title']);
-        $this->assertSame('Feriado', $entries[60]['title']);
-        $this->assertGreaterThan(1, $entries[60]['page']);
+        $this->assertSame('25/12 Feriado', $entries[60]['title']);
+        $this->assertGreaterThanOrEqual(28, $signatureBoxes['signature-space']['h']);
+        $this->assertGreaterThanOrEqual($signatureBoxes['signature-date']['y'] + $signatureBoxes['signature-date']['h'], $signatureBoxes['signature-space']['y']);
+        $this->assertLessThan($footerTops[1], $signatureBoxes['signature-line']['y'] + $signatureBoxes['signature-line']['h']);
         foreach ($entries as $entry) {
             $this->assertLessThan($footerTops[$entry['page']], $entry['bottom']);
         }

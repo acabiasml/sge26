@@ -11,6 +11,7 @@ use App\Support\PdfLetterhead;
 use App\Support\PdfMetadata;
 use App\Support\SchoolSignatureStaff;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DocumentPdf;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class AcademicCalendarPdfController extends Controller
         $issuedDocument = $this->issuedDocument($request, $academicYear);
         $signatureDate = $academicYear->approved_at ?? now();
 
-        $pdf = Pdf::loadView('reports.academic-calendar', [
+        $pdf = $this->renderCalendar([
             'academicYear' => $academicYear,
             'issuedDocument' => $issuedDocument,
             'verificationUrl' => route('documents.verify', $issuedDocument->verification_code),
@@ -39,9 +40,24 @@ class AcademicCalendarPdfController extends Controller
             'calendarYearLabel' => $this->calendarYearLabel($academicYear),
             'periodSummary' => $this->periodSummary($academicYear),
             'specialDates' => $this->specialDates($academicYear),
-        ])->setPaper('a4', 'landscape');
+        ]);
 
-        return PdfMetadata::stream($pdf, 'beaba-calendario-'.$academicYear->id.'-'.now()->format('Ymd-His').'.pdf');
+        return PdfMetadata::stream($pdf, 'beaba-calendario-'.$academicYear->id.'-'.now()->format('Ymd-His').'.pdf', rendered: true);
+    }
+
+    private function renderCalendar(array $data): DocumentPdf
+    {
+        $html = view('reports.academic-calendar', $data)->render();
+        // Ajusta as medidas em pixels. O espaço da assinatura é definido em milímetros.
+        foreach ([96, 104, 112] as $dpi) {
+            $pdf = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->setOption(['dpi' => $dpi, 'fontHeightRatio' => 1.0]);
+            $pdf->render();
+            if ($pdf->getDomPDF()->getCanvas()->get_page_count() === 1) {
+                break;
+            }
+        }
+
+        return $pdf;
     }
 
     /**

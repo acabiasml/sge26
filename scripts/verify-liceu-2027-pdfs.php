@@ -45,8 +45,14 @@ $rowHeights = [];
 $signatureBoxes = [];
 $calendarDates = [];
 $calendarPeriodsLabel = null;
-$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel) {
-    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel): void {
+$verifyingCalendar = false;
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$verifyingCalendar) {
+    $pdf->getDomPDF()->setCallbacks([['event' => 'begin_page_render', 'f' => function ($frame, $canvas) use (&$calendarDates, &$calendarPeriodsLabel, &$signatureBoxes, &$verifyingCalendar): void {
+        if ($verifyingCalendar && $canvas->get_page_number() === 1) {
+            $calendarDates = $signatureBoxes = [];
+            $calendarPeriodsLabel = null;
+        }
+    }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel): void {
         $node = $frame->get_node();
         if (! $node instanceof DOMElement) {
             return;
@@ -120,8 +126,14 @@ try {
         $calendarDates = [];
         $calendarPeriodsLabel = null;
         $signatureBoxes = [];
+        $verifyingCalendar = true;
         $calendarPages = $pageCount(app(AcademicCalendarPdfController::class)($request, $year)->getContent());
+        $verifyingCalendar = false;
         $calendarFooters = $signatureBoxes['document-footer'] ?? [];
+        $calendarDate = $signatureBoxes['signature-date'][1] ?? null;
+        $calendarLine = $signatureBoxes['signature-line'][1] ?? null;
+        $calendarSignatureSpace = $calendarDate && $calendarLine
+            ? round($calendarLine['y'] - $calendarDate['y'] - $calendarDate['h'], 1) : null;
         $expectedDates = collect(AcademicCalendarSummary::forYear($year)['groups'])->except('periods')->sum(fn (array $group): int => count($group['items']));
         $administrationRows = [];
         $matrixTotals = [];
@@ -145,6 +157,7 @@ try {
             'paginas_calendario' => $calendarPages,
             'datas_especiais_cadastradas' => $expectedDates,
             'datas_especiais_impressas' => count($calendarDates),
+            'espaco_para_assinar_calendario_pt' => $calendarSignatureSpace,
             'periodos_e_total_de_dias_letivos' => $calendarPeriodsLabel,
             'matrizes' => $year->courses->count(),
             'paginas_matrizes' => $matricesPages,
@@ -156,8 +169,12 @@ try {
             'espaco_das_assinaturas' => $signatureSpaces,
         ], JSON_THROW_ON_ERROR).PHP_EOL;
 
-        if (count($calendarDates) !== $expectedDates || collect($calendarDates)->contains(fn ($date) => $date['bottom'] >= ($calendarFooters[$date['page']]['y'] ?? 0))) {
-            throw new RuntimeException('O calendário precisa imprimir todas as datas especiais acima do rodapé.');
+        if ($calendarPages !== 1 || count($calendarDates) !== $expectedDates || collect($calendarDates)->contains(fn ($date) => $date['bottom'] >= ($calendarFooters[$date['page']]['y'] ?? 0))) {
+            throw new RuntimeException('O calendário precisa imprimir todas as datas especiais em uma página, acima do rodapé.');
+        }
+        if ($calendarSignatureSpace === null || $calendarSignatureSpace < 28
+            || $calendarLine['y'] + $calendarLine['h'] >= ($calendarFooters[1]['y'] ?? 0)) {
+            throw new RuntimeException('A assinatura do calendário precisa de espaço entre a data e a linha, acima do rodapé.');
         }
     }
 } finally {

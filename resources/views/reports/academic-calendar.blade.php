@@ -3,11 +3,14 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { size: A4 landscape; margin: 20px 24px 108px; }
+        @page { size: A4 landscape; margin: 20px 24px 94px; }
         body { font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; color: #2f241f; font-size: 11px; line-height: 1.14; }
         @include('reports.partials.letterhead-styles')
-        .document-footer { bottom: -86px !important; }
-        .letterhead { margin-bottom: 6px; padding-bottom: 5px; }
+        .document-footer { bottom: -72px !important; }
+        .document-footer-qr { height: 58px; }
+        .document-footer-qr img { width: 58px; height: 58px; }
+        .letterhead { margin-bottom: 4px; padding-bottom: 4px; }
+        .letterhead-line { line-height: 1.08; margin-top: 0; }
         .document-title { font-size: 12px; margin-top: 4px; text-transform: uppercase; }
         .document-meta { font-size: 11px; }
         table { width: 100%; border-collapse: collapse; }
@@ -42,11 +45,11 @@
         .legend { width: 42%; }
         .legend-table td { padding: 0 2px; border-bottom: .4px solid #eadfd8; }
         .legend .code { width: 5%; font-weight: 600; color: #6B3D2E; text-align: center; }
-        .special-dates { margin-top: 4px; border: .6px solid #d8c8bf; line-height: 1.05; }
+        .special-dates { margin-top: 4px; table-layout: fixed; border: .6px solid #d8c8bf; line-height: 1.05; }
         .special-dates th { padding: 2px 4px; text-align: left; background: #fffaf1; }
         .special-dates td { padding: .4px 3px; border-bottom: .4px solid #eadfd8; vertical-align: top; }
-        .special-dates .date { width: 58pt; font-weight: 600; color: #6B3D2E; border-left: .4px solid #eadfd8; }
-        .special-date-label { word-wrap: break-word; }
+        .special-dates .date { font-weight: 600; color: #6B3D2E; }
+        .special-date-label { word-wrap: break-word; border-left: .4px solid #eadfd8; }
         .meta { width: 35%; padding-left: 6px; color: #534741; }
         .meta .period-name { width: 27%; }
         .meta .period-dates { width: 52%; }
@@ -54,14 +57,14 @@
         .meta table td { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
         .signature { text-align: center; }
         .signature-line { border-top: .7px solid #6B3D2E; margin: 0 14px; padding-top: 4px; font-weight: 600; }
-        .signature-space { height: 38px; }
+        .signature-space { height: 10mm; }
         .signature-date { margin-bottom: 4px; }
         .signature .role { display: block; font-weight: 400; margin-top: 2px; }
     </style>
 </head>
 <body>
     @php($school = $academicYear->school)
-    @php($dateColumns = count($specialDates) > 21 ? 4 : 3)
+    @php($dateColumns = 3)
     @php($compactLegend = array_replace($legend, ['IP' => 'Início de período', 'TP' => 'Fim de período', 'M' => 'Memória', 'RE' => 'Recesso']))
 
     @include('reports.partials.letterhead', [
@@ -97,21 +100,20 @@
 
     <table class="special-dates">
         <thead>
-            <tr><th colspan="{{ 2 * $dateColumns }}" class="panel-title">Datas especiais do calendário</th></tr>
+            <tr><th colspan="{{ $dateColumns }}" class="panel-title">Datas especiais do calendário</th></tr>
         </thead>
         <tbody>
             @forelse (array_chunk($specialDates, $dateColumns) as $dateRow)
                 <tr>
                     @foreach ($dateRow as $specialDate)
-                        <td class="date">{{ $specialDate['date'] }}</td>
-                        <td class="special-date-label">{{ $specialDate['description'] }}</td>
+                        <td class="special-date-label"><strong class="date">{{ $specialDate['date'] }}</strong> {{ $specialDate['description'] }}</td>
                     @endforeach
                     @if (count($dateRow) < $dateColumns)
-                        <td colspan="{{ 2 * ($dateColumns - count($dateRow)) }}"></td>
+                        <td colspan="{{ $dateColumns - count($dateRow) }}"></td>
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="{{ 2 * $dateColumns }}">Nenhuma data especial cadastrada.</td></tr>
+                <tr><td colspan="{{ $dateColumns }}">Nenhuma data especial cadastrada.</td></tr>
             @endforelse
         </tbody>
     </table>
