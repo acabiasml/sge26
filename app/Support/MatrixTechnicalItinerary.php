@@ -4,12 +4,37 @@ namespace App\Support;
 
 use App\Models\AcademicCourse;
 use App\Models\AcademicYear;
+use App\Models\HistoryCurriculumComponent;
 use App\Models\StudentEnrollment;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 final class MatrixTechnicalItinerary
 {
+    public function internalAreas(AcademicCourse $matrix): Collection
+    {
+        if (! $matrix->exists || $matrix->stage !== AcademicCourse::STAGE_HIGH_SCHOOL) {
+            return collect();
+        }
+
+        $matrix->loadMissing('academicYear', 'components.area.technicalPrograms', 'components.historyCatalogEntries', 'components.course');
+        $areas = $matrix->components->where('active', true)
+            ->filter(fn ($component) => $component->area && CurriculumCatalog::formationLabelForComponent($component) === CurriculumCatalog::FORMATION_ITINERARY)
+            ->pluck('area')->unique('id');
+        $technicalAreaIds = HistoryCurriculumComponent::query()->whereIn('knowledge_area_id', $areas->pluck('id'))
+            ->where('education_stage', AcademicCourse::STAGE_TECHNICAL)->distinct()->pluck('knowledge_area_id');
+
+        return $areas->filter(fn ($area) => $technicalAreaIds->contains($area->id)
+            || $area->technicalPrograms->contains('school_id', $matrix->academicYear->school_id))->values();
+    }
+
+    public function internalNames(AcademicCourse $matrix): Collection
+    {
+        return $this->internalAreas($matrix)
+            ->map(fn ($area) => $area->technicalProgramForSchool($matrix->academicYear->school_id)?->name ?? $area->name)
+            ->unique()->values();
+    }
+
     /** Ofertas cadastradas com duração compatível; a seleção continua explícita. */
     public function offers(AcademicYear $year, ?AcademicCourse $matrix = null): Collection
     {

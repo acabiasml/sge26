@@ -37,12 +37,20 @@ $pageCount = static function (string $pdf): int {
 };
 
 $administrationRows = [];
-$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows) {
-    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows): void {
+$matrixTotals = [];
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals) {
+    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals): void {
         $node = $frame->get_node();
         if (! $node instanceof DOMElement || $node->tagName !== 'tr'
-            || $node->parentNode?->parentNode?->getAttribute('class') !== 'matrix-table'
-            || ! str_contains(Str::lower(Str::ascii($node->textContent)), 'administracao')) {
+            || $node->parentNode?->parentNode?->getAttribute('class') !== 'matrix-table') {
+            return;
+        }
+
+        if (in_array($node->getAttribute('class'), ['subtotal-row', 'total-row'], true)) {
+            $matrixTotals[] = collect(iterator_to_array($node->childNodes))->filter(fn ($cell) => $cell instanceof DOMElement)
+                ->map(fn (DOMElement $cell) => Str::squish($cell->textContent))->values()->all();
+        }
+        if (! str_contains(Str::lower(Str::ascii($node->textContent)), 'administracao')) {
             return;
         }
 
@@ -80,6 +88,7 @@ try {
 
         $calendarPages = $pageCount(app(AcademicCalendarPdfController::class)($request, $year)->getContent());
         $administrationRows = [];
+        $matrixTotals = [];
         $matricesPages = $pageCount(app(AcademicMatricesPdfController::class)($request, $year)->getContent());
 
         echo json_encode([
@@ -88,6 +97,7 @@ try {
             'matrizes' => $year->courses->count(),
             'paginas_matrizes' => $matricesPages,
             'linhas_administracao' => $administrationRows,
+            'totais_das_matrizes' => $matrixTotals,
         ], JSON_THROW_ON_ERROR).PHP_EOL;
 
         if ($calendarPages !== 1) {

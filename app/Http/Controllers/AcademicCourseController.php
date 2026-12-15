@@ -28,6 +28,7 @@ class AcademicCourseController extends Controller
         return view('academic-courses.create', [
             'academicYear' => $academicYear->load('school', 'periods'),
             'technicalOffers' => app(MatrixTechnicalItinerary::class)->offers($academicYear),
+            'internalTechnicalNames' => collect(),
             'course' => new AcademicCourse([
                 'stage' => AcademicCourse::STAGE_HIGH_SCHOOL,
                 'modality' => AcademicCourse::MODALITY_REGULAR,
@@ -52,6 +53,7 @@ class AcademicCourseController extends Controller
                 'classes.enrollments.student',
             ]),
             'technicalOffers' => app(MatrixTechnicalItinerary::class)->offers($academicYear, $course),
+            'internalTechnicalNames' => app(MatrixTechnicalItinerary::class)->internalNames($course),
             'structureIssues' => AcademicStructureValidator::forCourse($course),
             'knowledgeAreas' => CurriculumCatalog::knowledgeAreasForCourse($course),
             'curriculumSuggestions' => CurriculumCatalog::suggestionsForCourse($course),
@@ -67,6 +69,7 @@ class AcademicCourseController extends Controller
             'academicYear' => $academicYear->load('school', 'periods'),
             'course' => $course,
             'technicalOffers' => app(MatrixTechnicalItinerary::class)->offers($academicYear, $course),
+            'internalTechnicalNames' => app(MatrixTechnicalItinerary::class)->internalNames($course),
         ]);
     }
 
@@ -123,7 +126,8 @@ class AcademicCourseController extends Controller
         }
         $data = $request->validate([
             'itinerary_kind' => ['required', Rule::in(['own', 'technical'])],
-            'itinerary_name' => ['required_if:itinerary_kind,own', 'nullable', 'string', 'max:255'],
+            'itinerary_name' => [Rule::requiredIf(fn () => $request->input('itinerary_kind') === 'own'
+                && app(MatrixTechnicalItinerary::class)->internalAreas($course)->isEmpty()), 'nullable', 'string', 'max:255'],
             'technical_itinerary_ids' => ['required_if:itinerary_kind,technical', 'nullable', 'array'],
             'technical_itinerary_ids.*' => ['required', 'integer', 'distinct'],
         ]);
@@ -131,7 +135,8 @@ class AcademicCourseController extends Controller
         app(MatrixTechnicalItinerary::class)->validate($academicYear, $course, $ids);
         DB::transaction(function () use ($course, $data, $ids, $request, $academicYear): void {
             $old = $course->technicalItineraries()->pluck('academic_courses.id')->all();
-            $course->update(['itinerary_name' => $data['itinerary_kind'] === 'own' ? $data['itinerary_name'] : null]);
+            $course->update(['itinerary_name' => $data['itinerary_kind'] === 'own'
+                ? ($data + ['itinerary_name' => $course->itinerary_name])['itinerary_name'] : null]);
             $course->technicalItineraries()->sync($ids);
             AuditLog::create(['actor_user_id' => $request->user()->id, 'actor_person_id' => $request->user()->person_id,
                 'school_id' => $academicYear->school_id, 'auditable_type' => AcademicCourse::class, 'auditable_id' => $course->id,
@@ -243,8 +248,12 @@ class AcademicCourseController extends Controller
                     ->ignore($course?->id),
             ],
             'stage' => ['required', Rule::in(array_keys(AcademicCourse::STAGE_LABELS))],
-            'itinerary_name' => [Rule::requiredIf($request->input('stage') === AcademicCourse::STAGE_HIGH_SCHOOL && empty($request->input('technical_itinerary_ids', []))), 'nullable', 'string', 'max:255'],
-            'technical_itinerary_ids' => ['nullable', 'array'],
+            'itinerary_name' => [Rule::requiredIf(fn () => $request->input('stage') === AcademicCourse::STAGE_HIGH_SCHOOL
+                && $request->input('itinerary_kind') !== 'technical'
+                && empty($request->input('technical_itinerary_ids', []))
+                && (! $course || app(MatrixTechnicalItinerary::class)->internalAreas($course)->isEmpty())), 'nullable', 'string', 'max:255'],
+            'technical_itinerary_ids' => [Rule::requiredIf($request->input('stage') === AcademicCourse::STAGE_HIGH_SCHOOL
+                && $request->input('itinerary_kind') === 'technical'), 'nullable', 'array'],
             'technical_itinerary_ids.*' => ['integer', 'distinct', Rule::exists('academic_courses', 'id')->where('stage', AcademicCourse::STAGE_TECHNICAL)->whereIn('academic_year_id', AcademicYear::where('school_id', $academicYear->school_id)->select('id'))],
             'technical_program_id' => [Rule::requiredIf($request->input('stage') === 'tecnico' && $request->has('technical_program_id')), 'nullable', 'integer', Rule::exists('technical_programs', 'id')->where('school_id', $academicYear->school_id)],
             'technical_curriculum_regime' => ['nullable', Rule::in(array_keys(AcademicCourse::TECHNICAL_CURRICULUM_REGIMES))],

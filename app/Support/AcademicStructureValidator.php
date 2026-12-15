@@ -82,6 +82,7 @@ class AcademicStructureValidator
         }
 
         if ($course->stage === AcademicCourse::STAGE_HIGH_SCHOOL && blank($course->itinerary_name)
+            && app(MatrixTechnicalItinerary::class)->internalAreas($course)->isEmpty()
             && ! $course->technicalItineraries()->exists()
             && ! $course->classes()->whereHas('courses', fn ($q) => $q->where('stage', AcademicCourse::STAGE_TECHNICAL))->exists()) {
             $items[] = self::issue('danger', __('Matriz do Médio sem itinerário'), __('Informe o itinerário próprio ou vincule a oferta técnica que integra esta matriz.'), __('Editar matriz'), route('academic-years.courses.edit', [$course->academic_year_id, $course]));

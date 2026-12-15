@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\AcademicCourse;
 use App\Models\AcademicYear;
+use App\Models\KnowledgeArea;
 use App\Models\Person;
 use App\Models\PersonSchoolRole;
 use App\Models\School;
 use App\Models\StudentAcademicHistory;
 use App\Models\StudentEnrollment;
+use App\Models\TechnicalProgram;
 use App\Models\User;
 use App\Support\LegacyLiceuItineraryLinks;
 use App\Support\StudentReportCardBuilder;
@@ -223,5 +225,32 @@ class TechnicalItineraryTest extends TestCase
         $this->post($route, $data)->assertSessionHasErrors('itinerary_name');
         $this->post($route, $data + ['itinerary_name' => 'Ciências da Natureza'])->assertSessionHasNoErrors()->assertRedirect();
         $this->post($route, array_merge($data, ['name' => 'Médio técnico', 'technical_itinerary_ids' => [$technical->courses()->first()->id]]))->assertSessionHasNoErrors()->assertRedirect();
+    }
+
+    public function test_internal_technical_components_supply_the_itinerary_name_in_both_matrix_forms(): void
+    {
+        [$school, , $regular] = $this->scenario();
+        $matrix = $regular->courses()->first();
+        $year = $matrix->academicYear;
+        $area = KnowledgeArea::create(['name' => 'Técnico em Móveis', 'formation' => 'Itinerário Formativo']);
+        $program = TechnicalProgram::create([
+            'name' => 'Curso Técnico em Móveis', 'graduate_title' => $area->name,
+            'school_id' => $school->id, 'knowledge_area_id' => $area->id, 'modules' => [],
+        ]);
+        $component = $matrix->components()->create(['name' => 'Desenho Técnico', 'knowledge_area_id' => $area->id, 'weekly_lessons' => 2]);
+        $data = $matrix->only(['name', 'stage', 'modality', 'class_hour_minutes']) + ['itinerary_kind' => 'own'];
+
+        foreach (['show', 'edit'] as $screen) {
+            $this->get(route('academic-years.courses.'.$screen, [$year, $matrix]))->assertOk()
+                ->assertSee($program->name)->assertDontSee('name="itinerary_name"', false)
+                ->assertDontSee('Matriz do Médio sem itinerário');
+        }
+        $this->put(route('academic-years.courses.update', [$year, $matrix]), $data)->assertSessionHasNoErrors()->assertRedirect();
+        $this->put(route('academic-years.courses.itinerary.update', [$year, $matrix]), ['itinerary_kind' => 'own'])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertNull($matrix->fresh()->itinerary_name);
+
+        $component->update(['active' => false]);
+        $this->put(route('academic-years.courses.update', [$year, $matrix]), $data)->assertSessionHasErrors('itinerary_name');
     }
 }

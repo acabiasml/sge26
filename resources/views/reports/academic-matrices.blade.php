@@ -38,11 +38,14 @@
         .formation-heading { page-break-after: avoid; }
         .formation-heading td { background: #e3dfdc; font-weight: 600; text-transform: uppercase; }
         .area-cell { text-align: center; background: #f5f2ef; font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; font-size: 11px; }
+        .area-cell .sge-area-subtitle { font-size: 9px; margin-top: 2px; word-wrap: break-word; }
         .area-authorization { margin: 4px 0; color: #534741; }
         .matrix-table .area-cell.area-continued { border-top: 0; }
         .matrix-table .area-cell.area-continues { border-bottom: 0; }
         .component-cell { font-size: 11px; }
         .center-cell { text-align: center; width: auto; }
+        .matrix-table .subtotal-row th, .subtotal-row td { font-weight: 600; background: #f5f2ef; }
+        .matrix-table .subtotal-row th { text-align: left; }
         .total-row td { font-weight: 600; background: #eee5df; text-transform: uppercase; }
         .meta-grid { margin-top: 7px; }
         .meta-grid td { border: .5px solid #d8c8bf; padding: 3.4px 4px; }
@@ -58,7 +61,6 @@
 </head>
 <body>
 @php
-    $knowledgeAreas = \App\Models\KnowledgeArea::withSubtitlesByName();
     $authorization = app(\App\Support\TechnicalProgramAuthorization::class);
 @endphp
     @forelse ($matrixGroups as $matrixGroup)
@@ -110,16 +112,21 @@
                         <tr class="formation-heading"><td colspan="{{ 2 + $matrixGroup['courses']->count() }}">{{ $formationGroup['formation'] }}</td></tr>
                         @foreach ($formationGroup['areas'] as $areaGroup)
                             @php
-                                $area = $knowledgeAreas->get(mb_strtolower(trim($areaGroup['area'])));
-                                if ($area) {
-                                    $areaAuthorizations[$areaGroup['area']] ??= $authorization->forArea($area, $academicYear->school_id);
+                                $area = $areaGroup['model'];
+                                $inlineAuthorization = in_array($formationGroup['formation'], [\App\Support\CurriculumCatalog::FORMATION_ITINERARY, 'Formação Técnica Profissional'], true);
+                                if ($area && ! $inlineAuthorization) {
+                                    $areaAuthorizations[$areaGroup['area']] ??= $authorization->forArea($area, $academicYear->school_id, $areaGroup['course']);
                                 }
                             @endphp
                             @foreach ($areaGroup['components'] as $component)
                                 <tr>
                                     <td @class(['area-cell', 'area-continued' => ! $loop->first, 'area-continues' => ! $loop->last])>
                                         @if ($loop->first)
-                                            {{ $areaGroup['area'] }}
+                                            @if ($inlineAuthorization)
+                                                @include('partials.knowledge-area-label', ['labelName' => $areaGroup['area'], 'labelArea' => $area, 'labelCourse' => $areaGroup['course']])
+                                            @else
+                                                {{ $areaGroup['area'] }}
+                                            @endif
                                         @endif
                                     </td>
                                     <td class="component-cell">{{ $component['component'] }}</td>
@@ -138,17 +145,19 @@
                                 </tr>
                             @endforeach
                         @endforeach
+                        @if ($matrixGroup['rows']->count() > 1)
+                            <tr class="subtotal-row">
+                                <th scope="row" colspan="2">{{ __('Subtotal') }} · {{ $formationGroup['formation'] }}</th>
+                                @foreach ($matrixGroup['courses'] as $course)
+                                    <td class="center-cell">{{ $formationGroup['subtotals'][$course->id] }}</td>
+                                @endforeach
+                            </tr>
+                        @endif
                     @endforeach
                     <tr class="total-row">
                         <td colspan="2">Total</td>
                         @foreach ($matrixGroup['courses'] as $course)
-                            <td class="center-cell">
-                                @if($matrixGroup['value_mode'] === 'weekly')
-                                    {{ $matrixGroup['total_weekly_lessons'][$course->id] ?? 0 }}
-                                @else
-                                    {{ $matrixGroup['total_hours'][$course->id] ?? $course->formattedCalculatedWorkloadHours() }}@if($matrixGroup['value_mode'] !== 'hours') h @endif
-                                @endif
-                            </td>
+                            <td class="center-cell">{{ $matrixGroup['totals'][$course->id] }}</td>
                         @endforeach
                     </tr>
                 </tbody>
@@ -208,10 +217,13 @@
                 @foreach($regularCourse->technicalItineraries as $technicalOffer)
                     @php($incorporated = $regularCourse->incorporatedTechnicalComponents($technicalOffer))
                     @php($itineraryHours = $incorporated->sum(fn ($c) => $c->calculatedWorkloadHours($technicalOffer)))
-                    <h3>{{ $regularCourse->name }} — Itinerário: {{ $technicalOffer->name }}</h3>
+                    <h3>{{ $regularCourse->name }} — Itinerário: {{ $technicalOffer->technicalProgram?->name ?? $technicalOffer->name }}</h3>
+                    @if($reference = $technicalOffer->technicalProgram?->authorizationReference())
+                        <p class="area-authorization">{{ $reference }}</p>
+                    @endif
                     <table class="matrix-table"><thead><tr><th>Componente</th><th>Módulo / período</th><th>CH (h)</th></tr></thead><tbody>
                     @foreach($incorporated as $component)<tr><td>{{ $component->name }}</td><td>{{ $component->endsPeriod?->name ?: $component->startsPeriod?->name }}</td><td>{{ number_format($component->calculatedWorkloadHours($technicalOffer), 2, ',', '.') }}</td></tr>@endforeach
-                    <tr><th colspan="2">Total do itinerário neste ano</th><td>{{ number_format($itineraryHours, 2, ',', '.') }}</td></tr>
+                    <tr><th colspan="2">Subtotal do Itinerário Formativo neste ano</th><td>{{ number_format($itineraryHours, 2, ',', '.') }}</td></tr>
                     <tr><th colspan="2">Total da matriz com este itinerário</th><td>{{ number_format($regularCourse->calculatedWorkloadHours() + $itineraryHours, 2, ',', '.') }}</td></tr>
                     </tbody></table>
                 @endforeach

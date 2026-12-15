@@ -12,10 +12,15 @@
         @error('itinerary_kind')<div class="text-danger">{{ $message }}</div>@enderror
     </div>
     <div class="form-group" data-itinerary-own>
+        @if($internalTechnicalNames->isNotEmpty())
+        <p class="mb-1"><strong>{{ $internalTechnicalNames->join(', ') }}</strong></p>
+        <small class="form-text text-muted">{{ __('O nome do itinerário vem do cadastro dos componentes técnicos desta matriz.') }}</small>
+        @else
         <label for="{{ $itineraryKey }}-name">{{ __('Nome do itinerário formativo') }}</label>
         <input id="{{ $itineraryKey }}-name" name="itinerary_name" class="form-control" value="{{ old('itinerary_name', $course->itinerary_name) }}">
         <small class="form-text text-muted">{{ __('Cadastre os componentes na formação Itinerário Formativo da própria matriz, ou utilize a oferta já vinculada à turma.') }}</small>
         @error('itinerary_name')<div class="text-danger">{{ $message }}</div>@enderror
+        @endif
     </div>
     <div class="form-group" data-itinerary-technical>
         <label for="{{ $itineraryKey }}-course">{{ __('Curso técnico que compõe o itinerário') }}</label>

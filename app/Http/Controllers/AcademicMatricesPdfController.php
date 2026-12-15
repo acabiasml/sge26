@@ -27,21 +27,18 @@ class AcademicMatricesPdfController extends Controller
             abort_unless($course->academic_year_id === $academicYear->id, 404);
         }
 
-        $academicYear->load([
-            'school',
-            'courses.components.area',
-        ]);
-
+        $academicYear->load('school', 'periods');
         $courses = $course
-            ? collect([$course->load(['components.area'])])
-            : $academicYear->courses->sortBy('name')->values();
+            ? $course->newCollection([$course])
+            : $academicYear->courses;
+        $courses->loadMissing('components.area.technicalPrograms', 'components.historyCatalogEntries', 'technicalProgram', 'technicalItineraries.technicalProgram');
 
         $issuedDocument = $this->issuedDocument($request, $academicYear, $courses);
         $signatureDate = $academicYear->approved_at ?? now();
 
         $pdf = Pdf::loadView('reports.academic-matrices', [
             'academicYear' => $academicYear,
-            'matrixGroups' => $this->matrixGroups($courses),
+            'matrixGroups' => $this->matrixGroups($courses, $academicYear->school_id),
             'issuedDocument' => $issuedDocument,
             'verificationUrl' => route('documents.verify', $issuedDocument->verification_code),
             'letterhead' => PdfLetterhead::forCourses($academicYear->school, $courses, $academicYear->reference_year),
@@ -52,7 +49,7 @@ class AcademicMatricesPdfController extends Controller
         return PdfMetadata::stream($pdf, 'beaba-matrizes-'.$academicYear->id.'-'.now()->format('Ymd-His').'.pdf');
     }
 
-    private function matrixGroups(Collection $courses): Collection
+    private function matrixGroups(Collection $courses, int $schoolId): Collection
     {
         return $courses
             ->sortBy([
@@ -61,23 +58,33 @@ class AcademicMatricesPdfController extends Controller
             ])
             ->groupBy('stage')
             ->flatMap(fn (Collection $stageCourses): Collection => $stageCourses->sortBy('name')->chunk(5))
-            ->map(function (Collection $stageCourses): array {
+            ->map(function (Collection $stageCourses) use ($schoolId): array {
                 $firstCourse = $stageCourses->first();
                 $rows = collect();
+                $formationComponents = [];
 
                 foreach ($stageCourses as $course) {
                     foreach ($course->componentsGroupedByFormationAndArea() as $formationGroup) {
                         foreach ($formationGroup['areas'] as $areaGroup) {
+                            $area = $areaGroup['components']->first()->area;
+                            $program = $course->technicalProgram;
+                            if ($program?->knowledge_area_id !== $area?->id || $program?->school_id !== $schoolId) {
+                                $program = $area?->technicalProgramForSchool($schoolId);
+                            }
+                            $areaName = $program?->name ?? $areaGroup['area'];
                             foreach ($areaGroup['components'] as $component) {
+                                $formationComponents[$formationGroup['formation']][$course->id][] = $component;
                                 $key = implode('|', [
                                     $formationGroup['formation'],
-                                    $areaGroup['area'],
+                                    $areaName,
                                     $component->name,
                                 ]);
 
                                 $row = $rows->get($key, [
                                     'formation' => $formationGroup['formation'],
-                                    'area' => $areaGroup['area'],
+                                    'area' => $areaName,
+                                    'area_model' => $area,
+                                    'area_course' => $course,
                                     'component' => $component->name,
                                     'weekly_lessons' => [],
                                     'workload_hours' => [],
@@ -116,19 +123,30 @@ class AcademicMatricesPdfController extends Controller
                 $valueMode = $workloadChoices->every(fn (bool $value): bool => $value)
                     ? 'hours'
                     : ($workloadChoices->contains(true) ? 'mixed' : 'weekly');
+                $periodTotals = $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
+                    $course->id => $valueMode === 'weekly' && $course->components->where('active', true)
+                        ->contains(fn ($component) => $component->hasPeriodLoads()),
+                ]);
+
+                $groups = $this->groupRowsForPrinting($rows)->map(function (array $group) use ($formationComponents, $stageCourses, $valueMode, $periodTotals): array {
+                    $components = $formationComponents[$group['formation']];
+                    $group['subtotals'] = $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
+                        $course->id => $this->loadTotal($course, collect($components[$course->id] ?? []), $valueMode, $periodTotals[$course->id]),
+                    ]);
+
+                    return $group;
+                });
 
                 return [
                     'stage' => $firstCourse?->stage,
                     'title' => $this->matrixTitle($stageCourses),
                     'courses' => $stageCourses,
-                    'rows' => $this->groupRowsForPrinting($rows),
+                    'rows' => $groups,
                     'value_mode' => $valueMode,
-                    'total_weekly_lessons' => $stageCourses->mapWithKeys(
-                        fn (AcademicCourse $course): array => [$course->id => $course->components->contains(fn ($component) => $component->hasPeriodLoads())
-                            ? $course->academicYear->periods->sortBy('position')->map(fn ($period) => $course->components->sum(fn ($component) => $component->weeklyLessonsForPeriod($period) ?? 0))->implode(' / ')
-                            : (int) $course->components->sum('weekly_lessons')]
-                    ),
-                    'period_load_notes' => $stageCourses->flatMap(fn ($course) => $course->components->filter(fn ($component) => $component->hasPeriodLoads())
+                    'totals' => $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
+                        $course->id => $this->loadTotal($course, $course->components->where('active', true), $valueMode, $periodTotals[$course->id]),
+                    ]),
+                    'period_load_notes' => $stageCourses->flatMap(fn ($course) => $course->components->where('active', true)->filter(fn ($component) => $component->hasPeriodLoads())
                         ->map(fn ($component) => $course->name.' — '.$component->name.': '.$course->academicYear->periods->sortBy('position')
                             ->map(fn ($period) => $period->name.': '.$component->weeklyLessonsForPeriod($period).' aula(s)/sem.')->implode('; '))),
                     'total_hours' => $stageCourses->mapWithKeys(
@@ -137,6 +155,18 @@ class AcademicMatricesPdfController extends Controller
                 ];
             })
             ->values();
+    }
+
+    private function loadTotal(AcademicCourse $course, Collection $components, string $mode, bool $byPeriod): string
+    {
+        if ($mode !== 'weekly') {
+            return number_format($components->sum(fn ($component) => $component->calculatedWorkloadHours($course)), 2, ',', '.')
+                .($mode === 'mixed' ? ' h' : '');
+        }
+
+        return $byPeriod
+            ? $course->academicYear->periods->sortBy('position')->map(fn ($period) => $components->sum(fn ($component) => $component->weeklyLessonsForPeriod($period) ?? 0))->implode(' / ')
+            : (string) $components->sum('weekly_lessons');
     }
 
     private function groupRowsForPrinting(Collection $rows): Collection
@@ -149,6 +179,8 @@ class AcademicMatricesPdfController extends Controller
                     ->groupBy('area')
                     ->map(fn (Collection $areaRows, string $area): array => [
                         'area' => $area,
+                        'model' => $areaRows->first()['area_model'],
+                        'course' => $areaRows->first()['area_course'],
                         'components' => $areaRows->values(),
                     ])
                     ->values(),

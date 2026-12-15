@@ -102,6 +102,14 @@ class KnowledgeArea extends Model
         return $this->hasMany(TechnicalProgram::class);
     }
 
+    public function technicalProgramForSchool(int $schoolId): ?TechnicalProgram
+    {
+        $this->loadMissing('technicalPrograms');
+        $programs = $this->technicalPrograms->where('school_id', $schoolId);
+
+        return $programs->count() === 1 ? $programs->first() : null;
+    }
+
     public function historyCatalogComponents(): HasMany
     {
         return $this->hasMany(HistoryCurriculumComponent::class);

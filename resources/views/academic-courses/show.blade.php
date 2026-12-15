@@ -109,7 +109,12 @@
                         <dd>{{ $course->isItineraryMatrix() ? __('Itinerário Formativo') : __('Formação Geral Básica') }}</dd>
                         @if(in_array($course->stage, [\App\Models\AcademicCourse::STAGE_HIGH_SCHOOL, \App\Models\AcademicCourse::STAGE_TECHNICAL], true))
                             <dt>{{ __('Itinerário formativo') }}</dt>
-                            <dd>{{ $course->stage === \App\Models\AcademicCourse::STAGE_TECHNICAL ? $course->name : ($course->itinerary_name ?: ($course->technicalItineraries->pluck('name')->join(', ') ?: __('Conforme os cursos vinculados à turma'))) }}</dd>
+                            <dd>{{ $course->stage === \App\Models\AcademicCourse::STAGE_TECHNICAL
+                                ? ($course->technicalProgram?->name ?? $course->name)
+                                : ($course->technicalItineraries->map(fn ($offer) => $offer->technicalProgram?->name ?? $offer->name)->join(', ')
+                                    ?: $internalTechnicalNames->join(', ')
+                                    ?: $course->itinerary_name
+                                    ?: __('Conforme os cursos vinculados à turma')) }}</dd>
                         @endif
                         @if($course->stage === \App\Models\AcademicCourse::STAGE_TECHNICAL)
                             <dt class="col-sm-4">{{ __('Fundamento legal e atos') }}</dt><dd class="col-sm-8">{{ $course->regulatoryReference() }}</dd>
