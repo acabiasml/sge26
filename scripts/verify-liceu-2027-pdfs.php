@@ -38,10 +38,22 @@ $pageCount = static function (string $pdf): int {
 
 $administrationRows = [];
 $matrixTotals = [];
-$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals) {
-    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals): void {
+$rowHeights = [];
+$signatureBoxes = [];
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$rowHeights, &$signatureBoxes) {
+    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$rowHeights, &$signatureBoxes): void {
         $node = $frame->get_node();
-        if (! $node instanceof DOMElement || $node->tagName !== 'tr'
+        if (! $node instanceof DOMElement) {
+            return;
+        }
+        $class = $node->getAttribute('class');
+        if ($class === 'component-cell' && in_array($name = Str::squish($node->textContent), ['Administração Aplicada ao Setor Moveleiro', 'Filosofia', 'Geografia'], true)) {
+            $rowHeights[$name] = round($frame->get_border_box()['h'], 1);
+        }
+        if (in_array($class, ['signature-date', 'signature-line', 'document-footer'], true)) {
+            $signatureBoxes[$class][$canvas->get_page_number()] = $frame->get_border_box();
+        }
+        if ($node->tagName !== 'tr'
             || $node->parentNode?->parentNode?->getAttribute('class') !== 'matrix-table') {
             return;
         }
@@ -89,7 +101,18 @@ try {
         $calendarPages = $pageCount(app(AcademicCalendarPdfController::class)($request, $year)->getContent());
         $administrationRows = [];
         $matrixTotals = [];
+        $rowHeights = [];
+        $signatureBoxes = [];
         $matricesPages = $pageCount(app(AcademicMatricesPdfController::class)($request, $year)->getContent());
+        $signatureSpaces = [];
+        foreach ($signatureBoxes['signature-line'] ?? [] as $page => $line) {
+            $date = $signatureBoxes['signature-date'][$page] ?? null;
+            $footer = $signatureBoxes['document-footer'][$page] ?? null;
+            $signatureSpaces[$page] = [
+                'espaco_para_assinar_pt' => $date ? round($line['y'] - $date['y'] - $date['h'], 1) : null,
+                'distancia_ao_rodape_pt' => $footer ? round($footer['y'] - $line['y'] - $line['h'], 1) : null,
+            ];
+        }
 
         echo json_encode([
             'ano_letivo' => $year->id,
@@ -98,6 +121,8 @@ try {
             'paginas_matrizes' => $matricesPages,
             'linhas_administracao' => $administrationRows,
             'totais_das_matrizes' => $matrixTotals,
+            'alturas_dos_componentes_pt' => $rowHeights,
+            'espaco_das_assinaturas' => $signatureSpaces,
         ], JSON_THROW_ON_ERROR).PHP_EOL;
 
         if ($calendarPages !== 1) {

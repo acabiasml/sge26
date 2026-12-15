@@ -37,8 +37,9 @@
         .matrix-table td { border: .5px solid #2f241f; padding: 2.6px 3.2px; vertical-align: middle; }
         .formation-heading { page-break-after: avoid; }
         .formation-heading td { background: #e3dfdc; font-weight: 600; text-transform: uppercase; }
-        .area-cell { text-align: center; background: #f5f2ef; font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; font-size: 11px; }
-        .area-cell .sge-area-subtitle { font-size: 9px; margin-top: 2px; word-wrap: break-word; }
+        .matrix-table .area-cell { vertical-align: top; text-align: center; background: #f5f2ef; font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; font-size: 11px; word-wrap: break-word; }
+        .area-cell .sge-area-subtitle { margin-top: 2px; word-wrap: break-word; }
+        .area-label-continuation { page-break-before: avoid; }
         .area-authorization { margin: 4px 0; color: #534741; }
         .matrix-table .area-cell.area-continued { border-top: 0; }
         .matrix-table .area-cell.area-continues { border-bottom: 0; }
@@ -54,7 +55,7 @@
         .course-summary th { background: #f8f1eb; color: #6B3D2E; border: .5px solid #d8c8bf; padding: 3.4px 4px; text-align: left; }
         .course-summary td { border: .5px solid #d8c8bf; padding: 3.4px 4px; }
         .signature-block { page-break-inside: avoid; width: 38%; margin-left: auto; margin-top: 14px; text-align: center; font-size: 11px; }
-        .signature-date { margin-bottom: 32px; }
+        .signature-space { height: 62pt; }
         .signature-line { border-top: .8px solid #6B3D2E; padding-top: 5px; font-weight: 600; }
         .signature-role { display: block; font-weight: 400; margin-top: 2px; }
     </style>
@@ -117,18 +118,22 @@
                                 if ($area && ! $inlineAuthorization) {
                                     $areaAuthorizations[$areaGroup['area']] ??= $authorization->forArea($area, $academicYear->school_id, $areaGroup['course']);
                                 }
+                                // A célula do rótulo ocupa poucas linhas para permitir a paginação do restante da área.
+                                $labelRows = min($areaGroup['components']->count(), $inlineAuthorization ? 4 : 2);
                             @endphp
                             @foreach ($areaGroup['components'] as $component)
-                                <tr>
-                                    <td @class(['area-cell', 'area-continued' => ! $loop->first, 'area-continues' => ! $loop->last])>
-                                        @if ($loop->first)
+                                <tr @class(['area-label-continuation' => ! $loop->first && $loop->iteration <= $labelRows])>
+                                    @if ($loop->first)
+                                        <td rowspan="{{ $labelRows }}" @class(['area-cell', 'area-continues' => $labelRows < $loop->count])>
                                             @if ($inlineAuthorization)
                                                 @include('partials.knowledge-area-label', ['labelName' => $areaGroup['area'], 'labelArea' => $area, 'labelCourse' => $areaGroup['course']])
                                             @else
                                                 {{ $areaGroup['area'] }}
                                             @endif
-                                        @endif
-                                    </td>
+                                        </td>
+                                    @elseif ($loop->iteration > $labelRows)
+                                        <td @class(['area-cell', 'area-continued', 'area-continues' => ! $loop->last])></td>
+                                    @endif
                                     <td class="component-cell">{{ $component['component'] }}</td>
                                     @foreach ($matrixGroup['courses'] as $course)
                                         @php($usesHours = $component['uses_total_workload'][$course->id] ?? false)
@@ -233,6 +238,7 @@
                     {{ $academicYear->school?->city ?: 'Poxoréu' }}{{ $academicYear->school?->state ? '-'.$academicYear->school->state : '-MT' }},
                     {{ $signatureDate?->format('d/m/Y') }}.
                 </div>
+                <div class="signature-space" aria-hidden="true"></div>
                 <div class="signature-line">
                     {{ $directorName ?: 'Direção escolar' }}
                     @if ($directorName)

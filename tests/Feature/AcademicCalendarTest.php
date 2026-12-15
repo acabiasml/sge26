@@ -2956,6 +2956,7 @@ class AcademicCalendarTest extends TestCase
         $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
         $year = $this->academicYear(['minimum_school_days' => 200]);
         $basicArea = KnowledgeArea::where('name', 'Linguagens e suas Tecnologias')->firstOrFail();
+        $humanities = KnowledgeArea::where('name', 'Ciências Humanas e Sociais Aplicadas')->firstOrFail();
         $technicalArea = KnowledgeArea::create(['name' => 'Técnico em Móveis', 'formation' => CurriculumCatalog::FORMATION_ITINERARY]);
         TechnicalProgram::create([
             'school_id' => $year->school_id, 'knowledge_area_id' => $technicalArea->id,
@@ -2966,13 +2967,21 @@ class AcademicCalendarTest extends TestCase
         $second = $year->courses()->create(['name' => '2º Ano', 'stage' => 'medio', 'class_hour_minutes' => 60]);
         $first->components()->create(['name' => 'Língua Portuguesa', 'knowledge_area_id' => $basicArea->id, 'weekly_lessons' => 5]);
         $second->components()->create(['name' => 'Língua Portuguesa', 'knowledge_area_id' => $basicArea->id, 'weekly_lessons' => 6]);
-        $technicalComponent = $first->components()->create(['name' => 'Desenho Técnico', 'knowledge_area_id' => $technicalArea->id, 'weekly_lessons' => 4]);
+        foreach (['Filosofia', 'Geografia'] as $name) {
+            $first->components()->create(['name' => $name, 'knowledge_area_id' => $humanities->id, 'weekly_lessons' => 1]);
+        }
+        $technicalComponent = $first->components()->create(['name' => 'Administração Aplicada ao Setor Moveleiro', 'knowledge_area_id' => $technicalArea->id, 'weekly_lessons' => 4]);
+        foreach (['Contabilidade', 'Desenho Técnico', 'Processo de Fabricação'] as $name) {
+            $first->components()->create(['name' => $name, 'knowledge_area_id' => $technicalArea->id, 'weekly_lessons' => 1]);
+        }
         $first->components()->create(['name' => 'Informática', 'knowledge_area_id' => $technicalArea->id, 'weekly_lessons' => 3, 'active' => false]);
 
         $rows = [];
         $technicalLabels = [];
-        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$rows, &$technicalLabels) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$rows, &$technicalLabels): void {
+        $componentHeights = [];
+        $signature = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$rows, &$technicalLabels, &$componentHeights, &$signature) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$rows, &$technicalLabels, &$componentHeights, &$signature): void {
                 $node = $frame->get_node();
                 if (! $node instanceof \DOMElement) {
                     return;
@@ -2983,6 +2992,10 @@ class AcademicCalendarTest extends TestCase
                         ->map(fn ($cell) => Str::squish($cell->textContent))->values()->all();
                 } elseif (str_starts_with($class, 'area-cell') && str_contains($node->textContent, 'Curso Técnico')) {
                     $technicalLabels[] = $node->textContent;
+                } elseif ($class === 'component-cell') {
+                    $componentHeights[Str::squish($node->textContent)] = $frame->get_border_box()['h'];
+                } elseif (in_array($class, ['signature-date', 'signature-space', 'signature-line', 'document-footer'], true)) {
+                    $signature[$class] = $frame->get_border_box() + ['page' => $canvas->get_page_number()];
                 }
             }]]);
 
@@ -2991,21 +3004,26 @@ class AcademicCalendarTest extends TestCase
 
         $this->actingAs($admin)->get(route('academic-years.matrices-pdf', $year))->assertOk();
         $this->assertSame([
-            ['Subtotal · Formação Geral Básica', '5', '6'],
-            ['Subtotal · Itinerário Formativo', '4', '0'],
-            ['TOTAL', '9', '6'],
+            ['Subtotal · Formação Geral Básica', '7', '6'],
+            ['Subtotal · Itinerário Formativo', '7', '0'],
+            ['TOTAL', '14', '6'],
         ], $rows);
         $this->assertCount(1, $technicalLabels);
         $this->assertStringContainsString('Curso Técnico em Móveis', $technicalLabels[0]);
         $this->assertStringContainsString('Ato 056/2025-CEE/MT · DOE-MT', $technicalLabels[0]);
         $this->assertStringContainsString('28.918', $technicalLabels[0]);
+        $this->assertEqualsWithDelta($componentHeights['Geografia'], $componentHeights['Filosofia'], 0.5);
+        $this->assertEqualsWithDelta($componentHeights['Geografia'], $componentHeights['Administração Aplicada ao Setor Moveleiro'], 0.5);
+        $this->assertSame($signature['signature-date']['page'], $signature['signature-line']['page']);
+        $this->assertGreaterThanOrEqual(60, $signature['signature-line']['y'] - $signature['signature-date']['y'] - $signature['signature-date']['h']);
+        $this->assertLessThan($signature['document-footer']['y'], $signature['signature-line']['y'] + $signature['signature-line']['h']);
 
         $technicalComponent->update(['weekly_lessons' => null, 'workload_hours' => 60]);
         $group = (new ReflectionMethod(AcademicMatricesPdfController::class, 'matrixGroups'))
             ->invoke(app(AcademicMatricesPdfController::class), collect([$first->fresh()]), $year->school_id)->sole();
         $this->assertSame('mixed', $group['value_mode']);
-        $this->assertSame(['200,00 h', '60,00 h'], $group['rows']->map(fn ($row) => $row['subtotals'][$first->id])->all());
-        $this->assertSame('260,00 h', $group['totals'][$first->id]);
+        $this->assertSame(['280,00 h', '180,00 h'], $group['rows']->map(fn ($row) => $row['subtotals'][$first->id])->all());
+        $this->assertSame('460,00 h', $group['totals'][$first->id]);
     }
 
     public function test_academic_matrix_pdf_title_does_not_repeat_stage_words_from_modality(): void
