@@ -10,7 +10,6 @@
         .letterhead { margin-bottom: 6px; padding-bottom: 5px; }
         .document-title { font-size: 12px; margin-top: 4px; text-transform: uppercase; }
         .document-meta { font-size: 11px; }
-        .calendar-subtitle { text-align: center; font-size: 11px; margin: -1px 0 5px; color: #534741; }
         table { width: 100%; border-collapse: collapse; }
         .calendar-wrap { border: 1px solid #6B3D2E; padding: 2px; }
         .calendar th { background: #6B3D2E; color: #fff; border: .45px solid #6B3D2E; padding: 2px 1px; text-align: center; }
@@ -35,22 +34,25 @@
         .calendar td.period-color-6, .period-color-6 { background: #80C8BC; color: #10342f; }
         .calendar td.period-color-7, .period-color-7 { background: #E2A0B8; color: #3a1825; }
         .calendar td.period-color-8, .period-color-8 { background: #BFA88F; color: #2f241f; }
-        .summary { margin-top: 6px; table-layout: fixed; font-size: 11px; line-height: 1.05; }
+        .summary { margin-top: 4px; table-layout: fixed; font-size: 11px; line-height: 1.05; }
         .summary td { vertical-align: top; }
         .summary table { table-layout: fixed; }
         .panel { border: .6px solid #d8c8bf; padding: 4px; }
         .panel-title { color: #6B3D2E; font-weight: 600; text-transform: uppercase; font-size: 11px; margin-bottom: 2px; }
-        .legend { width: 21%; }
-        .legend-table td { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
-        .legend .code { width: 10%; font-weight: 600; color: #6B3D2E; text-align: center; }
-        .special-dates { width: 53%; padding-left: 6px; }
-        .special-dates td { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
-        .special-dates .date { width: 23%; font-weight: 600; color: #6B3D2E; }
-        .meta { width: 26%; padding-left: 6px; color: #534741; }
+        .legend { width: 42%; }
+        .legend-table td { padding: 0 2px; border-bottom: .4px solid #eadfd8; }
+        .legend .code { width: 5%; font-weight: 600; color: #6B3D2E; text-align: center; }
+        .special-dates { margin-top: 4px; border: .6px solid #d8c8bf; line-height: 1.05; }
+        .special-dates th { padding: 2px 4px; text-align: left; background: #fffaf1; }
+        .special-dates td { padding: .4px 3px; border-bottom: .4px solid #eadfd8; vertical-align: top; }
+        .special-dates .date { width: 58pt; font-weight: 600; color: #6B3D2E; border-left: .4px solid #eadfd8; }
+        .special-date-label { word-wrap: break-word; }
+        .meta { width: 35%; padding-left: 6px; color: #534741; }
         .meta .period-name { width: 27%; }
-        .meta .period-dates { width: 50%; }
+        .meta .period-dates { width: 52%; }
+        .special-dates .date, .meta .period-dates, .meta .school-days, .signature-date { white-space: nowrap; }
         .meta table td { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
-        .signature { text-align: center; margin-top: 8px; }
+        .signature { text-align: center; }
         .signature-line { border-top: .7px solid #6B3D2E; margin: 0 14px; padding-top: 4px; font-weight: 600; }
         .signature-space { height: 38px; }
         .signature-date { margin-bottom: 4px; }
@@ -59,6 +61,8 @@
 </head>
 <body>
     @php($school = $academicYear->school)
+    @php($dateColumns = count($specialDates) > 21 ? 4 : 3)
+    @php($compactLegend = array_replace($legend, ['IP' => 'Início de período', 'TP' => 'Fim de período', 'M' => 'Memória', 'RE' => 'Recesso']))
 
     @include('reports.partials.letterhead', [
         'title' => 'Calendário escolar '.$calendarYearLabel.' - '.$academicYear->name,
@@ -67,12 +71,6 @@
         'verificationUrl' => $verificationUrl,
         'repeatOnEveryPage' => false,
     ])
-
-    <div class="calendar-subtitle">
-        Período: {{ $academicYear->starts_at?->format('d/m/Y') }} a {{ $academicYear->ends_at?->format('d/m/Y') }}
-        · Dias letivos: {{ $academicYear->schoolDayCount() }}
-        · Aprovação: {{ number_format((float) $academicYear->passing_points, 1, ',', '.') }} pontos e {{ $academicYear->minimum_attendance_percentage }}% de frequência
-    </div>
 
     <div class="calendar-wrap">
         <table class="calendar">
@@ -97,13 +95,34 @@
         </table>
     </div>
 
+    <table class="special-dates">
+        <thead>
+            <tr><th colspan="{{ 2 * $dateColumns }}" class="panel-title">Datas especiais do calendário</th></tr>
+        </thead>
+        <tbody>
+            @forelse (array_chunk($specialDates, $dateColumns) as $dateRow)
+                <tr>
+                    @foreach ($dateRow as $specialDate)
+                        <td class="date">{{ $specialDate['date'] }}</td>
+                        <td class="special-date-label">{{ $specialDate['description'] }}</td>
+                    @endforeach
+                    @if (count($dateRow) < $dateColumns)
+                        <td colspan="{{ 2 * ($dateColumns - count($dateRow)) }}"></td>
+                    @endif
+                </tr>
+            @empty
+                <tr><td colspan="{{ 2 * $dateColumns }}">Nenhuma data especial cadastrada.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+
     <table class="summary">
         <tr>
             <td class="legend">
                 <div class="panel">
                     <div class="panel-title">Legenda</div>
                     <table class="legend-table">
-                        @foreach (array_chunk($legend, 2, true) as $legendChunk)
+                        @foreach (array_chunk($compactLegend, 3, true) as $legendChunk)
                             <tr>
                                 @foreach ($legendChunk as $code => $label)
                                     <td class="code">{{ $code }}</td>
@@ -114,45 +133,23 @@
                     </table>
                 </div>
             </td>
-            <td class="special-dates">
-                <div class="panel">
-                    <div class="panel-title">Datas especiais do calendário</div>
-                    <table>
-                        <tr>
-                            @forelse (array_chunk($specialDates, max(1, (int) ceil(count($specialDates) / 2))) as $dateColumn)
-                                <td>
-                                    <table>
-                                        @foreach ($dateColumn as $specialDate)
-                                            <tr>
-                                                <td class="date">{{ $specialDate['date'] }}</td>
-                                                <td>{{ $specialDate['description'] }}</td>
-                                            </tr>
-                                        @endforeach
-                                    </table>
-                                </td>
-                            @empty
-                                <td>Nenhuma data especial cadastrada.</td>
-                            @endforelse
-                        </tr>
-                    </table>
-                </div>
-            </td>
             <td class="meta">
                 <div class="panel">
-                    <div class="panel-title">Períodos</div>
+                    <div class="panel-title">Períodos · {{ trans_choice(':count dia letivo|:count dias letivos', $academicYear->schoolDayCount()) }}</div>
                     <table>
                         @forelse ($periodSummary as $period)
                             <tr>
                                 <td class="period-name {{ $period['color_class'] }}"><strong>{{ $period['name'] }}</strong></td>
                                 <td class="period-dates">{{ $period['starts_at'] }} a {{ $period['ends_at'] }}</td>
-                                <td>{{ $period['school_days'] }} dias</td>
+                                <td class="school-days">{{ $period['school_days'] }} dias</td>
                             </tr>
                         @empty
                             <tr><td>Nenhum período cadastrado.</td></tr>
                         @endforelse
                     </table>
                 </div>
-
+            </td>
+            <td>
                 <div class="signature">
                     <div class="signature-date">
                         {{ $school?->city ?: 'Jarudore' }}{{ $school?->state ? '-'.$school->state : '' }},

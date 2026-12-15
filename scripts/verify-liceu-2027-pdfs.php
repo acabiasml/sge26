@@ -5,6 +5,7 @@ use App\Http\Controllers\AcademicMatricesPdfController;
 use App\Models\AcademicYear;
 use App\Models\PersonSchoolRole;
 use App\Models\User;
+use App\Support\AcademicCalendarSummary;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,13 +43,22 @@ $formationHours = [];
 $yearSubtitles = [];
 $rowHeights = [];
 $signatureBoxes = [];
-$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes) {
-    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes): void {
+$calendarDates = [];
+$calendarPeriodsLabel = null;
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel) {
+    $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel): void {
         $node = $frame->get_node();
         if (! $node instanceof DOMElement) {
             return;
         }
         $class = $node->getAttribute('class');
+        if ($class === 'special-date-label') {
+            $box = $frame->get_border_box();
+            $calendarDates[] = ['page' => $canvas->get_page_number(), 'bottom' => $box['y'] + $box['h']];
+        }
+        if ($class === 'panel-title' && str_starts_with(Str::lower($label = Str::squish($node->textContent)), 'períodos')) {
+            $calendarPeriodsLabel = $label;
+        }
         if ($class === 'matrix-subtitle' && str_starts_with($subtitle = Str::squish($node->textContent), 'Ano letivo')) {
             $yearSubtitles[] = $subtitle;
         }
@@ -107,7 +117,12 @@ try {
         $request = Request::create('/');
         $request->setUserResolver(fn () => $administrator);
 
+        $calendarDates = [];
+        $calendarPeriodsLabel = null;
+        $signatureBoxes = [];
         $calendarPages = $pageCount(app(AcademicCalendarPdfController::class)($request, $year)->getContent());
+        $calendarFooters = $signatureBoxes['document-footer'] ?? [];
+        $expectedDates = collect(AcademicCalendarSummary::forYear($year)['groups'])->except('periods')->sum(fn (array $group): int => count($group['items']));
         $administrationRows = [];
         $matrixTotals = [];
         $formationHours = [];
@@ -128,6 +143,9 @@ try {
         echo json_encode([
             'ano_letivo' => $year->id,
             'paginas_calendario' => $calendarPages,
+            'datas_especiais_cadastradas' => $expectedDates,
+            'datas_especiais_impressas' => count($calendarDates),
+            'periodos_e_total_de_dias_letivos' => $calendarPeriodsLabel,
             'matrizes' => $year->courses->count(),
             'paginas_matrizes' => $matricesPages,
             'linhas_administracao' => $administrationRows,
@@ -138,8 +156,8 @@ try {
             'espaco_das_assinaturas' => $signatureSpaces,
         ], JSON_THROW_ON_ERROR).PHP_EOL;
 
-        if ($calendarPages !== 1) {
-            throw new RuntimeException('O calendário precisa caber em uma página.');
+        if (count($calendarDates) !== $expectedDates || collect($calendarDates)->contains(fn ($date) => $date['bottom'] >= ($calendarFooters[$date['page']]['y'] ?? 0))) {
+            throw new RuntimeException('O calendário precisa imprimir todas as datas especiais acima do rodapé.');
         }
     }
 } finally {

@@ -920,7 +920,7 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame('TP', $calendar[0]['days'][23]['code']);
         $this->assertSame('IP', $gridEntries->get('2026-01-05')['code']);
         $this->assertSame('TP', $gridEntries->get('2026-01-23')['code']);
-        $this->assertContains('Feriado municipal - Feriado', array_column($specialDates, 'description'));
+        $this->assertContains('Feriado municipal', array_column($specialDates, 'description'));
     }
 
     public function test_administrator_can_create_course_component_and_class_inside_academic_year(): void
@@ -2917,18 +2917,23 @@ class AcademicCalendarTest extends TestCase
                 'counts_as_school_day' => false,
             ]);
         }
+        $year->days()->create(['date' => '2027-05-03', 'type' => CalendarDay::TYPE_SCHOOL_DAY, 'counts_as_school_day' => true]);
 
         $boxes = [];
-        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$boxes) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$boxes): void {
+        $captions = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$boxes, &$captions) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$boxes, &$captions): void {
                 $node = $frame->get_node();
                 if (! $node instanceof \DOMElement) {
                     return;
                 }
 
                 $class = $node->getAttribute('class');
-                if (in_array($class, ['signature-space', 'signature-line', 'signature-date', 'document-footer'], true)) {
+                if (in_array($class, ['calendar-wrap', 'special-dates', 'summary', 'signature-space', 'signature-line', 'signature-date', 'document-footer'], true)) {
                     $boxes[$class] = $frame->get_border_box();
+                }
+                if (in_array($class, ['calendar-subtitle', 'panel-title'], true)) {
+                    $captions[$class][] = Str::lower(Str::squish($node->textContent));
                 }
             }]]);
 
@@ -2940,11 +2945,58 @@ class AcademicCalendarTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $pdf));
+        $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $pdf), json_encode($boxes));
+        $this->assertArrayNotHasKey('calendar-subtitle', $captions);
+        $this->assertContains('períodos · 1 dia letivo', $captions['panel-title']);
         $this->assertGreaterThanOrEqual(28, $boxes['signature-space']['h']);
         $this->assertGreaterThanOrEqual($boxes['signature-date']['y'] + $boxes['signature-date']['h'], $boxes['signature-space']['y']);
         $this->assertGreaterThanOrEqual($boxes['signature-space']['y'] + $boxes['signature-space']['h'], $boxes['signature-line']['y']);
         $this->assertLessThan($boxes['document-footer']['y'], $boxes['signature-line']['y'] + $boxes['signature-line']['h']);
+    }
+
+    public function test_calendar_pdf_lists_every_special_date_through_december_across_pages(): void
+    {
+        $year = $this->academicYear(['reference_year' => 2027, 'starts_at' => '2027-01-01', 'ends_at' => '2027-12-31']);
+        $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+        foreach (range(0, 59) as $index) {
+            $year->days()->create([
+                'date' => Carbon::parse('2027-01-03')->addDays($index * 6),
+                'type' => CalendarDay::TYPE_OTHER,
+                'title' => sprintf('Evento especial %02d · Atividades escolares e programação da comunidade', $index + 1),
+                'counts_as_school_day' => false,
+            ]);
+        }
+        $year->days()->create(['date' => '2027-12-25', 'type' => CalendarDay::TYPE_HOLIDAY, 'counts_as_school_day' => false]);
+
+        $entries = [];
+        $footerTops = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$entries, &$footerTops) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$entries, &$footerTops): void {
+                $node = $frame->get_node();
+                if (! $node instanceof \DOMElement) {
+                    return;
+                }
+                $class = $node->getAttribute('class');
+                $page = $canvas->get_page_number();
+                if ($class === 'special-date-label') {
+                    $box = $frame->get_border_box();
+                    $entries[] = ['title' => Str::squish($node->textContent), 'page' => $page, 'bottom' => $box['y'] + $box['h']];
+                } elseif ($class === 'document-footer') {
+                    $footerTops[$page] = $frame->get_border_box()['y'];
+                }
+            }]]);
+
+            return $pdf;
+        });
+
+        $this->actingAs($admin)->get(route('academic-years.calendar-pdf', $year))->assertOk();
+        $this->assertCount(61, $entries);
+        $this->assertStringContainsString('Evento especial 60', $entries[59]['title']);
+        $this->assertSame('Feriado', $entries[60]['title']);
+        $this->assertGreaterThan(1, $entries[60]['page']);
+        foreach ($entries as $entry) {
+            $this->assertLessThan($footerTops[$entry['page']], $entry['bottom']);
+        }
     }
 
     public function test_academic_matrices_pdf_creates_verifiable_document(): void

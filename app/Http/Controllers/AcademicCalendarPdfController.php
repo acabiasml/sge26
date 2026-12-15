@@ -6,6 +6,7 @@ use App\Models\AcademicYear;
 use App\Models\CalendarDay;
 use App\Models\IssuedDocument;
 use App\Models\PersonSchoolRole;
+use App\Support\AcademicCalendarSummary;
 use App\Support\PdfLetterhead;
 use App\Support\PdfMetadata;
 use App\Support\SchoolSignatureStaff;
@@ -238,95 +239,15 @@ class AcademicCalendarPdfController extends Controller
      */
     private function specialDates(AcademicYear $academicYear): array
     {
-        return collect($this->groupedCalendarSpecialDates($academicYear))
-            ->sortBy('sort_date')
-            ->take(14)
+        return collect(AcademicCalendarSummary::forYear($academicYear)['groups'])->except('periods')
+            ->flatMap(fn (array $group): array => $group['items'])
+            ->sortBy('start')
             ->map(fn (array $item): array => [
-                'date' => $item['date'],
-                'description' => $item['description'],
+                'date' => $this->dateRangeLabel($item['start'], $item['end']),
+                'description' => $item['title'],
             ])
             ->values()
             ->all();
-    }
-
-    /**
-     * @return array<int, array{date: string, sort_date: string, description: string}>
-     */
-    private function groupedCalendarSpecialDates(AcademicYear $academicYear): array
-    {
-        $daysByDate = $academicYear->days->keyBy(fn (CalendarDay $day): string => $day->date->toDateString());
-        $specialDays = $academicYear->days
-            ->filter(fn (CalendarDay $day): bool => $day->type !== CalendarDay::TYPE_SCHOOL_DAY && $day->type !== CalendarDay::TYPE_WEEKEND && filled($this->specialDateName($day)))
-            ->sortBy('date')
-            ->values();
-
-        $groups = [];
-        $current = null;
-
-        foreach ($specialDays as $day) {
-            $specialDateName = $this->specialDateName($day);
-            $key = $day->type.'|'.$specialDateName.'|'.$day->label();
-
-            if (
-                $current === null
-                || $current['key'] !== $key
-                || ! $this->canContinueSpecialDateGroup($current['end'], $day->date, $daysByDate)
-            ) {
-                if ($current !== null) {
-                    $groups[] = $this->specialDateGroupToArray($current);
-                }
-
-                $current = [
-                    'key' => $key,
-                    'start' => $day->date->copy(),
-                    'end' => $day->date->copy(),
-                    'description' => $specialDateName.' - '.$day->label(),
-                ];
-
-                continue;
-            }
-
-            $current['end'] = $day->date->copy();
-        }
-
-        if ($current !== null) {
-            $groups[] = $this->specialDateGroupToArray($current);
-        }
-
-        return $groups;
-    }
-
-    private function specialDateName(CalendarDay $day): ?string
-    {
-        $name = trim((string) ($day->title ?: $day->description ?: ''));
-
-        return $name !== '' ? $name : null;
-    }
-
-    private function canContinueSpecialDateGroup(Carbon $currentEnd, Carbon $nextDate, $daysByDate): bool
-    {
-        $cursor = $currentEnd->copy()->addDay();
-
-        while ($cursor->lt($nextDate)) {
-            $betweenDay = $daysByDate->get($cursor->toDateString());
-
-            if (! $cursor->isWeekend() && $betweenDay?->type !== CalendarDay::TYPE_WEEKEND) {
-                return false;
-            }
-
-            $cursor->addDay();
-        }
-
-        return true;
-    }
-
-    private function specialDateGroupToArray(array $group): array
-    {
-        return [
-            'date' => $this->dateRangeLabel($group['start'], $group['end']),
-            'sort_date' => $group['start']->toDateString(),
-            'description' => $group['description'],
-        ];
     }
 
     private function dateRangeLabel(?Carbon $startsAt, ?Carbon $endsAt): string
