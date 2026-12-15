@@ -18,7 +18,7 @@ def main():
     query = json.loads(config.read_text()) if config.exists() else {'person_id': 0}
     requested_scope = os.environ.get('HISTORY_QUERY_SCOPE', 'configured')
     if requested_scope != 'configured':
-        if requested_scope not in ('person-record-verification', 'person-record-web-verification', 'enrollment-record-web-verification', 'history-pdf-verification', 'high-school-cohorts', 'school-diary-completion', 'diary-restoration-proposal', 'class-approval-audit', 'student-document-layout', 'final-result-rounding-review'):
+        if requested_scope not in ('person-record-verification', 'person-record-web-verification', 'enrollment-record-web-verification', 'history-pdf-verification', 'high-school-cohorts', 'school-diary-completion', 'diary-restoration-proposal', 'class-approval-audit', 'student-document-layout', 'final-result-rounding-review', 'academic-year-edit-access'):
             raise ValueError('Escopo manual inválido.')
         query['scope'] = requested_scope
     scope = query.get('scope', 'student')
@@ -32,7 +32,12 @@ def main():
         approval_teacher = os.environ.get('APPROVAL_TEACHER_HASH', '')
         if requested_scope != scope or not re.fullmatch(r'(?:19|20)[0-9]{2}', approval_year) or not re.fullmatch(r'[0-9a-f]{64}', approval_teacher):
             raise ValueError('Informe ano e seletor do docente para a conferência do panorama.')
-    if requested_scope in ('class-approval-audit', 'student-document-layout', 'final-result-rounding-review'):
+    if scope == 'academic-year-edit-access':
+        reference_year = os.environ.get('APPROVAL_YEAR', '')
+        manager_hash = os.environ.get('MANAGEMENT_NAME_HASH', '')
+        if requested_scope != scope or not re.fullmatch(r'20[0-9]{2}', reference_year) or not re.fullmatch(r'[0-9a-f]{64}', manager_hash):
+            raise ValueError('Informe ano e seletor da pessoa da gestão para conferir a edição.')
+    if requested_scope in ('class-approval-audit', 'student-document-layout', 'final-result-rounding-review', 'academic-year-edit-access'):
         key_pem = base64.b64decode(os.environ['APPROVAL_REPORT_KEY'], validate=True)
     public = serialization.load_pem_public_key(key_pem)
     sources = {'technical-credential-verification': 'scripts/technical-credential-query.php.stub',
@@ -55,6 +60,7 @@ def main():
                'diary-progress': 'scripts/diary-progress-query.php.stub',
                'class-approval-audit': 'scripts/class-approval-audit.php.stub',
                'final-result-rounding-review': 'scripts/final-result-rounding-review.php.stub',
+               'academic-year-edit-access': 'scripts/academic-year-edit-access.php.stub',
                'student': 'scripts/history-readonly-diagnosis.php.stub',
                'liceu-itinerary': 'scripts/liceu-itinerary-query.php.stub',
                'high-school-diversified': 'scripts/high-school-diversified-query.php.stub',
@@ -104,6 +110,8 @@ def main():
         source = source.replace('__SCHOOL_DOCUMENT_LAYOUT__', 'history-and-individual-record')
     if scope == 'class-approval-audit':
         source = source.replace('__APPROVAL_YEAR__', approval_year).replace('__APPROVAL_TEACHER_HASH__', approval_teacher)
+    if scope == 'academic-year-edit-access':
+        source = source.replace('__REFERENCE_YEAR__', reference_year).replace('__MANAGEMENT_NAME_HASH__', manager_hash)
     source = source.replace('__ENROLLMENT_ID__', str(query['enrollment_id'] if scope == 'enrollment-record-web-verification' else 0))
     person_id = query['person_id']
     if type(person_id) is not int or person_id < 0:

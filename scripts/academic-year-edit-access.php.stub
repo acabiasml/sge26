@@ -1,0 +1,45 @@
+<?php
+
+use App\Models\AcademicYear;
+use App\Models\PersonSchoolRole;
+use App\Models\User;
+use App\Models\UserOperationFailure;
+use App\Support\ActiveRoleContext;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+DB::statement('SET TRANSACTION READ ONLY');
+DB::beginTransaction();
+try {
+    $users = User::query()->whereHas('person', fn ($person) => $person
+        ->whereRaw("SHA2(LOWER(SUBSTRING_INDEX(TRIM(full_name), ' ', 1)), 256) = ?", ['__MANAGEMENT_NAME_HASH__'])
+        ->whereHas('schoolRoles', fn ($role) => $role->where('role', PersonSchoolRole::ROLE_MANAGER)))
+        ->with('person.schoolRoles')->get();
+    $report = $users->map(function (User $user): array {
+        $roles = $user->person->schoolRoles->where('role', PersonSchoolRole::ROLE_MANAGER);
+        $activeRoles = ActiveRoleContext::for($user);
+        $years = AcademicYear::whereIn('school_id', $roles->pluck('school_id'))->where('reference_year', __REFERENCE_YEAR__)
+            ->with('school:id,name')->orderBy('id')->get();
+        $failures = UserOperationFailure::where('actor_user_id', $user->id)
+            ->where(fn ($query) => $query->where('path', 'like', '%/anos-letivos%')->orWhere('screen_path', 'like', '%/anos-letivos%'))
+            ->orderByDesc('occurred_at')->limit(10)->get(['route_name', 'path', 'status_code', 'message', 'exception_class', 'occurred_at']);
+
+        return [
+            'person' => $user->person->full_name,
+            'view' => $user->currentView(),
+            'management_roles' => $roles->map(fn ($role) => $role->only(['school_id', 'position', 'active', 'started_at', 'ended_at']))->values(),
+            'years' => $years->map(fn (AcademicYear $year) => $year->only(['id', 'reference_year', 'active', 'approved_at', 'closed_at', 'administrative_reopened_at']) + [
+                'school' => $year->school->name,
+                'active_management_role' => $activeRoles->where('role', PersonSchoolRole::ROLE_MANAGER)->contains('school_id', $year->school_id),
+                'can_manage_school' => $user->canManageSchool($year->school_id),
+            ]),
+            'failures' => $failures,
+        ];
+    });
+    echo json_encode(['users' => $report], JSON_THROW_ON_ERROR);
+} finally {
+    DB::rollBack();
+}

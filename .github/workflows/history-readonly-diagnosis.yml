@@ -17,12 +17,16 @@ on:
           - diary-restoration-proposal
           - class-approval-audit
           - final-result-rounding-review
+          - academic-year-edit-access
           - student-document-layout
       approval_year:
-        description: Ano letivo para conferência do panorama
+        description: Ano de referência para conferência do panorama ou da edição de anos letivos
         type: string
       approval_teacher_hash:
         description: SHA-256 do primeiro nome do docente, em minúsculas
+        type: string
+      management_name_hash:
+        description: SHA-256 do primeiro nome da pessoa da gestão, em minúsculas
         type: string
       approval_report_key:
         description: Chave pública PEM em base64 para consultas com relatório temporário
@@ -77,6 +81,7 @@ jobs:
           HISTORY_QUERY_SCOPE: ${{ inputs.scope || 'configured' }}
           APPROVAL_YEAR: ${{ inputs.approval_year }}
           APPROVAL_TEACHER_HASH: ${{ inputs.approval_teacher_hash }}
+          MANAGEMENT_NAME_HASH: ${{ inputs.management_name_hash }}
           APPROVAL_REPORT_KEY: ${{ inputs.approval_report_key }}
           HOSTINGER_CONNECTION: ${{ secrets.HOSTINGER_CONNECTION }}
           HOSTINGER_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
