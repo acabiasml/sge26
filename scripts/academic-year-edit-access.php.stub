@@ -26,6 +26,7 @@ try {
         $failures = UserOperationFailure::where('actor_user_id', $user->id)
             ->where(fn ($query) => $query->where('path', 'like', '%/anos-letivos%')->orWhere('screen_path', 'like', '%/anos-letivos%'))
             ->orderByDesc('occurred_at')->limit(10)->get(['route_name', 'path', 'status_code', 'message', 'exception_class', 'occurred_at']);
+        auth()->setUser($user);
 
         return [
             'person' => $user->person->full_name,
@@ -35,6 +36,7 @@ try {
                 'school' => $year->school->name,
                 'active_management_role' => $activeRoles->where('role', PersonSchoolRole::ROLE_MANAGER)->contains('school_id', $year->school_id),
                 'can_manage_school' => $user->canManageSchool($year->school_id),
+                'can_edit_planning' => $user->canManageSchool($year->school_id) && $year->canEditPlanning(),
             ]),
             'failures' => $failures,
         ];

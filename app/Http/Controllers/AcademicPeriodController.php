@@ -52,7 +52,7 @@ class AcademicPeriodController extends Controller
 
         return view('academic-years.periods.index', [
             'academicYear' => $academicYear,
-            'canChangeCalendar' => ! $academicYear->isReadOnly() && (! $academicYear->approved_at || $request->user()->isAdministrator()),
+            'canChangeCalendar' => $academicYear->canEditPlanning(),
             'periodDiaryStatus' => $periodDiaryStatus,
             'behaviorEnrollments' => $behaviorEnrollments,
             'behaviorGrades' => $behaviorGrades,
@@ -195,7 +195,7 @@ class AcademicPeriodController extends Controller
     public function store(Request $request, AcademicYear $academicYear): RedirectResponse
     {
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear);
+        $this->ensureYearIsOpen($academicYear, planning: true);
         $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
         $data = $request->validate([
@@ -237,7 +237,7 @@ class AcademicPeriodController extends Controller
     {
         abort_unless($period->academic_year_id === $academicYear->id, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear);
+        $this->ensureYearIsOpen($academicYear, planning: true);
         $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
         $periodStartsAt = $period->starts_at;
@@ -260,7 +260,7 @@ class AcademicPeriodController extends Controller
     {
         abort_unless($period->academic_year_id === $academicYear->id, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear);
+        $this->ensureYearIsOpen($academicYear, planning: true);
         $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
         $data = $request->validate([
@@ -307,7 +307,7 @@ class AcademicPeriodController extends Controller
     {
         abort_unless($period->academic_year_id === $academicYear->id, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear);
+        $this->ensureYearIsOpen($academicYear, planning: true);
 
         $request->validate([
             'allow_diary_entries_outside_period' => ['nullable', 'boolean'],
@@ -325,7 +325,7 @@ class AcademicPeriodController extends Controller
     {
         abort_unless($period->academic_year_id === $academicYear->id, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear);
+        $this->ensureYearIsOpen($academicYear, planning: true);
 
         if (! $academicYear->allowsAdministrativeChanges() && $period->diaryConsolidation()->where('consolidated', true)->exists()) {
             throw ValidationException::withMessages([
@@ -733,9 +733,9 @@ class AcademicPeriodController extends Controller
         ]);
     }
 
-    private function ensureYearIsOpen(AcademicYear $academicYear): void
+    private function ensureYearIsOpen(AcademicYear $academicYear, bool $planning = false): void
     {
-        if (! $academicYear->isReadOnly()) {
+        if (! ($planning ? $academicYear->isPlanningReadOnly() : $academicYear->isReadOnly())) {
             return;
         }
 

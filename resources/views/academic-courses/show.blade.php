@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
-@php($canChangeAcademicStructure = ! $academicYear->approved_at || auth()->user()->isAdministrator())
+@php($canChangeAcademicStructure = $academicYear->canEditPlanning())
 @php($activeComponents = $course->components->where('active', true))
-@php($visibleClasses = auth()->user()->isAdministrator() ? $course->classes : $course->classes->filter->isOperational())
+@php($visibleClasses = auth()->user()->isAdministrator() ? $course->classes : ($canChangeAcademicStructure ? $course->classes->where('active', true) : $course->classes->filter->isOperational()))
 @php($linkedEnrollmentCount = $visibleClasses->sum(fn ($class) => $class->enrollments->count()))
 
 @section('title', __('Matriz - ').$course->name)
@@ -25,7 +25,7 @@
 @section('content')
 @if($course->technicalProgram)
 <div class="card mb-4"><div class="card-header">Curso técnico de referência</div><div class="card-body"><a href="{{ route('technical-programs.edit',$course->technicalProgram) }}">{{ $course->technicalProgram->name }} · {{ $course->technicalProgram->offer_forms }}</a><p>Autorização: {{ $course->technicalProgram->authorization_act ?: 'Preencha no cadastro do curso' }}</p>
-@if($canChangeAcademicStructure && !$academicYear->isReadOnly())<details><summary>Trazer componentes dos módulos para esta matriz</summary><form method="POST" action="{{ route('academic-years.courses.technical-components',[$academicYear,$course]) }}">@csrf
+@if($canChangeAcademicStructure)<details><summary>Trazer componentes dos módulos para esta matriz</summary><form method="POST" action="{{ route('academic-years.courses.technical-components',[$academicYear,$course]) }}">@csrf
 @foreach($course->technicalProgram->modules as $i=>$module)<div class="border rounded p-2 my-2"><label><input type="checkbox" data-module-select> Módulo {{ $module['position'] }} — {{ $module['name'] }}</label><div class="row"><input data-module-field type="hidden" name="modules[{{ $i }}][key]" value="{{ $module['key'] }}" disabled>@foreach(['start'=>'Primeiro período','end'=>'Último período'] as $field=>$label)<div class="col-md-6"><label>{{ $label }}<select data-module-field class="form-control" name="modules[{{ $i }}][{{ $field }}]" disabled>@foreach($academicYear->periods as $period)<option value="{{ $period->id }}" @selected(count($academicYear->periods)==count($course->technicalProgram->modules) ? $period->position==$module['position'] : ($field==='start' ? $loop->first : $loop->last))>{{ $period->name }}</option>@endforeach</select></label></div>@endforeach</div></div>@endforeach
 <button class="btn btn-outline-primary mt-2">Adicionar ou atualizar módulos selecionados</button></form></details>@endif
 </div></div>
@@ -49,7 +49,7 @@
         @if($course->stage === \App\Models\AcademicCourse::STAGE_HIGH_SCHOOL)
         <div id="section-itinerario" class="col-12 mb-4 sge-anchor-section" data-academic-panel="itinerario" role="tabpanel">
             <section class="card shadow mb-3"><div class="card-body">
-                @if(auth()->user()->isAdministrator() || (! $academicYear->isReadOnly() && ! $academicYear->approved_at))
+                @if ($canChangeAcademicStructure)
                 <form method="post" action="{{ route('academic-years.courses.itinerary.update', [$academicYear, $course]) }}">@csrf @method('PUT')
                     @include('academic-courses._itinerary-fields')
                     <button type="submit" class="btn btn-primary">{{ __('Salvar itinerário da matriz') }}</button>

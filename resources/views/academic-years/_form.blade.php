@@ -60,9 +60,9 @@
             <input id="ends_at" name="ends_at" type="date" class="form-control @error('ends_at') is-invalid @enderror" value="{{ old('ends_at', isset($academicYear) ? $academicYear->ends_at?->toDateString() : '') }}" required>
             @error('ends_at') <div class="invalid-feedback">{{ __($message) }}</div> @enderror
         </div>
-        @if (isset($academicYear))
+        @if (isset($academicYear) && $academicYear->approved_at)
             <div class="col-md-4 form-group">
-                <label for="approved_at">{{ __('screens.approval_date') }}</label>
+                <label for="approved_at">{{ __('Data da homologação') }}</label>
                 <input id="approved_at" name="approved_at" type="date" class="form-control @error('approved_at') is-invalid @enderror" value="{{ old('approved_at', $academicYear->approved_at?->toDateString()) }}">
                 <small class="form-text text-muted">{{ __('screens.approval_date_help') }}</small>
                 @error('approved_at') <div class="invalid-feedback">{{ __($message) }}</div> @enderror

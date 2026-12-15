@@ -8,13 +8,18 @@ use App\Models\CalendarDay;
 use App\Models\School;
 use App\Support\AcademicStructureStatus;
 use App\Support\AcademicStructureValidator;
+use App\Support\AcademicYearApproval;
 use App\Support\AcademicYearClosureStatus;
 use App\Support\UnifiedStudentHistorySynchronizer;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AcademicYearController extends Controller
 {
@@ -47,6 +52,7 @@ class AcademicYearController extends Controller
         $academicYear->load([
             'school',
             'closedBy',
+            'approvalDocuments',
             'periods.assessmentRules',
             'periods.diaryConsolidation',
             'days',
@@ -84,11 +90,16 @@ class AcademicYearController extends Controller
     {
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
 
-        $data = $this->validatedData($request, $academicYear);
-        $this->ensureYearIsOpen($academicYear);
-        $this->ensureCanUpdateApprovedYear($request, $academicYear, $data);
+        DB::transaction(function () use ($request, $academicYear): void {
+            $year = AcademicYear::query()->lockForUpdate()->findOrFail($academicYear->id);
+            if ($year->isPlanningReadOnly()) {
+                throw ValidationException::withMessages(['closed_at' => __('Este ano letivo está bloqueado para edição.')]);
+            }
+            $data = $this->validatedData($request, $year);
+            $this->ensureCanUpdateApprovedYear($request, $year, $data);
 
-        $academicYear->update($data);
+            $year->update($data);
+        });
 
         return redirect()->route('academic-years.show', $academicYear)
             ->with('status', __('Ano letivo atualizado com sucesso.'));
@@ -104,6 +115,10 @@ class AcademicYearController extends Controller
             return redirect()->route('schools.academic-years.index', $academicYear->school_id)
                 ->with('error', __('Não é possível excluir um ano letivo que possui períodos associados.'));
         }
+        if ($academicYear->approvalDocuments()->exists()) {
+            return redirect()->route('schools.academic-years.index', $academicYear->school_id)
+                ->with('error', __('Este ano letivo tem comprovantes de homologação arquivados.'));
+        }
 
         $schoolId = $academicYear->school_id;
         $academicYear->delete();
@@ -112,21 +127,41 @@ class AcademicYearController extends Controller
             ->with('status', __('Ano letivo excluído com sucesso.'));
     }
 
-    public function approve(Request $request, AcademicYear $academicYear): RedirectResponse
+    public function approve(Request $request, AcademicYear $academicYear, AcademicYearApproval $approval): RedirectResponse
     {
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear);
 
         $data = $request->validate([
-            'approved_at' => ['required', 'date'],
+            'approved_at' => [Rule::requiredIf($academicYear->approved_at === null), 'nullable', 'date'],
+            'approval_documents' => ['required', 'array', 'list', 'min:1'],
+            'approval_documents.*' => ['required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:20480'],
+        ], [
+            'approval_documents.required' => __('Envie pelo menos um PDF de comprovação.'),
+            'approval_documents.*.mimes' => __('Os comprovantes devem ser arquivos PDF.'),
+            'approval_documents.*.extensions' => __('Os comprovantes devem ter a extensão .pdf.'),
+            'approval_documents.*.max' => __('Cada PDF de comprovação pode ter até 20 MB.'),
         ]);
+        $approval->register($academicYear, $request->user(), $data['approved_at'] ?? null, $data['approval_documents']);
 
-        $academicYear->update([
-            'approved_at' => $data['approved_at'],
+        return redirect()->route('academic-years.show', [$academicYear, 'section' => 'gestao'])
+            ->with('status', $academicYear->approved_at
+                ? __('Comprovantes arquivados com sucesso.')
+                : __('Ano letivo homologado e comprovantes arquivados.'));
+    }
+
+    public function downloadApprovalDocument(Request $request, AcademicYear $academicYear, int $document): StreamedResponse
+    {
+        abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
+
+        $proof = $academicYear->approvalDocuments()->findOrFail($document);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($proof->path), 404);
+
+        return $disk->download($proof->path, $proof->name, [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
-
-        return redirect()->route('academic-years.show', $academicYear)
-            ->with('status', __('Calendário aprovado. Alterações posteriores devem ser tratadas com cautela.'));
     }
 
     public function close(Request $request, AcademicYear $academicYear, AcademicYearClosureStatus $closureStatus, UnifiedStudentHistorySynchronizer $historySynchronizer): RedirectResponse
@@ -215,12 +250,11 @@ class AcademicYearController extends Controller
             'notes' => ['nullable', 'string', 'max:5000'],
             'passing_points' => ['nullable', 'numeric', 'min:0', 'max:100', 'multiple_of:0.5'],
             'minimum_attendance_percentage' => ['nullable', 'integer', 'min:1', 'max:100'],
-            'approved_at' => ['nullable', 'date'],
+            'approved_at' => [Rule::prohibitedIf($academicYear?->approved_at === null), 'nullable', 'date'],
             'active' => ['nullable', 'boolean'],
-        ]);
+        ], ['approved_at.prohibited' => __('Registre a homologação no ano letivo e envie os comprovantes em PDF.')]);
 
         $data['active'] = $request->boolean('active');
-        $data['approved_at'] = $data['approved_at'] ?? null;
         $data['passing_points'] ??= $academicYear?->passing_points ?? 24;
         $data['minimum_attendance_percentage'] ??= $academicYear?->minimum_attendance_percentage ?? 75;
         if ($academicYear && $data['minimum_attendance_percentage'] < AcademicYear::statutoryAttendanceMinimum($academicYear->courses)) {
@@ -286,7 +320,7 @@ class AcademicYearController extends Controller
             return;
         }
 
-        if (blank($data['approved_at'] ?? null)) {
+        if (array_key_exists('approved_at', $data) && blank($data['approved_at'])) {
             throw ValidationException::withMessages([
                 'approved_at' => __('Informe a data de aprovação do calendário.'),
             ]);

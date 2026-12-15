@@ -75,6 +75,11 @@ class AcademicYear extends Model
         return $this->belongsTo(Person::class, 'closed_by_person_id');
     }
 
+    public function approvalDocuments(): HasMany
+    {
+        return $this->hasMany(AcademicYearApprovalDocument::class)->orderBy('id');
+    }
+
     public function periods(): HasMany
     {
         return $this->hasMany(AcademicPeriod::class);
@@ -137,6 +142,17 @@ class AcademicYear extends Model
     {
         return ! $this->allowsAdministrativeChanges()
             && ($this->isClosed() || ! $this->active || $this->administrative_reopened_at !== null);
+    }
+
+    public function isPlanningReadOnly(): bool
+    {
+        return ! $this->allowsAdministrativeChanges() && ($this->isClosed()
+            || $this->administrative_reopened_at !== null || (! $this->active && $this->approved_at !== null));
+    }
+
+    public function canEditPlanning(): bool
+    {
+        return ! $this->isPlanningReadOnly() && ($this->approved_at === null || $this->allowsAdministrativeChanges());
     }
 
     public function referenceYearsLabel(): string

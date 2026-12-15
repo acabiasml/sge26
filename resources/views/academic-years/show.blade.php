@@ -1,15 +1,15 @@
 @extends('layouts.app')
 
-@php($canChangeCalendar = ! $academicYear->isReadOnly() && (! $academicYear->approved_at || auth()->user()->isAdministrator()))
+@php($canChangeCalendar = $academicYear->canEditPlanning())
 @php($schoolDays = $academicYear->days->where('counts_as_school_day', true)->count())
 @php($calendarMonths = \App\Support\AcademicCalendarGrid::forAcademicYear($academicYear))
 @php($readyCourses = $academicYear->courses->filter->hasMatrixComponents())
 @php($closureErrors = collect($closureIssues)->where('level', 'error'))
 @php($closureWarnings = collect($closureIssues)->where('level', 'warning'))
-@php($activeClasses = $academicYear->classes->filter->isOperational())
+@php($activeClasses = $canChangeCalendar ? $academicYear->classes->where('active', true) : $academicYear->classes->filter->isOperational())
 @php($visibleClasses = auth()->user()->isAdministrator() ? $academicYear->classes : $activeClasses)
 @php($enrollmentCount = $visibleClasses->sum(fn ($class) => $class->enrollments->where('status', '!=', \App\Models\StudentEnrollment::STATUS_CANCELLED)->count()))
-@php($defaultAcademicYearTab = $errors->hasAny(['date', 'date_end', 'type', 'counts_as_school_day', 'title', 'description']) ? 'calendario' : ($errors->hasAny(['approved_at', 'closed_at', 'closure_notes', 'reopen_reason']) ? 'gestao' : 'resumo'))
+@php($defaultAcademicYearTab = $errors->hasAny(['date', 'date_end', 'type', 'counts_as_school_day', 'title', 'description']) ? 'calendario' : ($errors->hasAny(['approved_at', 'approval_documents', 'approval_documents.*', 'closed_at', 'closure_notes', 'reopen_reason']) || request('section') === 'gestao' ? 'gestao' : 'resumo'))
 
 @section('title', $academicYear->name)
 @section('page-title', $academicYear->name)
@@ -42,6 +42,8 @@
         <a class="btn btn-sm btn-outline-primary shadow-sm sge-icon-action" href="{{ route('academic-years.edit', $academicYear) }}" aria-label="{{ __('Editar ano letivo') }} {{ $academicYear->name }}" title="{{ __('Editar ano letivo') }}">
             <i class="fas fa-pen" aria-hidden="true"></i>
         </a>
+    @endif
+    @if ($canChangeCalendar && ! $academicYear->isReadOnly())
         <form class="d-inline" method="POST" action="{{ route('academic-years.destroy', $academicYear) }}" data-confirm-message="{{ __('Excluir este ano letivo? Os dias do calendário gerados para ele também serão apagados.') }}">
             @csrf
             @method('DELETE')
@@ -72,7 +74,7 @@
 
     @if ($academicYear->approved_at)
         <div class="alert alert-warning">
-            {{ __('Calendário aprovado em') }} {{ $academicYear->approved_at->format('d/m/Y') }}{{ __('. Alterações posteriores podem afetar turmas, diários, fichas individuais e documentos acadêmicos. Apenas a Administração global pode alterar dados sensíveis após a aprovação.') }}
+            {{ __('Ano letivo homologado em :date. Alterações nos dados do calendário e da estrutura acadêmica ficam a cargo da Administração global.', ['date' => $academicYear->approved_at->format('d/m/Y')]) }}
         </div>
     @endif
 
@@ -139,7 +141,7 @@
                         <dd>{{ $academicYear->reference_year }}</dd>
                         <dt>{{ __('Período') }}</dt>
                         <dd>{{ $academicYear->starts_at?->format('d/m/Y') }} {{ __('a') }} {{ $academicYear->ends_at?->format('d/m/Y') }}</dd>
-                        <dt>{{ __('Aprovação') }}</dt>
+                        <dt>{{ __('Homologação') }}</dt>
                         <dd>{{ $academicYear->approved_at?->format('d/m/Y') ?? __('Pendente') }}</dd>
                         <dt>{{ __('Estado') }}</dt>
                         <dd><span class="badge badge-{{ $yearStatus['tone'] }}">{{ __($yearStatus['label']) }}</span> <span class="small text-muted">{{ __($yearStatus['description']) }}</span></dd>
@@ -185,15 +187,13 @@
                     <div><i class="fas fa-book-open" aria-hidden="true"></i><h3 class="h6">{{ __('Matrizes e turmas') }}</h3><a class="btn btn-outline-primary" href="#section-matrizes">{{ __('Ver matrizes') }}</a></div>
                     <div><i class="fas fa-clipboard-check" aria-hidden="true"></i><h3 class="h6">{{ __('Fechamento anual') }}</h3><a class="btn btn-outline-primary" href="{{ route('academic-years.closure', $academicYear) }}">{{ __('Conferir fechamento') }}</a></div>
                 </div>
+                @if ($academicYear->approved_at || $canChangeCalendar)
+                    <div class="card-body border-top">
+                        @include('academic-years._approval')
+                    </div>
+                @endif
                 <div class="card-body border-top">
-                    @if (! $academicYear->approved_at)
-                        <h3 class="h6">{{ __('Aprovação do calendário') }}</h3>
-                        <form method="POST" action="{{ route('academic-years.approve', $academicYear) }}">
-                            @csrf @method('PATCH')
-                            <div class="form-group"><label for="approved_at">{{ __('Data de aprovação') }}</label><input id="approved_at" name="approved_at" type="date" class="form-control @error('approved_at') is-invalid @enderror" required>@error('approved_at') <div class="invalid-feedback">{{ __($message) }}</div> @enderror</div>
-                            <button class="btn btn-warning" type="submit">{{ __('Registrar aprovação') }}</button>
-                        </form>
-                    @elseif (! $academicYear->isReadOnly())
+                    @if ($academicYear->approved_at && ! $academicYear->isReadOnly())
                         <h3 class="h6">{{ __('Fechamento do ano letivo') }}</h3>
                         @if ($closureErrors->isEmpty())<p class="small text-muted">{{ __('O ano letivo pode ser fechado. Depois disso, reabra apenas se houver necessidade administrativa.') }}</p>@else<div class="alert alert-warning small"><strong>{{ __('Antes de fechar:') }}</strong><ul class="mb-0 pl-3">@foreach ($closureErrors as $issue)<li>{{ __($issue['message']) }}</li>@endforeach</ul></div>@endif
                         @if ($closureWarnings->isNotEmpty())<div class="alert alert-light border small"><strong>{{ __('Avisos:') }}</strong><ul class="mb-0 pl-3">@foreach ($closureWarnings as $issue)<li>{{ __($issue['message']) }}</li>@endforeach</ul></div>@endif
@@ -202,7 +202,7 @@
                             <div class="row"><div class="col-md-4 form-group"><label for="closed_at">{{ __('Data de fechamento') }}</label><input id="closed_at" name="closed_at" type="date" class="form-control @error('closed_at') is-invalid @enderror" value="{{ old('closed_at', now('America/Sao_Paulo')->toDateString()) }}" required>@error('closed_at') <div class="invalid-feedback">{{ __($message) }}</div> @enderror</div><div class="col-md-8 form-group"><label for="closure_notes">{{ __('Observações') }}</label><textarea id="closure_notes" name="closure_notes" class="form-control" rows="2">{{ old('closure_notes') }}</textarea></div></div>
                             <button class="btn btn-success" type="submit" @disabled(! $canCloseAcademicYear)><i class="fas fa-lock mr-1" aria-hidden="true"></i>{{ __('Fechar ano letivo') }}</button>
                         </form>
-                    @elseif (auth()->user()->isAdministrator())
+                    @elseif ($academicYear->isClosed() && auth()->user()->isAdministrator())
                         <h3 class="h6">{{ __('Reabertura administrativa') }}</h3>
                         <form method="POST" action="{{ route('academic-years.reopen', $academicYear) }}">@csrf @method('PATCH')<div class="form-group"><label for="reopen_reason">{{ __('Motivo da reabertura') }}</label><textarea id="reopen_reason" name="reopen_reason" class="form-control @error('reopen_reason') is-invalid @enderror" rows="2" required>{{ old('reopen_reason') }}</textarea>@error('reopen_reason') <div class="invalid-feedback">{{ __($message) }}</div> @enderror</div><button class="btn btn-outline-warning" type="submit"><i class="fas fa-unlock mr-1" aria-hidden="true"></i>{{ __('Reabrir ano letivo') }}</button></form>
                     @endif

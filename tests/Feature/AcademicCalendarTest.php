@@ -32,6 +32,9 @@ use App\Support\HistoryCatalogIntegrator;
 use App\Support\SchoolRecordPdf;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use ReflectionMethod;
@@ -443,21 +446,113 @@ class AcademicCalendarTest extends TestCase
         );
     }
 
-    public function test_academic_year_can_be_approved_after_creation(): void
+    public function test_management_can_edit_an_inactive_year_while_preparing_its_calendar(): void
     {
-        $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
-        $year = $this->academicYear();
+        $year = $this->academicYear(['active' => false]);
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id);
+        $edit = route('academic-years.edit', $year);
+        $update = route('academic-years.update', $year);
+        $data = [
+            'name' => 'Calendário em preparação', 'reference_year' => 2026,
+            'starts_at' => '2026-01-20', 'ends_at' => '2026-12-18',
+        ];
 
-        $this->actingAs($admin)
-            ->patch(route('academic-years.approve', $year), [
-                'approved_at' => '2025-12-10',
-            ])
-            ->assertRedirect(route('academic-years.show', $year));
+        $this->actingAs($manager)->get(route('schools.academic-years.index', $year->school))->assertOk()->assertSee($edit);
+        $this->get($edit)->assertOk()->assertDontSee('name="approved_at"', false);
+        $this->put($update, $data + ['approved_at' => '2025-12-10'])->assertSessionHasErrors('approved_at');
+        $this->put($update, $data)->assertRedirect(route('academic-years.show', $year));
+        $this->getJson(route('academic-years.calendar.state', $year))->assertOk()->assertJsonPath('can_edit', true);
+        $this->post(route('academic-years.periods.store', $year), [
+            'name' => '1º Bimestre', 'position' => 1, 'starts_at' => '2026-02-01', 'ends_at' => '2026-04-25',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->post(route('academic-years.days.store', $year), ['date' => '2026-03-10', 'type' => CalendarDay::TYPE_HOLIDAY])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('calendar_days', ['academic_year_id' => $year->id, 'date' => '2026-03-10 00:00:00', 'type' => CalendarDay::TYPE_HOLIDAY]);
+        $this->assertFalse($year->fresh()->active);
+        $this->assertNull($year->fresh()->approved_at);
+    }
+
+    public function test_academic_year_approval_requires_pdfs_and_archives_multiple_private_documents(): void
+    {
+        $disk = Storage::fake('local');
+        $year = $this->academicYear(['active' => false]);
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id);
+        $approve = route('academic-years.approve', $year);
+        $show = route('academic-years.show', $year);
+        $date = ['approved_at' => '2025-12-10'];
+        $act = "%PDF-1.4\nAto de teste\n%%EOF";
+        $calendar = "%PDF-1.4\nCalendário de teste\n%%EOF";
+
+        $this->actingAs($manager)->get($show)->assertOk()->assertSee('name="approval_documents[]"', false)->assertSee('multiple', false);
+        $this->from($show)->patch($approve, $date)->assertSessionHasErrors('approval_documents');
+        $text = UploadedFile::fake()->createWithContent('texto.txt', 'Arquivo de texto');
+        $disguised = new UploadedFile($text->getPathname(), 'texto.pdf', 'application/pdf', test: true);
+        $this->from($show)->patch($approve, $date + ['approval_documents' => [$disguised]])
+            ->assertSessionHasErrors('approval_documents.0');
+        $this->get($show)->assertOk()->assertSee('Os comprovantes devem ser arquivos PDF.');
+        $this->assertNull($year->fresh()->approved_at);
+        $this->assertSame([], $disk->allFiles());
+
+        $files = fn () => [
+            UploadedFile::fake()->createWithContent('ato.pdf', $act),
+            UploadedFile::fake()->createWithContent('calendario.pdf', $calendar),
+        ];
+        $this->patch($approve, $date + ['approval_documents' => $files()])
+            ->assertRedirect(route('academic-years.show', [$year, 'section' => 'gestao']));
+        $this->patch($approve, $date + ['approval_documents' => $files()])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('academic_years', [
-            'id' => $year->id,
-            'approved_at' => '2025-12-10 00:00:00',
+            'id' => $year->id, 'approved_at' => '2025-12-10 00:00:00', 'active' => false,
         ]);
+        $documents = $year->approvalDocuments()->get();
+        $this->assertSame(['ato.pdf', 'calendario.pdf'], $documents->pluck('name')->all());
+        $this->assertSame([$manager->id], $documents->pluck('uploaded_by_user_id')->unique()->all());
+        $this->assertSame([$act, $calendar], $documents->map(fn ($document) => $disk->get($document->path))->all());
+        $this->assertCount(2, $disk->allFiles());
+        $this->get($show)->assertOk()->assertSee('ato.pdf')->assertSee('calendario.pdf');
+        $download = route('academic-years.approval-documents.download', [$year, $documents->first()->id]);
+        $this->get($download)->assertOk()->assertDownload('ato.pdf');
+        $this->getJson(route('academic-years.calendar.state', $year))->assertOk()->assertJsonPath('can_edit', false);
+        $other = $this->academicYear();
+        $anotherManager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $other->school_id, 'outra-gestora@ctjj.org');
+        $this->actingAs($anotherManager)->get($download)->assertForbidden();
+        $this->get(route('academic-years.approval-documents.download', [$other, $documents->first()->id]))->assertNotFound();
+        $this->patch($approve, $date + ['approval_documents' => $files()])->assertForbidden();
+    }
+
+    public function test_management_can_add_proof_to_an_existing_approval_without_changing_its_date(): void
+    {
+        Storage::fake('local');
+        $year = $this->academicYear(['approved_at' => '2025-12-10', 'closed_at' => '2026-12-18']);
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id);
+
+        $this->actingAs($manager)->patch(route('academic-years.approve', $year), [
+            'approval_documents' => [UploadedFile::fake()->createWithContent('ato.pdf', "%PDF-1.4\nAto de teste\n%%EOF")],
+        ])->assertRedirect(route('academic-years.show', [$year, 'section' => 'gestao']));
+
+        $this->assertSame('2025-12-10', $year->fresh()->approved_at->toDateString());
+        $this->assertSame('ato.pdf', $year->approvalDocuments()->sole()->name);
+    }
+
+    public function test_failing_to_archive_one_pdf_does_not_homologate_the_year(): void
+    {
+        $year = $this->academicYear();
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id);
+        $disk = \Mockery::mock(FilesystemAdapter::class);
+        $disk->shouldReceive('putFileAs')->twice()->andReturn('primeiro.pdf', false);
+        $disk->shouldReceive('delete')->once()->with(\Mockery::on(fn ($paths) => count($paths) === 2));
+        Storage::shouldReceive('disk')->with('local')->andReturn($disk);
+
+        $this->actingAs($manager)->patch(route('academic-years.approve', $year), [
+            'approved_at' => '2025-12-10',
+            'approval_documents' => [
+                UploadedFile::fake()->createWithContent('ato.pdf', "%PDF-1.4\nAto de teste\n%%EOF"),
+                UploadedFile::fake()->createWithContent('calendario.pdf', "%PDF-1.4\nCalendário de teste\n%%EOF"),
+            ],
+        ])->assertSessionHasErrors('approval_documents');
+
+        $this->assertNull($year->fresh()->approved_at);
+        $this->assertSame(0, $year->approvalDocuments()->count());
     }
 
     public function test_academic_periods_cannot_overlap(): void

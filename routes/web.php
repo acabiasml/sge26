@@ -295,6 +295,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function (): void {
         ->names('academic-years')
         ->except(['index', 'create', 'store']);
     Route::patch('anos-letivos/{academicYear}/aprovar', [AcademicYearController::class, 'approve'])->name('academic-years.approve');
+    Route::get('anos-letivos/{academicYear}/comprovantes-de-homologacao/{document}', [AcademicYearController::class, 'downloadApprovalDocument'])->whereNumber('document')->name('academic-years.approval-documents.download');
     Route::patch('anos-letivos/{academicYear}/fechar', [AcademicYearController::class, 'close'])->name('academic-years.close');
     Route::patch('anos-letivos/{academicYear}/reabrir', [AcademicYearController::class, 'reopen'])->name('academic-years.reopen');
     Route::get('anos-letivos/{academicYear}/fechamento', AcademicYearClosureController::class)->name('academic-years.closure');

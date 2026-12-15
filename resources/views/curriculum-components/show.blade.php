@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@php($canChangeAcademicStructure = ! $academicYear->approved_at || auth()->user()->isAdministrator())
+@php($canChangeAcademicStructure = $academicYear->canEditPlanning())
 
 @section('title', __('Componente - ').$component->name)
 @section('page-title', __('Componente: ').$component->name)

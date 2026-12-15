@@ -13,7 +13,7 @@
                         <th>{{ __('screens.year') }}</th>
                         <th>{{ __('screens.period') }}</th>
                         <th>{{ __('screens.school_days') }}</th>
-                        <th>{{ __('screens.approval') }}</th>
+                        <th>{{ __('Homologação') }}</th>
                         <th class="text-right">{{ __('screens.actions') }}</th>
                     </tr>
                 </thead>
@@ -30,6 +30,11 @@
                                 <a class="btn btn-sm btn-primary sge-icon-action" href="{{ route('academic-years.show', $year) }}" aria-label="{{ __('screens.open_school_year', ['year' => $year->name]) }}" title="{{ __('screens.open_school_year_title') }}">
                                     <i class="fas fa-folder-open" aria-hidden="true"></i>
                                 </a>
+                                @if ($year->canEditPlanning())
+                                    <a class="btn btn-sm btn-outline-primary sge-icon-action" href="{{ route('academic-years.edit', $year) }}" aria-label="{{ __('Editar ano letivo') }} {{ $year->name }}" title="{{ __('Editar ano letivo') }}">
+                                        <i class="fas fa-pen" aria-hidden="true"></i>
+                                    </a>
+                                @endif
                                 <a target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary sge-icon-action" href="{{ route('academic-years.calendar-pdf', $year) }}" aria-label="{{ __('screens.issue_calendar_pdf', ['year' => $year->name]) }}" title="{{ __('screens.calendar_pdf') }}">
                                     <i class="fas fa-file-pdf" aria-hidden="true"></i>
                                 </a>

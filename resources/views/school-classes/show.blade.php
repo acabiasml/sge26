@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@php($canChangeAcademicStructure = ! $academicYear->approved_at || auth()->user()->isAdministrator())
+@php($canChangeAcademicStructure = $academicYear->canEditPlanning())
 @php($canManageTeaching = ! $academicYear->isReadOnly() && auth()->user()->canManageSchool($academicYear->school_id))
 @php($enrollmentsByName = $class->enrollments->where('status', '!=', \App\Models\StudentEnrollment::STATUS_CANCELLED)->sortBy(fn ($enrollment) => \Illuminate\Support\Str::ascii(mb_strtolower($enrollment->student?->full_name ?? '')))->values())
 @php($enrollmentCount = $enrollmentsByName->count())

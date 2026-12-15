@@ -121,7 +121,7 @@ class AcademicCourseController extends Controller
         abort_unless($course->academic_year_id === $academicYear->id && $course->stage === AcademicCourse::STAGE_HIGH_SCHOOL, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
         // A identificação administrativa de uma oferta histórica não reabre notas ou diários.
-        if (($academicYear->isReadOnly() || $academicYear->approved_at) && ! $request->user()->isAdministrator()) {
+        if (! $academicYear->canEditPlanning()) {
             throw ValidationException::withMessages(['itinerary_kind' => __('A identificação do itinerário de uma matriz aprovada ou encerrada requer a Administração.')]);
         }
         $data = $request->validate([
@@ -332,7 +332,7 @@ class AcademicCourseController extends Controller
 
     private function ensureCanChangeApprovedCalendar(Request $request, AcademicYear $academicYear): void
     {
-        if ($academicYear->isReadOnly()) {
+        if ($academicYear->isPlanningReadOnly()) {
             throw ValidationException::withMessages([
                 'closed_at' => __('Este ano letivo está fechado. Reabra o ano letivo antes de alterar matrizes.'),
             ]);

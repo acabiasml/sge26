@@ -17,7 +17,7 @@ class TechnicalProgramMatrixController extends Controller
     {
         abort_unless($course->academic_year_id === $academicYear->id && $course->technical_program_id, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        if ($academicYear->isReadOnly() || ($academicYear->approved_at && ! $request->user()->isAdministrator())) {
+        if (! $academicYear->canEditPlanning()) {
             throw ValidationException::withMessages(['modules' => 'Reabra o ano letivo ou solicite à Administração a alteração desta matriz.']);
         }
         $program = $course->technicalProgram;

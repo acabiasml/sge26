@@ -23,7 +23,7 @@ class CalendarDayController extends Controller
             'days' => fn ($query) => $query->select('id', 'academic_year_id', 'date', 'type', 'counts_as_school_day', 'title', 'description')->orderBy('date'),
             'periods' => fn ($query) => $query->select('id', 'academic_year_id', 'name', 'position', 'starts_at', 'ends_at')->orderBy('position')->orderBy('id'),
         ]);
-        $canEdit = ! $academicYear->isReadOnly() && (! $academicYear->approved_at || $request->user()->isAdministrator());
+        $canEdit = $academicYear->canEditPlanning();
         $revision = hash('sha256', serialize([
             app()->getLocale(), $canEdit, $academicYear->starts_at->toDateString(), $academicYear->ends_at->toDateString(),
             $academicYear->days->toArray(), $academicYear->periods->toArray(),
@@ -111,7 +111,7 @@ class CalendarDayController extends Controller
 
     private function ensureCanChangeApprovedCalendar(Request $request, AcademicYear $academicYear): void
     {
-        if ($academicYear->isReadOnly()) {
+        if ($academicYear->isPlanningReadOnly()) {
             throw ValidationException::withMessages([
                 'closed_at' => __('Este ano letivo está fechado. Reabra o ano letivo antes de alterar o calendário.'),
             ]);
