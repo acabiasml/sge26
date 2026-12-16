@@ -141,6 +141,12 @@ class SchoolArchiveTest extends TestCase
         $this->assertSame($medical->latestVersion->sha256, hash('sha256', $zip->getFromName('pdfs/'.$medical->id.'/1.pdf')));
         $zip->close();
         $this->artisan('school-archive:backup', ['--school' => $school->id])->assertSuccessful();
+        $this->artisan('school-archive:backup', ['--school' => $school->id, '--daily' => true])->assertSuccessful();
+        $files = Storage::disk('local')->files('school-archive-backups/'.$school->id);
+        $this->assertCount(3, $files);
+        $this->assertContains('school-archive-backups/'.$school->id.'/2026-12-15-automatico.zip', $files);
+        $this->artisan('school-archive:backup', ['--school' => $school->id, '--daily' => true])->assertSuccessful();
+        $this->assertSame($files, Storage::disk('local')->files('school-archive-backups/'.$school->id));
     }
 
     public function test_checklist_and_academic_links_remain_scoped_and_searches_reach_beyond_first_page(): void

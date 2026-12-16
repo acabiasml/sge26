@@ -51,7 +51,7 @@ A Lei nº 12.682/2012 e o Decreto nº 10.278/2020 fundamentam a futura etapa de 
 
 ## Backup e recuperação
 
-O comando `php artisan school-archive:backup` gera ZIPs AES-256 no disco privado em `school-archive-backups/`. O agendador do Laravel prevê execução diária às 03h no horário de Mato Grosso. A execução automática depende do cron do servidor chamando `php artisan schedule:run`. A opção `--school=ID` permite testar a geração para uma escola. `credentials:backup` continua responsável pela cópia dos livros e arquivos da expedição.
+O comando `php artisan school-archive:backup` gera ZIPs AES-256 no disco privado em `school-archive-backups/`. O GitHub Actions dispara a rotina diária às 03h21 no horário de Mato Grosso e mantém o arquivo na Hostinger. Quando o cron do servidor chama `php artisan schedule:run`, o Laravel tenta executar às 03h. As duas rotinas compartilham o mesmo backup diário por escola. A opção `--school=ID` permite testar a geração para uma escola. `credentials:backup` continua responsável pela cópia dos livros e arquivos da expedição.
 
 Os backups incluem PDFs, índice de metadados, checklists e eventos. Para recuperação, preserve também o banco de dados, as cópias dos livros e a chave da aplicação vigente na data da cópia. A senha do ZIP é o resultado hexadecimal de HMAC-SHA-256 aplicado ao texto `school-archive-backup-v1` com o valor integral de `APP_KEY` como chave, inclusive o prefixo quando presente. Mantenha a chave sob custódia da mantenedora e em local separado do backup.
 

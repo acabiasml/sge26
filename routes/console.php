@@ -38,15 +38,17 @@ Artisan::command('credentials:backup {--book=}', function () {
 
 Schedule::command('credentials:backup')->dailyAt('02:30')->withoutOverlapping();
 
-Artisan::command('school-archive:backup {--school=}', function () {
+Artisan::command('school-archive:backup {--school=} {--daily}', function () {
     $schoolIds = SchoolArchiveDocument::query()->select('school_id')
         ->union(SchoolArchiveChecklistItem::query()->select('school_id'))
         ->union(SchoolArchiveEvent::query()->select('school_id'));
     $schools = School::whereIn('id', $schoolIds)->when($this->option('school'), fn ($query) => $query->whereKey($this->option('school')));
     foreach ($schools->lazyById() as $school) {
-        $file = app(SchoolArchiveExport::class)->backup($school);
-        $this->line('Backup privado da escola #'.$school->id.': '.$file);
+        $file = app(SchoolArchiveExport::class)->backup($school, daily: $this->option('daily'));
+        if ($file !== null) {
+            $this->line('Backup privado da escola #'.$school->id.': '.$file);
+        }
     }
 })->purpose('Gera cópias cifradas do acervo da Secretaria Escolar');
 
-Schedule::command('school-archive:backup')->dailyAt('03:00')->timezone('America/Cuiaba')->withoutOverlapping();
+Schedule::command('school-archive:backup --daily')->dailyAt('03:00')->timezone('America/Cuiaba')->withoutOverlapping();

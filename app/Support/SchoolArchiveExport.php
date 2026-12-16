@@ -7,6 +7,7 @@ use App\Models\SchoolArchiveChecklistItem;
 use App\Models\SchoolArchiveDocument;
 use App\Models\SchoolArchiveEvent;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -23,25 +24,39 @@ final class SchoolArchiveExport
         return $this->build($school, $documents, $year, null);
     }
 
-    public function backup(School $school): string
+    public function backup(School $school, bool $daily = false): ?string
     {
         $key = (string) config('app.key');
         throw_if($key === '', RuntimeException::class, 'A chave da aplicação é necessária para criptografar o backup.');
 
-        $password = hash_hmac('sha256', 'school-archive-backup-v1', $key);
-        $path = $this->build($school, SchoolArchiveDocument::where('school_id', $school->id), null, $password);
-        $name = 'school-archive-backups/'.$school->id.'/'.now()->format('Y-m-d_His').'-'.Str::uuid().'.zip';
-        $stream = fopen($path, 'rb');
-        try {
-            throw_unless(is_resource($stream), RuntimeException::class, 'Não foi possível ler o backup.');
-            throw_unless(Storage::disk('local')->put($name, $stream, 'private'), RuntimeException::class, 'Não foi possível armazenar o backup.');
+        $directory = 'school-archive-backups/'.$school->id.'/';
+        $date = now('America/Cuiaba');
+        $name = $directory.($daily ? $date->toDateString().'-automatico.zip' : $date->format('Y-m-d_His').'-'.Str::uuid().'.zip');
+        $lock = $daily ? Cache::lock('school-archive-backup:'.$school->id, 3600) : null;
+        if ($lock && ! $lock->get()) {
+            return null;
+        }
 
-            return $name;
-        } finally {
-            if (is_resource($stream)) {
-                fclose($stream);
+        try {
+            $disk = Storage::disk('local');
+            if ($daily && $disk->exists($name)) {
+                return null;
             }
-            unlink($path);
+
+            $password = hash_hmac('sha256', 'school-archive-backup-v1', $key);
+            $path = $this->build($school, SchoolArchiveDocument::where('school_id', $school->id), null, $password);
+            try {
+                throw_unless(chmod($path, 0600), RuntimeException::class, 'Não foi possível restringir as permissões do backup.');
+                throw_unless($disk->move('school-archive-exports/'.basename($path), $name), RuntimeException::class, 'Não foi possível armazenar o backup.');
+
+                return $name;
+            } finally {
+                if (is_file($path)) {
+                    unlink($path);
+                }
+            }
+        } finally {
+            $lock?->release();
         }
     }
 

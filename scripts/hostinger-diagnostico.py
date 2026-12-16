@@ -6,6 +6,7 @@ import pathlib
 import datetime
 import shlex
 import tempfile
+import sys
 import time
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -47,6 +48,7 @@ def run_remote(client, command, timeout=45):
         stderr.close()
 
 
+backup_only = sys.argv[1:] == ['--backup-secretaria']
 config = json.loads(os.environ['HOSTINGER_CONNECTION'])
 with tempfile.TemporaryDirectory() as directory:
     known_hosts = pathlib.Path(directory) / 'known_hosts'
@@ -54,8 +56,24 @@ with tempfile.TemporaryDirectory() as directory:
     client = paramiko.SSHClient()
     client.load_host_keys(str(known_hosts))
     try:
-        client.connect(**config, timeout=20, auth_timeout=20, banner_timeout=20,
-                       allow_agent=False, look_for_keys=False)
+        for attempt in range(3 if backup_only else 1):
+            try:
+                client.connect(**config, timeout=20, auth_timeout=20, banner_timeout=20,
+                               allow_agent=False, look_for_keys=False)
+                break
+            except TimeoutError:
+                if not backup_only or attempt == 2:
+                    raise
+                time.sleep(8)
+
+        if backup_only:
+            output, code = run_remote(client, 'php artisan school-archive:backup --daily --no-ansi', timeout=600)
+            if code:
+                raise RuntimeError(f'Backup da Secretaria Escolar falhou com código {code}.')
+            count = sum(line.startswith('Backup privado da escola #') for line in output.splitlines())
+            print(f'Rotina de backup da Secretaria Escolar concluída. Novas cópias: {count}.', flush=True)
+            sys.exit(0)
+
         # Fixed read-only commands. No arbitrary commands or user input reach the shell.
         commands = [
             ('Commit publicado', 'git rev-parse HEAD'),
