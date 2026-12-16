@@ -11,6 +11,7 @@ final class InstitutionalSchoolRecord
 {
     public const DOCUMENT_TYPES = [
         'credential-delivery' => 'delivery',
+        'issued-transfer-register' => 'transfer',
         'school-visit' => 'visit',
         'administrative-meeting' => 'administrative',
         'pedagogical-meeting' => 'pedagogical',
@@ -35,6 +36,18 @@ final class InstitutionalSchoolRecord
     public static function definitions(): array
     {
         return [
+            'transfer' => [
+                'title' => 'Transferência expedida',
+                'notice' => 'Registre a transferência já expedida e anexe o documento comprobatório. A movimentação da matrícula é realizada na tela de matrículas.',
+                'attachment' => 'Histórico ou documento de transferência expedido',
+                'required' => true,
+                'fields' => [
+                    'subject' => ['Nome completo do estudante e referência da matrícula', 'text'],
+                    'stage' => ['Etapa e ano ou série', 'text'],
+                    'destination' => ['Destino informado ou indicação de que não foi informado', 'text'],
+                    'reference' => ['Identificação do documento expedido', 'text'],
+                ],
+            ],
             'delivery' => [
                 'notice' => 'Registre a entrega e preserve o protocolo assinado pelo recebedor. Use o registro de origem quando o documento já foi expedido pelo Beabá.',
                 'attachment' => 'Protocolo assinado de recebimento',
@@ -114,7 +127,7 @@ final class InstitutionalSchoolRecord
 
     public static function title(string $kind): string
     {
-        return CredentialBook::KINDS[$kind];
+        return self::definitions()[$kind]['title'] ?? CredentialBook::KINDS[$kind];
     }
 
     public static function displayFields(array $fields, array $values): array

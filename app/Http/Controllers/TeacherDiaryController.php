@@ -376,7 +376,7 @@ class TeacherDiaryController extends Controller
 
     public function print(Request $request, SchoolClass $schoolClass, CurriculumComponent $component): Response
     {
-        $this->authorizeDiaryAccess($request, $schoolClass, $component);
+        $this->authorizeDiaryAccess($request, $schoolClass, $component, closedYearPrint: true);
 
         $course = $component->course()->with('academicYear.school.concepts')->firstOrFail();
         $academicYear = $course->academicYear;
@@ -1168,7 +1168,7 @@ class TeacherDiaryController extends Controller
         return back()->with('status', __('Alerta excluído.'));
     }
 
-    private function authorizeDiaryAccess(Request $request, SchoolClass $schoolClass, CurriculumComponent $component): void
+    private function authorizeDiaryAccess(Request $request, SchoolClass $schoolClass, CurriculumComponent $component, bool $closedYearPrint = false): void
     {
         $component->loadMissing('course.academicYear');
         $course = $component->course;
@@ -1180,8 +1180,9 @@ class TeacherDiaryController extends Controller
 
         abort_unless($academicYear && $schoolClass->academic_year_id === $academicYear->id, 404);
         abort_unless($schoolClass->courses()->whereKey($course->id)->exists(), 404);
-        abort_unless($assignment && ($assignment->active || $academicYear->allowsAdministrativeChanges()), 404);
-        abort_unless($academicYear->allowsAdministrativeChanges() || ($academicYear->approved_at !== null && $academicYear->active), 403);
+        $canPrintArchive = $closedYearPrint && $academicYear->isClosed() && $request->user()->canManageSchool($academicYear->school_id);
+        abort_unless($assignment && ($assignment->active || $academicYear->allowsAdministrativeChanges() || $canPrintArchive), 404);
+        abort_unless($academicYear->allowsAdministrativeChanges() || $canPrintArchive || ($academicYear->approved_at !== null && $academicYear->active), 403);
 
         if ($request->user()->canManageSchool($academicYear->school_id)) {
             return;

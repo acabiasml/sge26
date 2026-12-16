@@ -46,6 +46,7 @@ use App\Http\Controllers\SchoolClassController;
 use App\Http\Controllers\SchoolClassScheduleController;
 use App\Http\Controllers\SchoolClassSchedulePdfController;
 use App\Http\Controllers\SchoolConceptController;
+use App\Http\Controllers\SchoolArchiveController;
 use App\Http\Controllers\SchoolController;
 use App\Http\Controllers\SchoolRecordEvidenceController;
 use App\Http\Controllers\StudentAcademicHistoryController;
@@ -198,6 +199,27 @@ Route::middleware(['auth', 'profile.complete'])->group(function (): void {
     Route::get('assinaturas/documentos/{document}/original', [DocumentSignatureController::class, 'original'])->name('document-signatures.original');
     Route::post('assinaturas/documentos/{document}', [DocumentSignatureController::class, 'upload'])->name('document-signatures.upload');
     Route::get('assinaturas/versoes/{version}/{file}', [DocumentSignatureController::class, 'download'])->name('document-signatures.download');
+    Route::prefix('secretaria-escolar')->name('school-archive.')->controller(SchoolArchiveController::class)->group(function (): void {
+        Route::get('/', 'schools')->name('schools');
+        Route::get('comunidade', 'community')->name('community');
+        Route::get('arquivo/{document}', 'document')->name('document');
+        Route::post('arquivo/{document}/versoes', 'version')->name('version');
+        Route::patch('arquivo/{document}/conferencia', 'review')->name('review');
+        Route::patch('arquivo/{document}/temporalidade', 'retention')->name('retention');
+        Route::patch('arquivo/{document}/retirar', 'withdraw')->name('withdraw');
+        Route::get('arquivo/{document}/versoes/{version}', 'download')->whereNumber('version')->name('download');
+        Route::get('escola/{school}', 'show')->name('show');
+        Route::get('escola/{school}/arquivo', 'documents')->name('documents');
+        Route::get('escola/{school}/auditoria', 'audit')->name('audit');
+        Route::get('escola/{school}/diarios', 'diaries')->name('diaries');
+        Route::get('escola/{school}/pastas/{group}', 'folders')->whereIn('group', ['student', 'staff'])->name('folders');
+        Route::get('escola/{school}/pastas/{group}/{person}', 'folder')->whereIn('group', ['student', 'staff'])->name('folder');
+        Route::put('escola/{school}/pastas/{group}/{person}/checklist', 'checklist')->whereIn('group', ['student', 'staff'])->name('checklist');
+        Route::get('escola/{school}/novo', 'create')->name('create');
+        Route::post('escola/{school}/arquivo', 'store')->name('store');
+        Route::post('escola/{school}/exportar', 'export')->name('export');
+    });
+
     Route::get('livro-digital', [CredentialRegistryController::class, 'index'])->name('credential-registry.index');
     Route::post('livro-digital', [CredentialRegistryController::class, 'store'])->name('credential-registry.store');
     Route::get('livro-digital/atos', [InstitutionalSchoolRecordController::class, 'index'])->name('institutional-records.index');

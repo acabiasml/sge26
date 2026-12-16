@@ -75,7 +75,8 @@
                 $personalMenuActive = request()->routeIs('profile.*', 'student-diaries.*', 'teacher-schedules.*', 'dashboard.calendar') || $ownStudentLifeActive;
                 $schoolManagementActive = request()->routeIs('management-substitutions.*', 'technical-programs.*', 'courses.*', 'free-courses.*', 'free-course-certificates.*', 'credential-archive.*') || request()->routeIs('schools.*') || request()->routeIs('academic-years.*') || $peopleRegistryActive;
                 $academicRoutineActive = request()->routeIs('enrollments.*') || request()->routeIs('classes.enrollments.*') || request()->routeIs('attendance-justifications.*') || request()->routeIs('teacher-diaries.*') || request()->routeIs('student-histories.*') || ($studentLifeActive && ! $ownStudentLifeActive);
-                $documentsMenuActive = request()->routeIs('credential-registry.*', 'document-signatures.*') || request()->routeIs('document-issuance.*') || request()->routeIs('official-documents.*') || request()->routeIs('documents.verify', 'documents.verify.*');
+                $archiveMenuActive = request()->routeIs('school-archive.*', 'credential-registry.*', 'institutional-records.*');
+                $documentsMenuActive = request()->routeIs('document-signatures.*') || request()->routeIs('document-issuance.*') || request()->routeIs('official-documents.*') || request()->routeIs('documents.verify', 'documents.verify.*');
             @endphp
 
             <div class="sidebar-heading">{{ __('navigation.my_space') }}</div>
@@ -234,9 +235,6 @@
                         <a class="collapse-item {{ request()->routeIs('official-documents.*') ? 'active' : '' }}" href="{{ route('official-documents.create') }}">
                             <i class="fas fa-file-signature" aria-hidden="true"></i><span>{{ __('Documentos oficiais') }}</span>
                         </a>
-                        @if ($canManagePeople)
-                            <a class="collapse-item {{ request()->routeIs('credential-registry.*') ? 'active' : '' }}" href="{{ route('credential-registry.index') }}"><i class="fas fa-book" aria-hidden="true"></i><span>{{ __('Livro Digital') }}</span></a>
-                        @endif
                         <a class="collapse-item {{ request()->routeIs('documents.verify', 'documents.verify.*') ? 'active' : '' }}" href="{{ route('documents.verify.form') }}">
                             <i class="fas fa-certificate" aria-hidden="true"></i>
                             <span>{{ __('navigation.verify_authenticity') }}</span>
@@ -244,6 +242,27 @@
                     </div>
                 </div>
             </div>
+
+            @if ($canManagePeople)
+                <div class="nav-item {{ $archiveMenuActive ? 'active' : '' }}">
+                    <a class="nav-link {{ $archiveMenuActive ? '' : 'collapsed' }}" id="headingSchoolArchive" href="#collapseSchoolArchive" data-toggle="collapse" role="button" aria-expanded="{{ $archiveMenuActive ? 'true' : 'false' }}" aria-controls="collapseSchoolArchive">
+                        <i class="fas fa-fw fa-archive" aria-hidden="true"></i><span>{{ __('Secretaria Escolar') }}</span>
+                    </a>
+                    <div id="collapseSchoolArchive" class="collapse {{ $archiveMenuActive ? 'show' : '' }}" aria-labelledby="headingSchoolArchive" data-parent="#accordionSidebar">
+                        <div class="bg-white py-2 collapse-inner rounded">
+                            <a class="collapse-item {{ request()->routeIs('school-archive.*') && ! request()->routeIs('school-archive.community') ? 'active' : '' }}" href="{{ route('school-archive.schools') }}"><i class="fas fa-folder-open" aria-hidden="true"></i><span>{{ __('Painel e arquivo') }}</span></a>
+                            <a class="collapse-item {{ request()->routeIs('credential-registry.*', 'institutional-records.*') ? 'active' : '' }}" href="{{ route('credential-registry.index') }}"><i class="fas fa-book" aria-hidden="true"></i><span>{{ __('Livros de escrituração') }}</span></a>
+                            <a class="collapse-item {{ request()->routeIs('school-archive.community') ? 'active' : '' }}" href="{{ route('school-archive.community') }}"><i class="fas fa-building" aria-hidden="true"></i><span>{{ __('Consulta institucional') }}</span></a>
+                        </div>
+                    </div>
+                </div>
+            @elseif ($currentUser->visibleSchoolIds() !== [])
+                <div class="nav-item {{ request()->routeIs('school-archive.community') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('school-archive.community') }}" @if (request()->routeIs('school-archive.community')) aria-current="page" @endif>
+                        <i class="fas fa-fw fa-building" aria-hidden="true"></i><span>{{ __('Consulta institucional') }}</span>
+                    </a>
+                </div>
+            @endif
 
             <div class="sidebar-heading">{{ __('navigation.communication') }}</div>
 

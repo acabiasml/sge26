@@ -72,6 +72,13 @@ class ScreenListing extends Component
         'audit-group' => [Controllers\AuditLogController::class, 'group', []],
         'courses' => [Controllers\TechnicalProgramController::class, 'index', ['school_id']],
         'issued-certificates' => [Controllers\CredentialArchiveController::class, 'batch', []],
+        'archive-documents' => [Controllers\SchoolArchiveController::class, 'documentsListing', ['q', 'year', 'category', 'group', 'review', 'course', 'class', 'withdrawn', 'due']],
+        'archive-audit' => [Controllers\SchoolArchiveController::class, 'auditListing', ['action']],
+        'archive-diaries' => [Controllers\SchoolArchiveController::class, 'diariesListing', ['year']],
+        'archive-folders' => [Controllers\SchoolArchiveController::class, 'foldersListing', ['q']],
+        'archive-folder' => [Controllers\SchoolArchiveController::class, 'folderListing', ['year']],
+        'archive-document' => [Controllers\SchoolArchiveController::class, 'documentListing', []],
+        'archive-community' => [Controllers\SchoolArchiveController::class, 'communityListing', []],
         'teacher-access' => [Controllers\DashboardController::class, 'teacherAccess', ['docente', 'unidade', 'acesso']],
     ];
 
@@ -85,6 +92,12 @@ class ScreenListing extends Component
         'pending-deliveries' => ['school' => School::class],
         'signature-versions' => ['document' => IssuedDocument::class],
         'audit-group' => ['auditLog' => AuditLog::class],
+        'archive-documents' => ['school' => School::class],
+        'archive-audit' => ['school' => School::class],
+        'archive-diaries' => ['school' => School::class],
+        'archive-folders' => ['school' => School::class, 'group' => null],
+        'archive-folder' => ['school' => School::class, 'group' => null, 'person' => \App\Models\Person::class],
+        'archive-document' => ['document' => \App\Models\SchoolArchiveDocument::class],
         'issued-certificates' => ['batch' => null],
     ];
 
@@ -112,6 +125,13 @@ class ScreenListing extends Component
         'signature-versions' => 'page',
         'audit-failures' => 'page',
         'audit-group' => 'page',
+        'archive-documents' => 'page',
+        'archive-audit' => 'page',
+        'archive-diaries' => 'page',
+        'archive-folders' => 'page',
+        'archive-folder' => 'page',
+        'archive-document' => 'versions_page',
+        'archive-community' => 'page',
         'teacher-access' => 'teacher_access_page',
     ];
 
@@ -144,6 +164,9 @@ class ScreenListing extends Component
             'year', 'academic_year' => ['period', 'class', 'component', 'teacher'],
             default => [],
         };
+        if ($this->screen === 'archive-documents' && $key === 'group') {
+            $dependents = ['category'];
+        }
         foreach ($dependents as $dependent) {
             if (array_key_exists($dependent, $this->filters)) {
                 $this->filters[$dependent] = '';
@@ -155,6 +178,9 @@ class ScreenListing extends Component
     public function applyFilters(): void
     {
         $pageNames = self::COLLECTION_PAGES[$this->screen] ?? [self::QUERY_PAGES[$this->screen] ?? 'page'];
+        if ($this->screen === 'archive-folder') {
+            $pageNames[] = 'issued_page';
+        }
         foreach ($pageNames as $pageName) {
             $this->resetPage($pageName);
         }
@@ -228,6 +254,9 @@ class ScreenListing extends Component
         $listingRequest->setLaravelSession(request()->hasSession() ? request()->session() : app('session.store'));
         if (isset(self::QUERY_PAGES[$this->screen])) {
             $this->getPage(self::QUERY_PAGES[$this->screen]);
+        }
+        if (in_array($this->screen, ['archive-document', 'archive-folder'], true)) {
+            $this->getPage($this->screen === 'archive-document' ? 'events_page' : 'issued_page');
         }
         $source = ListingInitialData::get($this->screen, $listingRequest, $allowed, $this->context);
         if (! $source) {
@@ -307,7 +336,11 @@ class ScreenListing extends Component
         };
         $data['listingResultCount'] = $results instanceof LengthAwarePaginator ? $results->total() : $results?->count();
 
-        return view('livewire.listings.'.(self::TEMPLATES[$this->screen] ?? str_replace('.', '-', $source->name())), $data);
+        $template = str_starts_with($this->screen, 'archive-')
+            ? $this->screen
+            : (self::TEMPLATES[$this->screen] ?? str_replace('.', '-', $source->name()));
+
+        return view('livewire.listings.'.$template, $data);
     }
 
     private function filterCollections(array &$data): void

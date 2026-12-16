@@ -25,7 +25,7 @@
                         <label for="record-kind">{{ __('Tipo de livro') }}</label>
                         <select class="form-control" name="kind" id="record-kind">
                             @foreach($definitions as $code => $option)
-                                <option value="{{ $code }}" @selected($kind === $code)>{{ __(\App\Models\CredentialBook::KINDS[$code]) }}</option>
+                                <option value="{{ $code }}" @selected($kind === $code)>{{ __(\App\Support\InstitutionalSchoolRecord::title($code)) }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -40,11 +40,11 @@
             <livewire:screen-listing screen="pending-deliveries" :context="['school' => $school->id]" />
         @endif
         <section class="card sge-panel-card">
-            <div class="card-header"><h2 class="h6 mb-0">{{ __(\App\Models\CredentialBook::KINDS[$kind]) }} · {{ $school->name }}</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">{{ __(\App\Support\InstitutionalSchoolRecord::title($kind)) }} · {{ $school->name }}</h2></div>
             <div class="card-body">
                 <p>{{ __($definition['notice']) }}</p>
                 <p class="small text-muted">
-                    <a href="https://www.iomat.mt.gov.br/portal/visualizacoes/html/15256/#e:15256/#m:1021117" target="_blank" rel="noopener">{{ __('Portaria SEDUC-MT nº 486/2018, art. 5º, VI') }}</a>
+                    <a href="https://www.iomat.mt.gov.br/portal/visualizacoes/html/15256/#e:15256/#m:1021117" target="_blank" rel="noopener">{{ __('Portaria SEDUC-MT nº 486/2018, art. 5º, VI') }}, {{ \App\Support\SchoolArchiveCatalog::BOOK_ALINEAS[$kind] }}</a>
                 </p>
                 <form method="POST" enctype="multipart/form-data" action="{{ route('institutional-records.store', [$school, $kind]) }}">
                     @csrf

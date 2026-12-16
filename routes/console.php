@@ -1,8 +1,13 @@
 <?php
 
 use App\Models\CredentialBook;
+use App\Models\School;
+use App\Models\SchoolArchiveChecklistItem;
+use App\Models\SchoolArchiveDocument;
+use App\Models\SchoolArchiveEvent;
 use App\Support\CredentialBookArchive;
 use App\Support\CredentialRegistry;
+use App\Support\SchoolArchiveExport;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -32,3 +37,16 @@ Artisan::command('credentials:backup {--book=}', function () {
 })->purpose('Gera cópias privadas completas dos livros digitais para recuperação');
 
 Schedule::command('credentials:backup')->dailyAt('02:30')->withoutOverlapping();
+
+Artisan::command('school-archive:backup {--school=}', function () {
+    $schoolIds = SchoolArchiveDocument::query()->select('school_id')
+        ->union(SchoolArchiveChecklistItem::query()->select('school_id'))
+        ->union(SchoolArchiveEvent::query()->select('school_id'));
+    $schools = School::whereIn('id', $schoolIds)->when($this->option('school'), fn ($query) => $query->whereKey($this->option('school')));
+    foreach ($schools->lazyById() as $school) {
+        $file = app(SchoolArchiveExport::class)->backup($school);
+        $this->line('Backup privado da escola #'.$school->id.': '.$file);
+    }
+})->purpose('Gera cópias cifradas do acervo da Secretaria Escolar');
+
+Schedule::command('school-archive:backup')->dailyAt('03:00')->timezone('America/Cuiaba')->withoutOverlapping();

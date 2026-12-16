@@ -305,6 +305,14 @@ with tempfile.TemporaryDirectory() as directory:
         commands.append(('Corrigir o resultado documentado do 8º ano de 2025', 'php artisan migrate --path=database/migrations/2026_12_08_000001_correct_documented_eighth_grade_result.php --force --no-ansi'))
         commands.append(('Corrigir resultados conferidos pela média final arredondada', 'php artisan migrate --path=database/migrations/2026_12_08_000002_correct_verified_rounded_final_results.php --force --no-ansi'))
         commands.append(('Preparar arquivo de comprovantes de homologação', 'php artisan migrate --path=database/migrations/2026_12_15_000001_create_academic_year_approval_documents_table.php --force --no-ansi'))
+        commands.append(('Preparar o acervo da Secretaria Escolar', 'php artisan migrate --path=database/migrations/2026_12_15_000002_create_school_archive.php --force --no-ansi'))
+        commands.append(('Conferir exportação cifrada do acervo',
+                         'php -r \'exit(class_exists("ZipArchive") && ZipArchive::isEncryptionMethodSupported(ZipArchive::EM_AES_256) ? 0 : 1);\''))
+        commands.append(('Agendamento do backup da Secretaria',
+                         'php artisan schedule:list --no-ansi | grep -F school-archive:backup && '
+                         'if crontab -l 2>/dev/null | grep -Eq "artisan (schedule:run|school-archive:backup)"; '
+                         'then echo "Agendamento encontrado no cron do usuário."; '
+                         'else echo "Agendamento do host não confirmado no cron do usuário."; fi'))
         commands.append(('Conferir gêneros cadastrados por contagem', 'php -r \'require "vendor/autoload.php"; '
                          '$app = require "bootstrap/app.php"; $app->make(\\Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); '
                          '$people = \\Illuminate\\Support\\Facades\\DB::table("people"); '
@@ -385,10 +393,11 @@ with tempfile.TemporaryDirectory() as directory:
     finally:
         client.close()
 
-try:
-    with urlopen('https://ctjj.org/sge/storage/app/private/support-chat/', timeout=30):
-        raise RuntimeError('O diretório privado dos anexos do chat respondeu por HTTP.')
-except HTTPError as error:
-    if error.code != 403:
-        raise RuntimeError(f'A proteção dos anexos do chat retornou HTTP {error.code}, em vez de HTTP 403.') from None
-    print('Acesso HTTP direto ao diretório de anexos bloqueado (403).', flush=True)
+for private_directory in ('support-chat', 'school-archive', 'school-archive-exports', 'school-archive-backups'):
+    try:
+        with urlopen(f'https://ctjj.org/sge/storage/app/private/{private_directory}/', timeout=30):
+            raise RuntimeError(f'O diretório privado {private_directory} respondeu por HTTP.')
+    except HTTPError as error:
+        if error.code != 403:
+            raise RuntimeError(f'A proteção de {private_directory} retornou HTTP {error.code}, em vez de HTTP 403.') from None
+        print(f'Acesso HTTP direto a {private_directory} bloqueado (403).', flush=True)
