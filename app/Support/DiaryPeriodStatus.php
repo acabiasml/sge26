@@ -91,11 +91,18 @@ class DiaryPeriodStatus
             ->get(['student_enrollment_id', 'academic_period_id', 'curriculum_component_id']);
         $originGrades = $originGrades->keyBy(fn (StudentPeriodConvalidation $record): string => $record->student_enrollment_id.'-'.$record->academic_period_id.'-'.$record->curriculum_component_id);
 
-        return $regularAssessments->sum(function (DiaryAssessment $assessment) use ($enrollments, $originGrades): int {
-            return $enrollments->filter(fn (StudentEnrollment $enrollment): bool => ! $originGrades->has($enrollment->id.'-'.$assessment->academic_period_id.'-'.$assessment->curriculum_component_id)
-                && $assessment->results->firstWhere('student_enrollment_id', $enrollment->id)?->score === null
-            )->count();
-        });
+        return $regularAssessments->groupBy(fn ($item) => $item->academic_period_id.'-'.$item->curriculum_component_id)
+            ->sum(function (Collection $group, string $key) use ($enrollments, $originGrades): int {
+                return $enrollments->sum(function (StudentEnrollment $enrollment) use ($group, $key, $originGrades): int {
+                    if ($originGrades->has($enrollment->id.'-'.$key)) {
+                        return 0;
+                    }
+
+                    return DiaryGradeCalculator::regularForStudent($group, $enrollment->id)
+                        ->filter(fn ($item) => $item->results->firstWhere('student_enrollment_id', $enrollment->id)?->score === null)
+                        ->count();
+                });
+            });
     }
 
     /** @return Collection<int, array{assignment:SchoolClassComponent,confirmation:?DiaryPeriodConfirmation,pending:array{attendance_without_content:list<string>,content_without_attendance:list<string>,missing_grades:int,is_pending:bool}}> */

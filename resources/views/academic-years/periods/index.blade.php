@@ -13,7 +13,7 @@
     @php($warningPeriodId = (int) data_get(session('assessment_change_warning'), 'period_id', 0))
     @php($currentPeriod = $periods->first(fn ($period) => now()->betweenIncluded($period->starts_at, $period->ends_at)))
     @php($activePeriodId = $errorPeriodId ?: $warningPeriodId ?: ($currentPeriod?->id ?? $periods->first()?->id))
-    @php($behaviorClasses = $behaviorEnrollments->pluck('schoolClass')->filter()->unique('id')->sortBy(fn ($class) => mb_strtolower(\Illuminate\Support\Str::ascii($class->name))))
+    @php($behaviorClasses = $behaviorEnrollments->pluck('schoolClass')->filter()->unique('id'))
 
     <nav class="sge-section-nav sge-academic-tabs mb-4" aria-label="{{ __('Áreas dos períodos avaliativos') }}" role="tablist" data-section-tabs data-default-tab="{{ $errors->any() ? 'novo' : 'periodos' }}">
         <a href="#section-contexto" class="sge-section-nav-item" data-academic-tab="contexto" role="tab"><i class="fas fa-info-circle"></i><span>{{ __('Dados do ano letivo') }}</span><small>{{ $periods->count() }} {{ __('períodos') }}</small></a>
@@ -289,15 +289,15 @@
                                     <div class="form-group">
                                         <label for="behavior-class-filter-{{ $period->id }}">{{ __('Filtrar por turma') }}</label>
                                         <select id="behavior-class-filter-{{ $period->id }}" class="form-control" data-behavior-class-filter aria-controls="behavior-rows-{{ $period->id }}">
-                                            <option value="">{{ __('Todas as turmas') }}</option>
                                             @foreach($behaviorClasses as $behaviorClass)
                                                 <option value="{{ $behaviorClass->id }}">{{ $behaviorClass->name }}</option>
                                             @endforeach
+                                            <option value="">{{ __('Todas as turmas') }}</option>
                                         </select>
                                         <p class="small text-muted mt-1 mb-0" data-behavior-filter-status role="status" aria-live="polite"></p>
                                     </div>
                                     <div class="table-responsive">
-                                        <x-livewire-table>
+                                        <x-livewire-table :per-page="0">
                                         <table class="table table-sm table-bordered">
                                             <thead>
                                                 <tr>
@@ -466,7 +466,7 @@ document.querySelectorAll('[data-behavior-class-filter]').forEach((filter) => {
     const status = form.querySelector('[data-behavior-filter-status]');
     const storageKey = `sge-behavior-class-filter-${filter.id}`;
     const savedClass = sessionStorage.getItem(storageKey);
-    if (savedClass && Array.from(filter.options).some((option) => option.value === savedClass)) filter.value = savedClass;
+    if (savedClass !== null && Array.from(filter.options).some((option) => option.value === savedClass)) filter.value = savedClass;
 
     const sync = () => {
         let visibleCount = 0;

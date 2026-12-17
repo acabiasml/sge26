@@ -18,11 +18,12 @@ class DiaryGradeCalculator
     public function averages(Collection $enrollments, Collection $assessments): array
     {
         $averages = [];
-        $regularAssessments = $assessments->where('is_recovery', false)->values();
+        $regular = $assessments->where('is_recovery', false)->values();
         $recoveryAssessment = $assessments->firstWhere('is_recovery', true);
         $periodPassingScore = $this->periodPassingScore($recoveryAssessment);
 
         foreach ($enrollments as $enrollment) {
+            $regularAssessments = self::regularForStudent($regular, $enrollment->id);
             $weightedScore = 0.0;
             $totalWeight = 0;
             $completedAssessments = 0;
@@ -102,6 +103,21 @@ class DiaryGradeCalculator
         }
 
         return $averages;
+    }
+
+    // A tabela legada de médias contém o resultado do período inteiro.
+    // Se houver notas individuais também, mantemos as exigências do diário.
+    public static function regularForStudent(Collection $regular, int $enrollmentId): Collection
+    {
+        if ($regular->count() < 2 || ! $regular->contains(fn ($item) => ($item->legacy_metadata['source'] ?? null) === 'medias')) {
+            return $regular;
+        }
+
+        $graded = $regular->filter(fn ($item) => $item->results->firstWhere('student_enrollment_id', $enrollmentId)?->score !== null);
+
+        return $graded->count() === 1 && ($graded->first()->legacy_metadata['source'] ?? null) === 'medias'
+            ? $graded->values()
+            : $regular;
     }
 
     public static function roundToNearestHalf(float $value): float

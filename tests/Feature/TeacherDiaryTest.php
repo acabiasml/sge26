@@ -3204,7 +3204,8 @@ class TeacherDiaryTest extends TestCase
 
         $this->actingAs($manager)->get(route('academic-years.periods.index', $year))
             ->assertOk()
-            ->assertSee('id="behavior-class-filter-'.$period->id.'"', false)
+            ->assertSeeInOrder(['id="behavior-class-filter-'.$period->id.'"', $class->name, $otherClass->name, 'Todas as turmas',
+                'data-behavior-class-id="'.$class->id.'"', 'data-behavior-class-id="'.$otherClass->id.'"'], false)
             ->assertSee('value="'.$class->id.'"', false)
             ->assertSee('value="'.$otherClass->id.'"', false)
             ->assertSee('data-behavior-class-id="'.$otherClass->id.'"', false);

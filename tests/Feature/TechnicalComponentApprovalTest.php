@@ -219,6 +219,28 @@ class TechnicalComponentApprovalTest extends TestCase
         }
     }
 
+    public function test_imported_period_average_covers_empty_diary_but_regular_partial_score_does_not(): void
+    {
+        [$enrollment] = $this->scenario();
+        $assessment = DiaryAssessment::where('school_class_id', $enrollment->school_class_id)->firstOrFail();
+        $blank = $assessment->replicate();
+        $blank->title = 'Avaliação adicional';
+        $blank->save();
+        $calculator = app(StudentFinalResultCalculator::class);
+        $this->assertSame('pendente', $calculator->calculate($enrollment->fresh())['status']);
+        $assessment->update(['legacy_source' => 'lar', 'legacy_metadata' => ['source' => 'medias']]);
+        $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $this->assertSame('Aprovado', $calculator->reportCardLabel($report, '2025-12-05'));
+        $this->assertSame(4, $report['annualComponents']->first()['complete_periods']);
+        $missing = fn () => app(\App\Support\DiaryPeriodStatus::class)->missingGrades(
+            collect([$enrollment]), DiaryAssessment::with('results')->whereIn('id', [$assessment->id, $blank->id])->get()
+        );
+        $this->assertSame(0, $missing());
+        $assessment->results()->update(['score' => null]);
+        $this->assertSame('pendente', $calculator->calculate($enrollment->fresh())['status']);
+        $this->assertGreaterThan(0, $missing());
+    }
+
     private function scenario(): array
     {
         $school = School::create(['name' => 'Liceu']);

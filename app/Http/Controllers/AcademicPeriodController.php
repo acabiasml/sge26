@@ -754,7 +754,9 @@ class AcademicPeriodController extends Controller
                 ->where('academic_year_id', $academicYear->id)
                 ->where('active', true))
             ->orderBy(Person::query()->select('full_name')->whereColumn('people.id', 'student_enrollments.person_id'))
-            ->get();
+            ->get()
+            ->sortBy(fn ($row) => $row->schoolClass->name.'|'.$row->school_class_id, SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
     }
 
     private function missingBehaviorGrades(AcademicYear $academicYear, AcademicPeriod $period): int
