@@ -11,7 +11,8 @@ final class StudentProgressSummary
     {
         $passingPoints = (float) $report['passingPoints'];
         $minimumAttendance = (int) $report['minimumAttendance'];
-        $components = $report['annualComponents']->map(function (array $summary) use ($passingPoints): array {
+        $required = $report['annualComponents']->reject(fn (array $row) => $row['component']->isReligiousEducation());
+        $components = $required->map(function (array $summary) use ($passingPoints): array {
             $component = $summary['component'];
             $course = $component->course;
             $criteria = ComponentApprovalCriteria::evaluate($summary, $passingPoints);

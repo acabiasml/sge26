@@ -19,6 +19,11 @@ class CurriculumComponent extends Model
 
     private ?HistoryCurriculumComponent $selectedCatalogDefinition = null;
 
+    public function isReligiousEducation(): bool
+    {
+        return str($this->name)->squish()->lower()->value() === 'ensino religioso';
+    }
+
     protected static function booted(): void
     {
         static::saved(fn (self $component) => app(MatrixHistoryCatalog::class)->syncComponent($component, $component->wasChanged(['name', 'knowledge_area_id']), $component->selectedCatalogDefinition));

@@ -119,11 +119,11 @@ class DiaryListSummary
             $lastAttendance = $records->filter(fn ($record) => $record->class_date->toDateString() <= $today)->max('class_date');
             $contentPace = $this->pace($contentToday, $expectedToday, $timeline, $lastContent?->toDateString());
             $attendancePace = $this->pace($attendanceToday, $expectedToday, $timeline, $lastAttendance?->toDateString());
-            $periodIssues = $periods->map(function (AcademicPeriod $period) use ($class, $records, $dayContents, $assessments, $key, $originGrades, $today): array {
+            $periodIssues = $periods->map(function (AcademicPeriod $period) use ($component, $class, $records, $dayContents, $assessments, $key, $originGrades, $today): array {
                 $attendanceDates = $records->where('academic_period_id', $period->id)->filter(fn ($record) => $record->class_date->toDateString() <= $today)->toBase()->map(fn ($record) => $record->class_date->toDateString())->unique();
                 $contentDates = $dayContents->where('academic_period_id', $period->id)->filter(fn ($record) => $record->class_date->toDateString() <= $today)->toBase()->map(fn ($record) => $record->class_date->toDateString())->unique();
                 $missingGrades = $period->ends_at->copy()->startOfDay()->lte(now()->startOfDay())
-                    ? $this->status->missingGrades($class->enrollments->filter->isActive(), $assessments->get($key, collect())->where('academic_period_id', $period->id), $originGrades)
+                    ? $this->status->missingGrades($class->enrollments->filter->isActive()->filter(fn ($student) => $student->attendsComponent($component)), $assessments->get($key, collect())->where('academic_period_id', $period->id), $originGrades)
                     : 0;
 
                 return [

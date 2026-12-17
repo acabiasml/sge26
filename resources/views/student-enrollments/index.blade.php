@@ -163,6 +163,22 @@
                             </button>
                         </div>
                         <div class="modal-body">
+                            @if ($enrollment->isActive() && $enrollment->offersReligiousEducation())
+                                <form method="POST" action="{{ route('enrollments.religious-education', $enrollment) }}" class="mb-3">
+                                    @csrf
+                                    @method('PATCH')
+                                    <label for="religion_{{ $enrollment->id }}">Ensino Religioso (facultativo)</label>
+                                    <div class="input-group">
+                                        <select id="religion_{{ $enrollment->id }}" class="custom-select" name="religious_education" required>
+                                            <option value="" disabled @selected(is_null($enrollment->religious_education))>Não informada</option>
+                                            <option value="1" @selected($enrollment->religious_education === true)>Optante</option>
+                                            <option value="0" @selected($enrollment->religious_education === false)>Não optante</option>
+                                        </select>
+                                        <button class="btn btn-primary" type="submit">Salvar opção</button>
+                                    </div>
+                                    <small>Notas e frequência deste componente não afetam a aprovação.</small>
+                                </form>
+                            @endif
                             @if($process = $enrollment->reclassificationRegistration)
                                 <p><a href="{{ route('credential-registry.entry', $process) }}">{{ __('Processo de reclassificação') }} · {{ $process->book->identifier }} / {{ $process->referenceNumber() }}</a></p>
                             @endif

@@ -18,6 +18,15 @@ use Illuminate\Support\Str;
 
 class StudentReportCardBuilder
 {
+    private function annualAttendance(Collection $components, Collection $credits): array
+    {
+        $summaries = $components->concat($credits)
+            ->reject(fn (array $row) => $row['component']->isReligiousEducation())
+            ->pluck('attendance');
+
+        return $this->attendanceCalculator->aggregate($summaries);
+    }
+
     public function __construct(
         private readonly DiaryGradeCalculator $gradeCalculator,
         private readonly AttendanceSummaryCalculator $attendanceCalculator,
@@ -62,9 +71,7 @@ class StudentReportCardBuilder
             ))
             ->values();
         $report['periods'] = $report['periodReports']->pluck('period')->values();
-        $report['annualAttendance'] = $this->attendanceCalculator->aggregate(
-            $report['annualComponents']->pluck('attendance')->concat(($report['attendanceCreditComponents'] ?? collect())->pluck('attendance'))
-        );
+        $report['annualAttendance'] = $this->annualAttendance($report['annualComponents'], $report['attendanceCreditComponents'] ?? collect());
 
         return $report;
     }
@@ -126,8 +133,7 @@ class StudentReportCardBuilder
         }
 
         $report['annualComponents'] = $this->annualComponentSummary($report['annualComponents']->pluck('component'), $report['periodReports']);
-        $report['annualAttendance'] = $this->attendanceCalculator->aggregate($report['annualComponents']->pluck('attendance')
-            ->concat(($report['attendanceCreditComponents'] ?? collect())->pluck('attendance')));
+        $report['annualAttendance'] = $this->annualAttendance($report['annualComponents'], $report['attendanceCreditComponents'] ?? collect());
 
         return $report;
     }
@@ -161,6 +167,7 @@ class StudentReportCardBuilder
         $courses = $enrollment->courses->sortBy('name')->values();
         $components = $courses
             ->flatMap(fn ($course) => $course->components->where('active', true))
+            ->filter(fn ($component) => $enrollment->attendsComponent($component))
             ->when($classComponentIds !== null, fn (Collection $components) => $components->whereIn('id', $classComponentIds))
             ->unique('id')
             ->sortBy([
@@ -327,7 +334,7 @@ class StudentReportCardBuilder
                         'points' => 0, 'complete_periods' => 0, 'total_periods' => $items->count(),
                         'credited_attendance_only' => true, 'planned_workload_hours' => 0, 'score_label' => 'AP'];
                 })->values() : collect();
-        $annualAttendance = $this->attendanceCalculator->aggregate($annualComponents->pluck('attendance')->concat($attendanceCredits->pluck('attendance')));
+        $annualAttendance = $this->annualAttendance($annualComponents, $attendanceCredits);
 
         return [
             'enrollment' => $enrollment,

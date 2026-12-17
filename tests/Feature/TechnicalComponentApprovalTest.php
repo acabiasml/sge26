@@ -183,6 +183,42 @@ class TechnicalComponentApprovalTest extends TestCase
         $this->assertSame('6.00', $result->fresh()->score);
     }
 
+    public function test_report_card_recalculates_from_fifteen_days_before_end(): void
+    {
+        [$enrollment, , $result] = $this->scenario();
+        $label = fn () => app(StudentFinalResultCalculator::class)->reportCardLabel(
+            app(StudentReportCardBuilder::class)->build($enrollment->fresh()), now()->toDateString()
+        );
+        $this->travelTo(now()->parse('2025-12-03 23:59'));
+        $this->assertNull($label());
+        $this->travelTo(now()->parse('2025-12-04 00:00'));
+        $this->assertSame('Aprovado', $label());
+        $result->update(['score' => 4]);
+        $this->assertSame('Retido por pontos', $label());
+        $result->delete();
+        $this->assertSame('EM APURAÇÃO', $label());
+        $this->assertNull($enrollment->fresh()->final_result_calculated_at);
+    }
+
+    public function test_religious_education_is_optional_and_never_counts_for_approval(): void
+    {
+        [$enrollment] = $this->scenario();
+        $course = $enrollment->courses->first();
+        $religion = $course->components()->create(['name' => 'ENSINO RELIGIOSO', 'active' => true, 'workload_hours' => 40]);
+        $call = DiaryAttendanceRecord::create(['school_class_id' => $enrollment->school_class_id,
+            'curriculum_component_id' => $religion->id, 'academic_period_id' => $course->academicYear->periods()->first()->id,
+            'class_date' => '2025-03-06', 'lesson_count' => 10]);
+        $call->entries()->create(['student_enrollment_id' => $enrollment->id, 'status' => 'ausente', 'attended_lessons' => 0]);
+        foreach ([true, false] as $choice) {
+            $enrollment->update(['religious_education' => $choice]);
+            $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+            $this->assertEquals(100, $report['annualAttendance']['percentage']);
+            $this->assertFalse(app(StudentProgressSummary::class)->fromReport($report)['components']->contains('component.id', $religion->id));
+            $this->assertSame($choice, $report['annualComponents']->contains('component.id', $religion->id));
+            $this->assertSame('aprovado', app(StudentFinalResultCalculator::class)->calculateFromReport($report)['status']);
+        }
+    }
+
     private function scenario(): array
     {
         $school = School::create(['name' => 'Liceu']);

@@ -387,6 +387,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function (): void {
     Route::get('turmas/{class}/atestados-frequencia-pdf', [ClassAcademicDocumentsController::class, 'attendanceCertificates'])->name('classes.attendance-certificates.pdf');
     Route::get('turmas/{class}/panorama-aprovacao-pdf', [ClassAcademicDocumentsController::class, 'approvalOverview'])->name('classes.approval-overview.pdf');
     Route::get('turmas/{class}/espelho-de-notas-pdf', [ClassAcademicDocumentsController::class, 'gradeMirror'])->name('classes.grade-mirror.pdf');
+    Route::patch('matriculas/{enrollment}/ensino-religioso', [StudentEnrollmentController::class, 'religiousEducation'])->name('enrollments.religious-education');
     Route::patch('matriculas/{enrollment}/transferir', [StudentEnrollmentController::class, 'transfer'])->name('enrollments.transfer');
     Route::post('matriculas/{enrollment}/reclassificar', [StudentEnrollmentController::class, 'reclassify'])->name('enrollments.reclassify');
     Route::patch('matriculas/{enrollment}/cancelar', [StudentEnrollmentController::class, 'cancel'])->name('enrollments.cancel');

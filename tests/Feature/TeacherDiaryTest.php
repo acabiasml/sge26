@@ -56,6 +56,23 @@ class TeacherDiaryTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_manager_can_change_religious_education_participation_for_one_enrollment(): void
+    {
+        [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'opcao@ctjj.org');
+        $url = route('enrollments.religious-education', $enrollment);
+        $this->actingAs($manager)->patch($url, ['religious_education' => '0'])->assertStatus(422);
+        $component->update(['name' => 'Ensino Religioso']);
+        $this->get(route('classes.enrollments.index', $class))->assertOk()->assertSee('Salvar opção');
+        $this->actingAs($teacher)->patch($url, ['religious_education' => '0'])->assertForbidden();
+        foreach ([false, true] as $choice) {
+            $this->actingAs($manager)->patch($url, ['religious_education' => (int) $choice])->assertRedirect()->assertSessionHasNoErrors();
+            $this->assertSame($choice, $enrollment->fresh()->religious_education);
+            $this->actingAs($teacher)->get(route('teacher-diaries.attendance', [$class, $component, 'period' => $period->id]))
+                ->assertOk()->assertViewHas('enrollments', fn ($rows) => $rows->contains('id', $enrollment->id) === $choice);
+        }
+    }
+
     public function test_every_component_rejects_attendance_before_the_receiving_enrollment_starts(): void
     {
         [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();

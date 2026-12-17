@@ -36,7 +36,8 @@ class DiaryPeriodStatus
     {
         $enrollments = $assignment->schoolClass->enrollments()
             ->where('status', StudentEnrollment::STATUS_ENROLLED)
-            ->get();
+            ->get()
+            ->filter(fn ($enrollment) => $enrollment->attendsComponent($assignment->component));
         $assessments = DiaryAssessment::query()
             ->with('results')
             ->where('school_class_id', $assignment->school_class_id)

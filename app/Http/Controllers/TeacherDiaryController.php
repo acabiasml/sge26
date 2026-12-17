@@ -279,7 +279,7 @@ class TeacherDiaryController extends Controller
         $periods = $periods->filter(fn (AcademicPeriod $availablePeriod): bool => $this->diaryIsActiveInPeriod($schoolClass, $component, $availablePeriod))->values();
         abort_if($periods->isEmpty(), 404);
         $period = $this->selectedPeriod($request, $periods);
-        $enrollments = $this->enrollments($schoolClass);
+        $enrollments = $this->enrollments($schoolClass, $component);
 
         $assessmentRules = SchoolAssessmentRule::query()
             ->where('school_id', $academicYear->school_id)
@@ -394,7 +394,7 @@ class TeacherDiaryController extends Controller
             ->values();
         abort_if($periods->isEmpty(), 404);
 
-        $enrollments = $this->enrollments($schoolClass);
+        $enrollments = $this->enrollments($schoolClass, $component);
         $periodReports = $periods->map(function (AcademicPeriod $period) use ($schoolClass, $component, $assignment, $enrollments): array {
             $this->ensureRecoveryAssessment($schoolClass, $component, $period, $assignment);
 
@@ -526,7 +526,7 @@ class TeacherDiaryController extends Controller
                 ->each(fn (CalendarDay $day) => $day->setAttribute('scheduled_lessons', null));
         }
 
-        $enrollments = $this->enrollments($schoolClass);
+        $enrollments = $this->enrollments($schoolClass, $component);
         $issuedDocument = $this->issuedAttendanceSheetDocument($request, $academicYear, $schoolClass, $component, $month);
 
         $pdf = Pdf::loadView('reports.attendance-sheet', [
@@ -595,7 +595,7 @@ class TeacherDiaryController extends Controller
             )
             ->get()
             ->keyBy(fn (DiaryContent $content): string => $content->class_date->toDateString());
-        $enrollments = $this->enrollments($schoolClass);
+        $enrollments = $this->enrollments($schoolClass, $component);
         $justifications = DiaryAttendanceJustification::query()
             ->with(['enrollment.student', 'grantedBy'])
             ->whereIn('student_enrollment_id', $enrollments->pluck('id'))
@@ -635,7 +635,7 @@ class TeacherDiaryController extends Controller
         $this->ensureComponentActiveInPeriod($component, $period);
         $this->ensurePeriodOpen($request, $schoolClass, $component, $period);
         $assignment = SchoolClassComponent::query()->where('school_class_id', $schoolClass->id)->where('curriculum_component_id', $component->id)->firstOrFail();
-        $enrollmentIds = $this->activeEnrollments($schoolClass)->pluck('id')->all();
+        $enrollmentIds = $this->activeEnrollments($schoolClass, $component)->pluck('id')->all();
         $attendanceEnrollments = StudentEnrollment::whereIn('id', $enrollmentIds)->get()->keyBy('id');
 
         $data = $request->validate([
@@ -974,7 +974,7 @@ class TeacherDiaryController extends Controller
             ->firstOrFail();
         $this->ensureRecoveryAssessment($schoolClass, $component, $period, $assignment);
 
-        $enrollmentIds = $this->activeEnrollments($schoolClass)->pluck('id')->all();
+        $enrollmentIds = $this->activeEnrollments($schoolClass, $component)->pluck('id')->all();
         $assessments = DiaryAssessment::query()
             ->where('school_class_id', $schoolClass->id)
             ->where('curriculum_component_id', $component->id)
@@ -1054,7 +1054,7 @@ class TeacherDiaryController extends Controller
             throw ValidationException::withMessages(['academic_period_id' => __('A confirmação estará disponível a partir do último dia do período avaliativo.')]);
         }
 
-        $enrollments = $this->enrollments($schoolClass);
+        $enrollments = $this->enrollments($schoolClass, $component);
         $assessments = DiaryAssessment::query()->with('results')->where('school_class_id', $schoolClass->id)
             ->where('curriculum_component_id', $component->id)->where('academic_period_id', $period->id)
             ->where(fn (Builder $query) => $query->whereNotNull('school_assessment_rule_id')->orWhere('is_recovery', true))->get();
@@ -1557,7 +1557,7 @@ class TeacherDiaryController extends Controller
         return [collect($scheduledDays->forPage($page, $perPage)->values()->all()), $page, $totalPages];
     }
 
-    private function enrollments(SchoolClass $schoolClass): Collection
+    private function enrollments(SchoolClass $schoolClass, CurriculumComponent $component): Collection
     {
         return $schoolClass->enrollments()
             ->with('student')
@@ -1567,6 +1567,7 @@ class TeacherDiaryController extends Controller
                 StudentEnrollment::STATUS_RECLASSIFIED,
             ])
             ->get()
+            ->filter(fn ($enrollment) => $enrollment->attendsComponent($component))
             ->sort(function (StudentEnrollment $first, StudentEnrollment $second): int {
                 $firstKey = [
                     $first->isActive() ? 0 : 1,
@@ -1588,9 +1589,9 @@ class TeacherDiaryController extends Controller
             ->values();
     }
 
-    private function activeEnrollments(SchoolClass $schoolClass): Collection
+    private function activeEnrollments(SchoolClass $schoolClass, CurriculumComponent $component): Collection
     {
-        return $this->enrollments($schoolClass)
+        return $this->enrollments($schoolClass, $component)
             ->filter->isActive()
             ->values();
     }

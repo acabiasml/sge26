@@ -79,7 +79,7 @@ class StudentEnrollmentController extends Controller
             'class' => $class->load([
                 'courses' => fn ($courses) => $courses->orderBy('name'),
                 'enrollments' => fn ($query) => $query->where('status', '!=', StudentEnrollment::STATUS_CANCELLED)
-                    ->with(['student', 'courses', 'reclassifiedFrom.schoolClass', 'reclassificationRegistration.book']),
+                    ->with(['student', 'courses.components', 'reclassifiedFrom.schoolClass', 'reclassificationRegistration.book']),
             ]),
             'availableCourses' => $availableCourses,
             'reclassificationProcesses' => ReclassificationProcess::approved($academicYear->school_id)
@@ -167,6 +167,19 @@ class StudentEnrollmentController extends Controller
 
         return redirect()->route('classes.enrollments.index', $class)
             ->with('status', __('Matrícula cadastrada com sucesso.'));
+    }
+
+    public function religiousEducation(Request $request, StudentEnrollment $enrollment): RedirectResponse
+    {
+        $class = $enrollment->schoolClass;
+        $year = $class->academicYear;
+        abort_unless($request->user()->canManageSchool($year->school_id), 403);
+        $this->ensureAcademicYearIsOpen($year);
+        $this->ensureActiveEnrollment($enrollment);
+        abort_unless(($class->active || $year->allowsAdministrativeChanges()) && $enrollment->offersReligiousEducation(), 422);
+        $enrollment->update($request->validate(['religious_education' => ['required', 'boolean']]));
+
+        return back()->with('status', 'Opção de Ensino Religioso atualizada.');
     }
 
     public function technicalOffer(Request $request, StudentEnrollment $enrollment): RedirectResponse

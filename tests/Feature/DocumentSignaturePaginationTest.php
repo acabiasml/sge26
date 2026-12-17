@@ -49,6 +49,7 @@ class DocumentSignaturePaginationTest extends TestCase
                 'enrollment' => (new StudentEnrollment(['status' => 'matriculado', 'type' => 'regular']))->setRelation('schoolClass', $class),
                 'student' => new Person(['full_name' => 'Estudante com Nome de Teste Bastante Extenso', 'student_inep' => '123456789012', 'birth_date' => '2007-12-31', 'legacy_code' => 'SES-0001']),
                 'schoolClass' => $class, 'academicYear' => $year, 'courses' => collect([$course]), 'periods' => $periods,
+                'passingPoints' => 24, 'minimumAttendance' => 75,
                 'periodReports' => collect(), 'annualAttendance' => $attendance, 'finalResult' => ['label' => 'Aprovado'],
                 'annualComponents' => collect(range(1, $count))->map(function ($number) use ($course, $periods, $attendance) {
                     $component = new CurriculumComponent(['name' => $number === 14 && $course->stage === 'tecnico' ? 'Segurança do Trabalho, Meio Ambiente e Saúde' : 'Componente curricular '.$number, 'workload_hours' => 80]);
@@ -56,6 +57,7 @@ class DocumentSignaturePaginationTest extends TestCase
                     $component->setRelation('course', $course)->setRelation('area', null);
 
                     return ['component' => $component, 'attendance' => $attendance,
+                        'points' => 34, 'complete_periods' => 4, 'total_periods' => 4,
                         'periods' => $periods->map(fn ($period) => ['period' => $period, 'component' => $component, 'average' => ['value' => 8.5], 'attendance' => $attendance])];
                 }),
             ];

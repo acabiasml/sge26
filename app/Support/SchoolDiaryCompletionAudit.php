@@ -108,8 +108,8 @@ final class SchoolDiaryCompletionAudit
                 ->filter(fn ($row) => $row->class_date->toDateString() <= $today && $this->hasContent($row->content));
             $diaryAssessments = $assessments->get($key, collect())->whereIn('academic_period_id', $periodIds);
             $scoreCount = $diaryAssessments->sum(fn ($a) => $a->results->whereNotNull('score')->count());
-            $grades = $this->gradeCoverage($class, $course->id, $component->id, $periods, $diaryAssessments, $originGrades, $today);
-            $totalGrades = $this->gradeCoverage($class, $course->id, $component->id, $periods, $diaryAssessments, $originGrades, '9999-12-31');
+            $grades = $this->gradeCoverage($class, $course->id, $component, $periods, $diaryAssessments, $originGrades, $today);
+            $totalGrades = $this->gradeCoverage($class, $course->id, $component, $periods, $diaryAssessments, $originGrades, '9999-12-31');
             $originCount = $originGrades->where('curriculum_component_id', $component->id)
                 ->whereIn('student_enrollment_id', $class->enrollments->pluck('id'))->whereIn('academic_period_id', $periodIds)->count();
             $recordsByDate = $attendance->get($key, collect())->whereIn('academic_period_id', $periodIds)
@@ -179,15 +179,17 @@ final class SchoolDiaryCompletionAudit
         return preg_replace('/[\s\x{00a0}\x{200b}]+/u', '', $text) !== '';
     }
 
-    private function gradeCoverage(SchoolClass $class, int $courseId, int $componentId, Collection $periods, Collection $assessments, Collection $originGrades, string $today): array
+    private function gradeCoverage(SchoolClass $class, int $courseId, \App\Models\CurriculumComponent $component, Collection $periods, Collection $assessments, Collection $originGrades, string $today): array
     {
+        $componentId = $component->id;
         $expected = $complete = $partial = 0;
         $details = [];
         foreach ($periods->filter(fn ($p) => $p->ends_at && $p->ends_at->toDateString() < $today) as $period) {
-            $eligible = $class->enrollments->filter(function ($enrollment) use ($courseId, $period): bool {
+            $eligible = $class->enrollments->filter(function ($enrollment) use ($courseId, $period, $component): bool {
                 $end = $enrollment->attendanceEndsAt();
 
-                return $enrollment->courses->contains('id', $courseId)
+                return $enrollment->attendsComponent($component)
+                    && $enrollment->courses->contains('id', $courseId)
                     && ! in_array($enrollment->status, [StudentEnrollment::STATUS_CANCELLED, StudentEnrollment::STATUS_RECLASSIFIED], true)
                     && (! $enrollment->enrolled_at || $enrollment->enrolled_at->toDateString() <= $period->ends_at->toDateString())
                     && (! $end || $end >= $period->ends_at->toDateString());

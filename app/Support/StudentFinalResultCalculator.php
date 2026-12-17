@@ -13,6 +13,26 @@ class StudentFinalResultCalculator
      */
     public function calculate(StudentEnrollment $enrollment, bool $useFinalRounding = true): array
     {
+        return $this->resolve($enrollment, $useFinalRounding);
+    }
+
+    public function reportCardLabel(array $report, string $issuedDate): ?string
+    {
+        $enrollment = $report['enrollment'];
+        $end = $report['academicYear']->ends_at;
+        if ($enrollment->isActive() && (! $end || $issuedDate < $end->copy()->subDays(15)->toDateString())) {
+            return null;
+        }
+
+        $status = $this->resolve($enrollment, true, $report)['status'];
+
+        return $status === StudentEnrollment::FINAL_PENDING
+            ? 'EM APURAÇÃO'
+            : StudentEnrollment::FINAL_RESULT_LABELS[$status];
+    }
+
+    private function resolve(StudentEnrollment $enrollment, bool $useFinalRounding, ?array $report = null): array
+    {
         $enrollment->loadMissing('schoolClass.academicYear.school');
 
         if ($enrollment->status === StudentEnrollment::STATUS_NOT_RENEWED) {
@@ -46,7 +66,7 @@ class StudentFinalResultCalculator
             ]];
         }
 
-        return $this->calculateFromReport($this->reportCardBuilder->build($enrollment), $useFinalRounding);
+        return $this->calculateFromReport($report ?? $this->reportCardBuilder->build($enrollment), $useFinalRounding);
     }
 
     /**
@@ -60,6 +80,9 @@ class StudentFinalResultCalculator
         $passingPoints = (float) $report['passingPoints'];
         $minimumAttendance = (int) $report['minimumAttendance'];
         $dependencyLimit = $school?->dependencyComponentLimitForDate($academicYear->ends_at);
+
+        $report['annualComponents'] = $report['annualComponents']
+            ->reject(fn (array $row) => $row['component']->isReligiousEducation());
 
         $incompleteComponents = $report['annualComponents']
             ->filter(fn (array $summary): bool => (int) ($summary['complete_periods'] ?? 0) < (int) ($summary['total_periods'] ?? 0))

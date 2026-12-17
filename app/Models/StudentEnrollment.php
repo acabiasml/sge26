@@ -73,6 +73,7 @@ class StudentEnrollment extends Model
     ];
 
     protected $fillable = [
+        'religious_education',
         'school_class_id',
         'person_id',
         'enrolled_by_person_id',
@@ -100,6 +101,7 @@ class StudentEnrollment extends Model
     protected function casts(): array
     {
         return [
+            'religious_education' => 'boolean',
             'technical_itinerary_course_id' => 'integer',
             'enrolled_at' => 'date',
             'transferred_at' => 'date',
@@ -253,6 +255,17 @@ class StudentEnrollment extends Model
     public function typeLabel(): string
     {
         return self::TYPE_LABELS[$this->type] ?? $this->type;
+    }
+
+    public function offersReligiousEducation(): bool
+    {
+        return $this->courses->contains(fn ($course) => $course->components
+            ->contains(fn ($component) => $component->active && $component->isReligiousEducation()));
+    }
+
+    public function attendsComponent(CurriculumComponent $component): bool
+    {
+        return $this->religious_education !== false || ! $component->isReligiousEducation();
     }
 
     public function finalResultLabel(): string

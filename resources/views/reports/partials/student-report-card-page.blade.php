@@ -121,7 +121,7 @@
         && $issuedDate >= $period->starts_at->toDateString()
         && $issuedDate <= $period->ends_at->toDateString()
     );
-    $finalResult = $report['finalResult'] ?? [];
+    $resultLabel = app(\App\Support\StudentFinalResultCalculator::class)->reportCardLabel($report, $issuedDate);
 @endphp
 
 @include('reports.partials.letterhead', [
@@ -259,8 +259,12 @@
     <tr>
         <td class="summary-label">Situação da matrícula</td>
         <td>{{ $enrollment->statusLabel() }}</td>
-        <td class="summary-label">Resultado final</td>
-        <td>{{ $finalResult['label'] ?? $enrollment->finalResultLabel() }}</td>
+        @if ($resultLabel !== null)
+            <td class="summary-label">Resultado final</td>
+            <td>{{ $resultLabel }}</td>
+        @else
+            <td colspan="2"></td>
+        @endif
     </tr>
 </table>
 

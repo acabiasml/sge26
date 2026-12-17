@@ -339,6 +339,8 @@ with tempfile.TemporaryDirectory() as directory:
                          '"estudantes_sem_informacao" => (clone $students)->whereNull("school_gender")->count(), '
                          '"fora_do_padrao" => (clone $people)->whereNotNull("school_gender")->whereNotIn("school_gender", ["Masculino","Feminino"])->count()], JSON_THROW_ON_ERROR), PHP_EOL;\''))
         commands.append(('Conferir integridade dos livros digitais', 'php artisan credentials:check --no-ansi'))
+        commands.append(('Registrar opção de Ensino Religioso por matrícula',
+                         'php artisan migrate --path=database/migrations/2026_12_16_000001_add_religious_education_option.php --force --no-ansi'))
         commands.append(('Migrations', 'php artisan migrate:status --no-ansi'))
         if os.environ.get('VERIFY_LICEU_2027_PDFS') == 'true':
             commands.append(('PDFs do Liceu de 2027', 'php scripts/verify-liceu-2027-pdfs.php'))
