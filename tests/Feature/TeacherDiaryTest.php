@@ -1096,6 +1096,7 @@ class TeacherDiaryTest extends TestCase
             ->get(route('enrollments.report-card.show', $enrollment))
             ->assertOk()
             ->assertSee('Boletim escolar')
+            ->assertSee('Média final')
             ->assertSee('Conceito não definido')
             ->assertDontSee('8,5');
 
@@ -1384,6 +1385,65 @@ class TeacherDiaryTest extends TestCase
         $this->assertSame(StudentEnrollment::FINAL_DEPENDENCY, $enrollment->fresh()->final_result_status);
         $this->assertCount(1, $enrollment->fresh()->final_result_details['failed_components']);
         $this->assertSame(12, $enrollment->periodConvalidations()->count());
+    }
+
+    public function test_final_average_uses_school_year_target_before_the_result_window_in_all_reports(): void
+    {
+        [, $year, , $component, $first, $enrollment] = $this->diaryScenario();
+        $year->update(['passing_points' => 28]);
+        $year->school->update(['dependency_component_limit' => 0]);
+        $this->travelTo(now()->parse('2026-11-20 12:00'));
+        foreach ([1 => 7, 2 => 7, 3 => 6.5, 4 => 6.5] as $position => $score) {
+            $period = $position === 1 ? $first : $year->periods()->create([
+                'name' => $position.'º Bimestre', 'position' => $position,
+                'starts_at' => '2026-04-11', 'ends_at' => $position === 4 ? '2026-12-18' : '2026-09-30',
+            ]);
+            $grade = $enrollment->periodConvalidations()->create([
+                'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
+                'score' => $score, 'source_school' => 'Escola de origem',
+                'attendance_lessons' => 20, 'attendance_absences' => 1,
+            ]);
+        }
+
+        $build = fn () => app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $report = $build();
+        $calculator = app(\App\Support\StudentFinalResultCalculator::class);
+        $this->assertNull($calculator->reportCardLabel($report, '2026-11-20'));
+        $this->assertSame('Aprovado', $calculator->reportCardLabel($report, '2026-12-03'));
+        $summary = $report['annualComponents']->sole();
+        $this->assertSame(27.0, $summary['points']);
+        $overview = \App\Support\ComponentApprovalCriteria::forOverview($summary, $report['passingPoints'], '2026-11-20');
+        $this->assertSame(7.0, $overview['final_average']);
+        $this->assertSame(0, $overview['missing']);
+        $progress = app(StudentProgressSummary::class)->fromReport($report)['components']->sole();
+        $this->assertSame(7.0, $progress['final_average']);
+        $this->assertSame(28.0, $progress['target']);
+        $this->assertSame(0, $progress['missing_points']);
+
+        $document = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'TESTE']);
+        $document->setRelation('issuedBy', null);
+        $data = ['scoreView' => 'numeros', 'issuedDocument' => $document,
+            'verificationUrl' => route('documents.verify', 'TESTE'), 'letterhead' => PdfLetterhead::make($year->school)];
+        foreach (['reports.student-report-card' => ['report' => $report], 'reports.class-report-cards' => ['reports' => collect([$report])],
+            'reports.student-individual-record' => ['report' => $report]] as $view => $payload) {
+            $html = View::make($view, $data + $payload)->render();
+            $this->assertStringContainsString('>MF</th>', $html);
+            $this->assertStringContainsString('<strong>7,0</strong>', $html);
+            if ($view !== 'reports.student-individual-record') {
+                $this->assertStringNotContainsString('Resultado final', $html);
+            }
+        }
+
+        $grade->update(['score' => 6]);
+        $report = $build();
+        $this->assertSame(6.5, \App\Support\ComponentApprovalCriteria::finalAverage($report['annualComponents']->sole()));
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $calculator->calculateFromReport($report)['status']);
+        $grade->update(['score' => null]);
+        $report = $build();
+        $this->assertNull(\App\Support\ComponentApprovalCriteria::finalAverage($report['annualComponents']->sole()));
+        $this->assertSame('EM APURAÇÃO', $calculator->reportCardLabel($report, '2026-12-03'));
+        $grade->update(['score' => 0]);
+        $this->assertSame(5.0, \App\Support\ComponentApprovalCriteria::finalAverage($build()['annualComponents']->sole()));
     }
 
     public function test_final_result_uses_the_rounded_average_after_all_periods_are_complete(): void

@@ -27,6 +27,7 @@ final class StudentProgressSummary
                 'component' => $component,
                 'course' => $course,
                 'points' => $hasScore ? $criteria['value'] : null,
+                'final_average' => $criteria['final_average'],
                 'missing_points' => $criteria['missing'],
                 'grading_basis' => $criteria['basis'],
                 'target' => $criteria['target'],

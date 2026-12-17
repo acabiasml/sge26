@@ -13,7 +13,7 @@ th { background: #eee; }
 .component-table { table-layout: fixed; }
 .component-title { padding: 5px; border: .5px solid #999; border-bottom: 0; background: #e7ddd6; color: #4f2d22; font-weight: 600; }
 .report-context { margin-top: 24px; }
-.student-name { white-space: nowrap; }
+.student-name { word-wrap: break-word; }
 .number { text-align: center; }
 .note { font-size: 11px; color: #444; }
 </style></head><body>
@@ -46,17 +46,17 @@ th { background: #eee; }
 <div class="component-title">{{ $loop->iteration }}. {{ $component->name }}@if($component->course?->name) <span class="note">· {{ $component->course->name }} · {{ $component->course->modalityLabel() }}</span>@endif</div>
 <table class="component-table" style="margin-top:0">
 <colgroup>
-<col style="width:30%"><col style="width:9%">
+<col style="width:24%"><col style="width:9%">
 @foreach($visiblePeriods as $visiblePeriod)<col style="width:{{ $periodWidth }}%">@endforeach
-<col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:12%">
+<col style="width:9%"><col style="width:6%"><col style="width:9%"><col style="width:10%"><col style="width:12%">
 </colgroup>
 <thead><tr>
-<th width="30%">Estudante</th>
+<th width="24%">Estudante</th>
 <th width="9%">{{ $teacherComponentScope ? 'Frequência no componente' : 'Frequência anual' }}</th>
 @foreach($visiblePeriods as $visiblePeriod)
 <th width="{{ $periodWidth }}%" title="{{ $visiblePeriod->name }}">{{ preg_replace(['/\s+Bimestre$/iu', '/\s+Trimestre$/iu', '/\s+Semestre$/iu'], [' Bim.', ' Trim.', ' Sem.'], $visiblePeriod->name) }}</th>
 @endforeach
-<th width="9%">Pontos apurados / Meta</th><th width="9%">Faltam pontos</th><th width="10%">Períodos consolidados</th><th width="12%">Situação dos pontos</th>
+<th width="9%">Pontos apurados / Meta</th><th width="6%">Média final</th><th width="9%">Faltam pontos</th><th width="10%">Períodos consolidados</th><th width="12%">Situação dos pontos</th>
 </tr></thead>
 <tbody>
 @foreach($componentRows as $row)
@@ -81,9 +81,10 @@ th { background: #eee; }
 <td class="number">{{ $periodSummary === null ? '—' : ($periodScore === null ? 'Sem nota' : $formatPoints($periodScore).$scoreMarker) }}</td>
 @endforeach
 <td class="number">{{ $progress['value'] === null ? '—' : $formatPoints($progress['value']) }} / {{ $formatPoints($progress['target']) }}</td>
+<td class="number">{{ $progress['final_average'] === null ? '—' : $formatPoints($progress['final_average']) }}</td>
 <td class="number">{{ $progress['value'] === null ? '—' : $formatPoints($progress['missing']) }}</td>
 <td class="number">{{ $progress['complete_periods'] }}/{{ $summary['total_periods'] }}</td>
-<td>{{ $progress['status'] }}</td></tr>
+<td>{{ $component->isReligiousEducation() ? 'Não conta para aprovação' : $progress['status'] }}</td></tr>
 @endforeach
 </tbody></table>
 </div>

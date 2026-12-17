@@ -28,9 +28,11 @@ final class ComponentApprovalCriteria
         $periodCount = max(1, (int) ($summary['total_periods'] ?? $values->count()));
         $target = $technical ? self::TECHNICAL_PASSING_POINTS_PER_PERIOD * $periodCount : $annualPassingPoints;
         $finalAverage = self::finalAverage($summary);
-        // Preserve an explicit points threshold when the student has already reached it.
-        $passed = $value !== null && ($value >= $target
-            || ($useFinalRounding && $finalAverage !== null && $finalAverage * $periodCount >= $target));
+        // A média arredondada pode atingir a meta sem retirar pontos já conquistados.
+        $approvalPoints = $useFinalRounding && $finalAverage !== null
+            ? max($value, $finalAverage * $periodCount)
+            : $value;
+        $passed = $value !== null && $approvalPoints >= $target;
 
         return ['basis' => $technical ? 'period_points' : 'annual_points', 'value' => $value, 'target' => $target,
             'final_average' => $finalAverage, 'missing' => $passed ? 0 : max(0, round($target - ($value ?? 0), 2)), 'passed' => $passed];
@@ -44,10 +46,14 @@ final class ComponentApprovalCriteria
         $complete = $ended->filter(fn (array $item): bool => self::hasCompletePeriodGrade($item, $summary['component']));
         $provisional = $periods->diffKeys($ended)->whereNotNull('average.value');
         $counted = $complete->union($provisional);
+        // O último período pode ter todas as notas antes do encerramento no calendário.
+        $graded = $complete->count() + $provisional->filter(
+            fn (array $item): bool => self::hasCompletePeriodGrade($item, $summary['component'])
+        )->count();
         $criteria = self::evaluate(array_replace($summary, [
             'periods' => $counted,
             'points' => round($counted->sum('average.value'), 2),
-            'complete_periods' => $complete->count(),
+            'complete_periods' => $graded,
         ]), $annualPassingPoints);
 
         return [
@@ -56,6 +62,7 @@ final class ComponentApprovalCriteria
             'counted_periods' => $counted,
             'value' => $counted->isEmpty() ? null : $criteria['value'],
             'target' => $criteria['target'],
+            'final_average' => $criteria['final_average'],
             'missing' => $criteria['missing'],
             'complete_periods' => $complete->count(),
             'status' => match (true) {

@@ -175,6 +175,7 @@
                 @foreach($formationPeriods as $period)
                     <th colspan="2">{{ $periodShortLabel($period) }}</th>
                 @endforeach
+                <th rowspan="2">MF</th>
                 <th rowspan="2">TF</th>
                 <th rowspan="2">CHP (h)</th>
                 <th rowspan="2">CHC (h)</th>
@@ -208,6 +209,7 @@
                             <td class="center">{{ $periodComponent ? $scoreLabel($periodComponent['average']['value'], $periodDate) : '-' }}</td>
                             <td class="center">{{ $periodComponent ? (int) ($periodComponent['attendance']['absent'] ?? 0) : '-' }}</td>
                         @endforeach
+                        <td class="center"><strong>{{ $scoreLabel(\App\Support\ComponentApprovalCriteria::finalAverage($summary), $academicYear->ends_at) }}</strong></td>
                         <td class="center">{{ (int) ($summary['attendance']['absent'] ?? 0) }}</td>
                         <td class="center">{{ $formatHours($plannedHours) }}</td>
                         <td class="center">{{ $formatHours($completedHours) }}</td>
@@ -225,6 +227,7 @@
                         <td class="center">{{ ($periodReport['behavior'] ?? null)?->formattedScore() ?? '-' }}</td>
                         <td class="center">-</td>
                     @endforeach
+                    <td class="center">-</td>
                     <td class="center">-</td>
                     <td class="center">-</td>
                     <td class="center">-</td>
@@ -271,7 +274,7 @@
 <table class="legend-table">
     <tr>
         <th>Legenda</th>
-        <td>N (nota) · F (falta) · TF (total de faltas) · CHP (carga horária prevista) · CHC (carga horária cursada).</td>
+        <td>N (nota) · F (falta) · MF (média final) · TF (total de faltas) · CHP (carga horária prevista) · CHC (carga horária cursada).</td>
     </tr>
     @if($conceptLegend->isNotEmpty())
         <tr>

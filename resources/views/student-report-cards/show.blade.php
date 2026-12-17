@@ -20,12 +20,16 @@
     };
     $attendanceLabel = fn (?float $percentage): string => $percentage === null ? '-' : number_format($percentage, 1, ',', '.').'%';
     $componentStatus = function (array $summary) use ($report): string {
-        if (($summary['complete_periods'] ?? 0) < ($summary['total_periods'] ?? 0)) {
+        if ($summary['component']->isReligiousEducation()) {
+            return __('Não conta para aprovação');
+        }
+
+        if (\App\Support\ComponentApprovalCriteria::finalAverage($summary) === null) {
             return __('Em acompanhamento');
         }
 
         $criteria = \App\Support\ComponentApprovalCriteria::evaluate($summary, (float) $report['passingPoints']);
-        return $criteria['passed'] ? __('Aprovado por pontos') : __('Abaixo dos pontos');
+        return $criteria['passed'] ? __('Meta atingida') : __('Abaixo da meta');
     };
     $friendlyConceptRange = function ($concept): string {
         $minimum = $concept->minimum_score !== null ? rtrim(rtrim(number_format((float) $concept->minimum_score, 1, ',', '.'), '0'), ',') : null;
@@ -153,8 +157,8 @@
         <article class="sge-metric-card sge-metric-green">
             <div class="sge-metric-icon"><i class="fas fa-award" aria-hidden="true"></i></div>
             <span class="sge-metric-label">{{ __('Resultado final') }}</span>
-            <strong>{{ __($enrollment->finalResultLabel()) }}</strong>
-            <span class="sge-metric-note">{{ __('situação anual registrada') }}</span>
+            <strong>{{ __(app(\App\Support\StudentFinalResultCalculator::class)->reportCardLabel($report, now('America/Cuiaba')->toDateString()) ?? 'Cursando') }}</strong>
+            <span class="sge-metric-note">{{ __('situação na data da consulta') }}</span>
         </article>
     </section>
 
@@ -191,6 +195,7 @@
                         <th>{{ __('Componente') }}</th>
                         <th>{{ __('Área') }}</th>
                         <th class="text-center">{{ __('Pontos') }}</th>
+                        <th class="text-center">{{ __('Média final') }}</th>
                         <th class="text-center">{{ __('Frequência') }}</th>
                         <th>{{ __('Situação') }}</th>
                     </tr>
@@ -201,11 +206,12 @@
                             <td>{{ $summary['component']->name }}</td>
                             <td>@include('partials.knowledge-area-label', ['labelCourse'=>$summary['component']->course, 'labelArea' => $summary['component']->area])</td>
                             <td class="text-center">{{ $scoreView === 'conceitos' ? '-' : number_format((float) $summary['points'], 1, ',', '.') }}</td>
+                            <td class="text-center"><strong>{{ $scoreLabel(\App\Support\ComponentApprovalCriteria::finalAverage($summary), $academicYear->ends_at) }}</strong></td>
                             <td class="text-center">{{ $attendanceLabel($summary['attendance']['percentage']) }}</td>
                             <td>{{ $componentStatus($summary) }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="5">{{ __('Nenhum componente no boletim.') }}</td></tr>
+                        <tr><td colspan="6">{{ __('Nenhum componente no boletim.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

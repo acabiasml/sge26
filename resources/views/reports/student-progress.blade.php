@@ -37,21 +37,22 @@ table.components { width: 100%; margin: 9px 0; table-layout: fixed; }
 </table>
 <p class="note subtle">As justificativas e os atestados abrangem os dias letivos informados; o abatimento é mostrado somente no total da matrícula. As horas de falta por componente abaixo são as lançadas antes do abatimento geral. A margem usa as faltas efetivas após esse abatimento. A projeção usa a carga horária curricular prevista e a duração da hora-aula de cada curso; pressupõe presença nas demais aulas previstas. A frequência oficial usa as aulas lançadas e pode mudar com novos registros ou ajustes de calendário.</p>
 <table class="components">
-<thead><tr><th width="44%">Componente</th><th class="number" width="9%">Pontos atuais</th><th class="number" width="11%">Faltam</th><th class="number" width="13%">Períodos completos</th><th class="number" width="10%">Frequência</th><th class="number" width="13%">Horas de falta</th></tr></thead>
+<thead><tr><th width="35%">Componente</th><th class="number" width="9%">Pontos atuais</th><th class="number" width="9%">Média final</th><th class="number" width="11%">Faltam</th><th class="number" width="13%">Períodos completos</th><th class="number" width="10%">Frequência</th><th class="number" width="13%">Horas de falta</th></tr></thead>
 <tbody>
 @forelse($progress['components'] as $row)
 <tr>
-<td width="44%"><strong>{{ $row['component']->name }}</strong>@if($row['course']?->name)<br><span class="subtle">{{ $row['course']->name }}</span>@endif<br><span class="subtle">Meta do componente: {{ $formatPoints($row['target']) }} pontos</span></td>
+<td width="35%"><strong>{{ $row['component']->name }}</strong>@if($row['course']?->name)<br><span class="subtle">{{ $row['course']->name }}</span>@endif<br><span class="subtle">Meta do componente: {{ $formatPoints($row['target']) }} pontos</span></td>
 <td class="number">{{ $row['points'] === null ? '—' : $formatPoints($row['points']) }}</td>
+<td class="number">{{ $row['final_average'] === null ? '—' : $formatPoints($row['final_average']) }}</td>
 <td class="number">{{ $formatPoints($row['missing_points']) }}</td>
 <td class="number">{{ $row['complete_periods'] }}/{{ $row['total_periods'] }}</td>
 <td class="number">{{ $row['attendance']['percentage'] === null ? '—' : number_format((float) $row['attendance']['percentage'], 1, ',', '.').'%' }}</td>
 <td class="number">{{ $formatMinutes($row['raw_absence_minutes']) }}</td>
 </tr>
 @empty
-<tr><td colspan="6">Nenhum componente curricular vinculado à matrícula.</td></tr>
+<tr><td colspan="7">Nenhum componente curricular vinculado à matrícula.</td></tr>
 @endforelse
 </tbody></table>
-<p class="note subtle">Pontos faltantes correspondem à meta do componente menos a soma já apurada, com mínimo de zero. No técnico, um componente de um único período exige 6,0 pontos, e não os 24 pontos de quatro bimestres. Períodos sem notas não contam como nota zero. O resultado pode mudar com novos lançamentos ou recuperação; este relatório não substitui o resultado final registrado.</p>
+<p class="note subtle">A média final é arredondada para o múltiplo de 0,5 mais próximo. Quando a soma ou a média arredondada atinge a meta, faltam zero pontos. Períodos sem notas não contam como nota zero. O resultado pode mudar com novos lançamentos ou recuperação.</p>
 @include('reports.partials.document-footer')
 </body></html>

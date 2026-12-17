@@ -245,6 +245,7 @@
                     <th colspan="2">{{ $periodShortLabel($period) }}</th>
                 @endforeach
                 <th rowspan="2">PT</th>
+                <th rowspan="2">MF</th>
                 <th rowspan="2">TF</th>
                 <th rowspan="2">Freq.</th>
                 <th rowspan="2">CHP (h)</th>
@@ -280,6 +281,7 @@
                             <td class="center">{{ $periodComponent ? (int) ($periodComponent['attendance']['absent'] ?? 0) : '-' }}</td>
                         @endforeach
                         <td class="center">{{ $summary['score_label'] ?? $formatHours($summary['points'] ?? 0) }}</td>
+                        <td class="center"><strong>{{ $scoreLabel(\App\Support\ComponentApprovalCriteria::finalAverage($summary), $academicYear->ends_at) }}</strong></td>
                         <td class="center">{{ (int) ($summary['attendance']['absent'] ?? 0) }}</td>
                         <td class="center">{{ $summary['attendance']['percentage'] !== null ? number_format((float) $summary['attendance']['percentage'], 1, ',', '.').'%' : '-' }}</td>
                         <td class="center hours-cell">{{ $formatHours($plannedHours) }}</td>
@@ -298,7 +300,7 @@
                         <td class="center">{{ ($periodReport['behavior'] ?? null)?->formattedScore() ?? '-' }}</td>
                         <td class="center">-</td>
                     @endforeach
-                    <td colspan="5" class="center">Registro por período avaliativo</td>
+                    <td colspan="6" class="center">Registro por período avaliativo</td>
                 </tr>
             @endif
         </tbody>
@@ -347,7 +349,7 @@
 <table class="legend-table">
     <tr>
         <th>Legenda</th>
-        <td>N: nota · F: faltas · PT: pontos totais · TF: faltas totais · Freq.: frequência efetiva · CHP/CHC: horas previstas/cursadas.</td>
+        <td>N: nota · F: faltas · PT: pontos totais · MF: média final · TF: faltas totais · Freq.: frequência efetiva · CHP/CHC: horas previstas/cursadas.</td>
     </tr>
     @if($conceptLegend->isNotEmpty())
         <tr>

@@ -73,6 +73,10 @@ class TechnicalComponentApprovalTest extends TestCase
         $this->assertSame(22.5, $criteria['target']);
         $this->assertSame(22.5, $criteria['value']);
         $this->assertTrue($criteria['passed']);
+        $fractionalTarget = ['component' => $regular, 'points' => 22.5, 'total_periods' => 4, 'complete_periods' => 4];
+        $this->assertSame(5.5, ComponentApprovalCriteria::finalAverage($fractionalTarget));
+        $this->assertTrue(ComponentApprovalCriteria::evaluate($fractionalTarget, 22.5)['passed']);
+        $this->assertFalse(ComponentApprovalCriteria::evaluate($fractionalTarget, 24)['passed']);
     }
 
     public function test_overview_counts_provisional_grades_and_flags_incomplete_closed_periods(): void
