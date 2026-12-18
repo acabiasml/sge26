@@ -268,15 +268,25 @@ class StudentReportCardBuilder
                     $attendanceSummary = $this->attendanceCalculator->summarize($componentAttendance, $justifications, (int) $component->course?->class_hour_minutes);
 
                     if ($convalidation && (int) ($convalidation->attendance_lessons ?? 0) > 0) {
-                        $attendanceSummary = $this->attendanceCalculator->aggregate(collect([
-                            $attendanceSummary,
-                            $this->attendanceCalculator->fromTotals(
-                                (int) $convalidation->attendance_lessons,
-                                max(0, (int) $convalidation->attendance_lessons - (int) ($convalidation->attendance_absences ?? 0)),
-                                (int) ($convalidation->attendance_justified_absences ?? 0),
-                            ) + ($convalidation->verified_diary_attended_minutes !== null
-                                ? ['diary_attended_minutes' => $convalidation->verified_diary_attended_minutes] : []),
-                        ]));
+                        $creditedMinutes = $convalidation->verified_diary_attended_minutes;
+                        if ($creditedMinutes === null) {
+                            $lessonMinutes = (int) $component->course?->class_hour_minutes;
+                            if ($lessonMinutes > 0) {
+                                // A ficha de origem registra aulas, não minutos; usa-se a duração da hora-aula da matriz.
+                                $absences = max((int) ($convalidation->attendance_absences ?? 0), (int) ($convalidation->attendance_justified_absences ?? 0));
+                                $attendedLessons = max(0, (int) $convalidation->attendance_lessons - $absences);
+                                $creditedMinutes = $attendedLessons * $lessonMinutes;
+                            }
+                        }
+                        $creditedAttendance = $this->attendanceCalculator->fromTotals(
+                            (int) $convalidation->attendance_lessons,
+                            max(0, (int) $convalidation->attendance_lessons - (int) ($convalidation->attendance_absences ?? 0)),
+                            (int) ($convalidation->attendance_justified_absences ?? 0),
+                        );
+                        if ($creditedMinutes !== null) {
+                            $creditedAttendance['diary_attended_minutes'] = (int) $creditedMinutes;
+                        }
+                        $attendanceSummary = $this->attendanceCalculator->aggregate(collect([$attendanceSummary, $creditedAttendance]));
                     } elseif ($convalidation && ($convalidation->attendance_absences !== null || $convalidation->attendance_justified_absences !== null)) {
                         $attendanceSummary = $this->attendanceCalculator->aggregate(collect([
                             $attendanceSummary,

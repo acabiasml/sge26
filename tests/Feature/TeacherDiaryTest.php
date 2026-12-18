@@ -253,6 +253,60 @@ class TeacherDiaryTest extends TestCase
         $this->post(route('enrollments.origin-sheet.store', $enrollment), $data)->assertForbidden();
     }
 
+    public function test_individual_record_completed_hours_include_origin_sheet_before_transfer(): void
+    {
+        [$teacher, $year, $class, $component, $first, $enrollment] = $this->diaryScenario();
+        $second = $year->periods()->create(['name' => '2º Bimestre', 'starts_at' => '2026-04-11', 'ends_at' => '2026-06-30', 'position' => 2]);
+        $third = $year->periods()->create(['name' => '3º Bimestre', 'starts_at' => '2026-07-01', 'ends_at' => '2026-09-30', 'position' => 3]);
+        $fourth = $year->periods()->create(['name' => '4º Bimestre', 'starts_at' => '2026-10-01', 'ends_at' => '2026-12-18', 'position' => 4]);
+        $enrollment->update(['enrolled_at' => '2026-10-01']);
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'transfer-hours@ctjj.org');
+
+        $this->actingAs($manager)->post(route('enrollments.origin-sheet.store', $enrollment), [
+            'source_school' => 'Escola de origem',
+            'previous_source_school' => '',
+            'convalidated_at' => '2026-10-01',
+            'sheet_complete' => 1,
+            'rows' => [
+                $first->id.'_'.$component->id => ['attendance_lessons' => 40, 'attendance_absences' => 4],
+                $second->id.'_'.$component->id => ['attendance_lessons' => 40, 'attendance_absences' => 2],
+                $third->id.'_'.$component->id => ['attendance_lessons' => 40, 'attendance_justified_absences' => 2],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $record = DiaryAttendanceRecord::create([
+            'school_class_id' => $class->id,
+            'curriculum_component_id' => $component->id,
+            'academic_period_id' => $fourth->id,
+            'teacher_person_id' => $teacher->person_id,
+            'class_date' => '2026-10-02',
+            'lesson_count' => 10,
+        ]);
+        $record->entries()->create(['student_enrollment_id' => $enrollment->id, 'status' => 'parcial', 'attended_lessons' => 8]);
+
+        $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $attendance = $report['annualComponents']->first()['attendance'];
+        $this->assertSame(6000, $attendance['diary_attended_minutes']);
+        $this->assertSame(100.0, app(AttendanceSummaryCalculator::class)->completedWorkloadHours($attendance));
+
+        $document = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'TRANSFER-HOURS']);
+        $document->setRelation('issuedBy', null);
+        $html = View::make('reports.student-individual-record', [
+            'report' => $report,
+            'scoreView' => 'numeros',
+            'canChooseScoreView' => false,
+            'issuedDocument' => $document,
+            'verificationUrl' => '',
+            'letterhead' => PdfLetterhead::make($year->school),
+        ])->render();
+        $this->assertMatchesRegularExpression('/>160<\\/td>\\s*<td[^>]*>100<\\/td>/', $html);
+
+        $enrollment->periodConvalidations()->where('academic_period_id', $first->id)->firstOrFail()
+            ->update(['verified_diary_attended_minutes' => 1750]);
+        $reportWithVerifiedMinutes = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $this->assertSame(5950, $reportWithVerifiedMinutes['annualComponents']->first()['attendance']['diary_attended_minutes']);
+    }
+
     public function test_english_closure_inspection_matches_origin_records_without_writing_school_records(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-10-29'));

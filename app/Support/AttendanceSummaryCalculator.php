@@ -8,7 +8,7 @@ use Illuminate\Support\Collection;
 
 final class AttendanceSummaryCalculator
 {
-    /** Converte somente os minutos de presença efetivamente registrados nos diários. */
+    /** Converte para horas-relógio os minutos de presença apurados nos diários e nas convalidações. */
     public function completedWorkloadHours(array $attendance): ?float
     {
         $minutes = $attendance['diary_attended_minutes'] ?? null;
