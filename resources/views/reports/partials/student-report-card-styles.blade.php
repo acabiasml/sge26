@@ -26,6 +26,9 @@
         .report-summary-table { border-collapse: collapse; font-size: 11px; margin: 5px 0; page-break-inside: avoid; width: 100%; }
         .report-summary-table td { border: .45px solid #d8ccc4; padding: .5px 4px; vertical-align: middle; }
         .report-summary-table .summary-label { background: #f3eee9; font-weight: 600; width: 18%; }
+        .pending-result-details td { background: #fff8e8; color: #4d3b20; font-size: 9px; line-height: 1; padding: .35px 3px; }
+        .pending-result-details ul { margin: 1px 0 0; padding-left: 12px; }
+        .pending-result-details li { margin: 0; }
         .legend-table { border-collapse: collapse; font-size: 11px; line-height: 1.06; margin-top: 5px; width: 100%; }
         .legend-table th, .legend-table td { border: .45px solid #d8ccc4; padding: 3px 5px; text-align: left; vertical-align: top; }
         .legend-table th { background: #f3eee9; font-weight: 600; width: 10%; }

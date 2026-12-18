@@ -121,7 +121,9 @@
         && $issuedDate >= $period->starts_at->toDateString()
         && $issuedDate <= $period->ends_at->toDateString()
     );
-    $resultLabel = app(\App\Support\StudentFinalResultCalculator::class)->reportCardLabel($report, $issuedDate);
+    $finalResultCalculator = app(\App\Support\StudentFinalResultCalculator::class);
+    $resultLabel = $finalResultCalculator->reportCardLabel($report, $issuedDate);
+    $pendingFinalResult = $finalResultCalculator->reportCardPendingDetails($report, $issuedDate);
 @endphp
 
 @include('reports.partials.letterhead', [
@@ -269,6 +271,41 @@
             <td colspan="2"></td>
         @endif
     </tr>
+    @if($pendingFinalResult['groups'] || $pendingFinalResult['missing_attendance'] || $pendingFinalResult['missing_dependency_limit'])
+        <tr class="pending-result-details">
+            <td colspan="4">
+                <strong>{{ __('Pendências que mantêm o resultado em apuração') }}</strong>
+                <ul>
+                    @foreach($pendingFinalResult['groups'] as $pendingGroup)
+                        @php($periodGroups = collect($pendingGroup['periods'])->groupBy(fn (array $period): string => $period['completed_assessments'].'/'.$period['total_assessments'])->values())
+                        <li>
+                            <strong>{{ implode(', ', $pendingGroup['components']) }}</strong>:
+                            @foreach($periodGroups as $periodGroup)
+                                @php($pendingPeriod = $periodGroup->first())
+                                {{ $periodGroup->pluck('period')->join(', ') }} —
+                                @if($pendingPeriod['total_assessments'] > 0)
+                                    {{ __(':completed de :total avaliações cadastradas foram lançadas; faltam :missing.', [
+                                        'completed' => $pendingPeriod['completed_assessments'],
+                                        'total' => $pendingPeriod['total_assessments'],
+                                        'missing' => max(0, $pendingPeriod['total_assessments'] - $pendingPeriod['completed_assessments']),
+                                    ]) }}
+                                @else
+                                    {{ __('Nenhuma avaliação cadastrada.') }}
+                                @endif
+                                @if(! $loop->last), @endif
+                            @endforeach
+                        </li>
+                    @endforeach
+                    @if($pendingFinalResult['missing_attendance'])
+                        <li>{{ __('Frequência anual: dados insuficientes para apuração.') }}</li>
+                    @endif
+                    @if($pendingFinalResult['missing_dependency_limit'])
+                        <li>{{ __('O limite de componentes em dependência ainda não foi configurado pela escola.') }}</li>
+                    @endif
+                </ul>
+            </td>
+        </tr>
+    @endif
 </table>
 
 <table class="legend-table">

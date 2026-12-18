@@ -52,6 +52,8 @@ Inclui:
 
 Observação: o estudante visualiza conceitos, não notas numéricas, conforme regra definida no sistema.
 
+Quando o resultado estiver “EM APURAÇÃO”, o boletim detalha os componentes e períodos incompletos, os lançamentos registrados e as demais causas aplicáveis, como dados insuficientes de frequência ou falta de configuração do limite de dependência.
+
 ## Ficha individual
 
 Situação atual: adequado como registro escolar anual consolidado, desde que o período/ano esteja fechado.
@@ -91,6 +93,7 @@ Inclui:
 Observações:
 
 - A estrutura é propositalmente flexível porque históricos recebidos de outras redes podem variar na nomenclatura dos componentes e na distribuição das cargas horárias.
+- O Histórico para Certificação técnica mantém os dados próprios do curso, mas usa a mesma hierarquia visual, identificação do estudante e organização de tabelas e assinaturas dos demais históricos. A apresentação não altera critérios acadêmicos nem o fluxo de registro.
 - Ainda não há certificado/diploma de conclusão implementado. Quando for criado, deverá ser revisado diretamente contra a RN 018/2025/CEE-MT.
 
 ## Matriz curricular

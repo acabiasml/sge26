@@ -59,6 +59,10 @@
         ->unique('id')
         ->sortBy('name')
         ->values();
+    $finalResultCalculator = app(\App\Support\StudentFinalResultCalculator::class);
+    $resultIssuedDate = now('America/Cuiaba')->toDateString();
+    $finalResultLabel = $finalResultCalculator->reportCardLabel($report, $resultIssuedDate);
+    $pendingFinalResult = $finalResultCalculator->reportCardPendingDetails($report, $resultIssuedDate);
 @endphp
 
 @section('title', __('Boletim - ').$student->full_name)
@@ -157,10 +161,44 @@
         <article class="sge-metric-card sge-metric-green">
             <div class="sge-metric-icon"><i class="fas fa-award" aria-hidden="true"></i></div>
             <span class="sge-metric-label">{{ __('Resultado final') }}</span>
-            <strong>{{ __(app(\App\Support\StudentFinalResultCalculator::class)->reportCardLabel($report, now('America/Cuiaba')->toDateString()) ?? 'Cursando') }}</strong>
+            <strong>{{ __($finalResultLabel ?? 'Cursando') }}</strong>
             <span class="sge-metric-note">{{ __('situação na data da consulta') }}</span>
         </article>
     </section>
+
+    @if($pendingFinalResult['groups'] || $pendingFinalResult['missing_attendance'] || $pendingFinalResult['missing_dependency_limit'])
+        <section class="alert alert-warning" role="status" aria-labelledby="pending-result-title">
+            <h2 id="pending-result-title" class="h6">{{ __('Pendências que mantêm o resultado em apuração') }}</h2>
+            <ul class="mb-0">
+                @foreach($pendingFinalResult['groups'] as $pendingGroup)
+                    @php($periodGroups = collect($pendingGroup['periods'])->groupBy(fn (array $period): string => $period['completed_assessments'].'/'.$period['total_assessments'])->values())
+                    <li>
+                        <strong>{{ implode(', ', $pendingGroup['components']) }}</strong>:
+                        @foreach($periodGroups as $periodGroup)
+                            @php($pendingPeriod = $periodGroup->first())
+                            {{ $periodGroup->pluck('period')->join(', ') }} —
+                            @if($pendingPeriod['total_assessments'] > 0)
+                                {{ __(':completed de :total avaliações cadastradas foram lançadas; faltam :missing.', [
+                                    'completed' => $pendingPeriod['completed_assessments'],
+                                    'total' => $pendingPeriod['total_assessments'],
+                                    'missing' => max(0, $pendingPeriod['total_assessments'] - $pendingPeriod['completed_assessments']),
+                                ]) }}
+                            @else
+                                {{ __('Nenhuma avaliação cadastrada.') }}
+                            @endif
+                            @if(! $loop->last), @endif
+                        @endforeach
+                    </li>
+                @endforeach
+                @if($pendingFinalResult['missing_attendance'])
+                    <li>{{ __('Frequência anual: dados insuficientes para apuração.') }}</li>
+                @endif
+                @if($pendingFinalResult['missing_dependency_limit'])
+                    <li>{{ __('O limite de componentes em dependência ainda não foi configurado pela escola.') }}</li>
+                @endif
+            </ul>
+        </section>
+    @endif
 
     @if($conceptLegend->isNotEmpty())
         <section class="card shadow sge-panel-card mb-4" aria-labelledby="concept-legend-title">

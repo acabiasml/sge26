@@ -18,17 +18,76 @@ class StudentFinalResultCalculator
 
     public function reportCardLabel(array $report, string $issuedDate): ?string
     {
+        $result = $this->reportCardResult($report, $issuedDate);
+        if ($result === null) {
+            return null;
+        }
+
+        return $result['status'] === StudentEnrollment::FINAL_PENDING
+            ? 'EM APURAÇÃO'
+            : StudentEnrollment::FINAL_RESULT_LABELS[$result['status']];
+    }
+
+    /**
+     * @param  array<string, mixed>  $report
+     * @return array{groups: list<array{components: list<string>, periods: list<array{period: string, completed_assessments: int, total_assessments: int}>}>, missing_attendance: bool, missing_dependency_limit: bool}
+     */
+    public function reportCardPendingDetails(array $report, string $issuedDate): array
+    {
+        $result = $this->reportCardResult($report, $issuedDate);
+        if ($result === null || $result['status'] !== StudentEnrollment::FINAL_PENDING) {
+            return ['groups' => [], 'missing_attendance' => false, 'missing_dependency_limit' => false];
+        }
+
+        $details = $result['details'];
+        $incompleteComponents = collect($details['pending_components'] ?? []);
+        $pendingGroups = $incompleteComponents->isEmpty()
+            ? collect()
+            : collect($report['annualComponents'])
+                ->reject(fn (array $summary): bool => $summary['component']->isReligiousEducation())
+                ->filter(fn (array $summary): bool => (int) ($summary['complete_periods'] ?? 0) < (int) ($summary['total_periods'] ?? 0))
+                ->map(function (array $summary): array {
+                    $periods = collect($summary['periods'] ?? [])
+                        ->filter(fn (array $period): bool => ! ($period['average']['complete'] ?? false))
+                        ->map(fn (array $period): array => [
+                            'period' => $period['period']?->name ?? 'Período não identificado',
+                            'completed_assessments' => (int) ($period['average']['completed_assessments'] ?? 0),
+                            'total_assessments' => (int) ($period['average']['total_assessments'] ?? 0),
+                        ])
+                        ->values();
+
+                    return ['component' => $summary['component']->name, 'periods' => $periods->all()];
+                })
+                ->filter(fn (array $summary): bool => $summary['periods'] !== [])
+                ->groupBy(fn (array $summary): string => serialize($summary['periods']))
+                ->map(fn ($group): array => [
+                    'components' => $group->pluck('component')->values()->all(),
+                    'periods' => $group->first()['periods'],
+                ])
+                ->values();
+
+        return [
+            'groups' => $pendingGroups->all(),
+            'missing_attendance' => (bool) ($details['missing_attendance'] ?? false),
+            'missing_dependency_limit' => array_key_exists('dependency_component_limit', $details)
+                && $details['dependency_component_limit'] === null
+                && ! empty($details['failed_components']),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $report
+     * @return array{status: string, details: array<string, mixed>}|null
+     */
+    private function reportCardResult(array $report, string $issuedDate): ?array
+    {
         $enrollment = $report['enrollment'];
         $end = $report['academicYear']->ends_at;
         if ($enrollment->isActive() && (! $end || $issuedDate < $end->copy()->subDays(15)->toDateString())) {
             return null;
         }
 
-        $status = $this->resolve($enrollment, true, $report)['status'];
-
-        return $status === StudentEnrollment::FINAL_PENDING
-            ? 'EM APURAÇÃO'
-            : StudentEnrollment::FINAL_RESULT_LABELS[$status];
+        return $this->resolve($enrollment, true, $report);
     }
 
     private function resolve(StudentEnrollment $enrollment, bool $useFinalRounding, ?array $report = null): array

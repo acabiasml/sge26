@@ -33,20 +33,25 @@ use App\Models\StudentBehaviorGrade;
 use App\Models\StudentEnrollment;
 use App\Models\User;
 use App\Support\AttendanceSummaryCalculator;
+use App\Support\ComponentApprovalCriteria;
 use App\Support\CurriculumCatalog;
 use App\Support\DiaryListSummary;
 use App\Support\DiaryPeriodStatus;
+use App\Support\FinalResultRoundingReview;
 use App\Support\PdfLetterhead;
 use App\Support\SchoolClassEnrollmentCourses;
 use App\Support\StudentAttendanceCertificateBuilder;
+use App\Support\StudentFinalResultCalculator;
 use App\Support\StudentProgressSummary;
 use App\Support\StudentReportCardBuilder;
+use App\Support\TransferCertificate;
 use App\Support\UnifiedStudentHistorySynchronizer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -1426,7 +1431,7 @@ class TeacherDiaryTest extends TestCase
 
     public function test_final_average_uses_school_year_target_before_the_result_window_in_all_reports(): void
     {
-        [, $year, , $component, $first, $enrollment] = $this->diaryScenario();
+        [, $year, $class, $component, $first, $enrollment] = $this->diaryScenario();
         $year->update(['passing_points' => 28]);
         $year->school->update(['dependency_component_limit' => 0]);
         $this->travelTo(now()->parse('2026-11-20 12:00'));
@@ -1444,12 +1449,12 @@ class TeacherDiaryTest extends TestCase
 
         $build = fn () => app(StudentReportCardBuilder::class)->build($enrollment->fresh());
         $report = $build();
-        $calculator = app(\App\Support\StudentFinalResultCalculator::class);
+        $calculator = app(StudentFinalResultCalculator::class);
         $this->assertNull($calculator->reportCardLabel($report, '2026-11-20'));
         $this->assertSame('Aprovado', $calculator->reportCardLabel($report, '2026-12-03'));
         $summary = $report['annualComponents']->sole();
         $this->assertSame(27.0, $summary['points']);
-        $overview = \App\Support\ComponentApprovalCriteria::forOverview($summary, $report['passingPoints'], '2026-11-20');
+        $overview = ComponentApprovalCriteria::forOverview($summary, $report['passingPoints'], '2026-11-20');
         $this->assertSame(7.0, $overview['final_average']);
         $this->assertSame(0, $overview['missing']);
         $progress = app(StudentProgressSummary::class)->fromReport($report)['components']->sole();
@@ -1488,14 +1493,111 @@ class TeacherDiaryTest extends TestCase
 
         $grade->update(['score' => 6]);
         $report = $build();
-        $this->assertSame(6.5, \App\Support\ComponentApprovalCriteria::finalAverage($report['annualComponents']->sole()));
+        $this->assertSame(6.5, ComponentApprovalCriteria::finalAverage($report['annualComponents']->sole()));
         $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $calculator->calculateFromReport($report)['status']);
         $grade->update(['score' => null]);
+        foreach (['Avaliação 1', 'Avaliação 2', 'Avaliação 3'] as $index => $title) {
+            $assessment = DiaryAssessment::query()->create([
+                'school_class_id' => $class->id,
+                'curriculum_component_id' => $component->id,
+                'academic_period_id' => $period->id,
+                'title' => $title,
+            ]);
+            if ($index < 2) {
+                $assessment->results()->create(['student_enrollment_id' => $enrollment->id, 'score' => 8]);
+            }
+        }
         $report = $build();
-        $this->assertNull(\App\Support\ComponentApprovalCriteria::finalAverage($report['annualComponents']->sole()));
+        $this->assertNull(ComponentApprovalCriteria::finalAverage($report['annualComponents']->sole()));
         $this->assertSame('EM APURAÇÃO', $calculator->reportCardLabel($report, '2026-12-03'));
+        $pendingDetails = $calculator->reportCardPendingDetails($report, '2026-12-03');
+        $this->assertSame([
+            [
+                'components' => ['Matemática'],
+                'periods' => [[
+                    'period' => '4º Bimestre',
+                    'completed_assessments' => 2,
+                    'total_assessments' => 3,
+                ]],
+            ],
+        ], $pendingDetails['groups']);
+        $this->assertFalse($pendingDetails['missing_attendance']);
+        $this->assertFalse($pendingDetails['missing_dependency_limit']);
+
+        $pendingDocument = new IssuedDocument([
+            'issued_at' => now()->parse('2026-12-03 12:00'),
+            'verification_code' => 'PENDENTE',
+        ]);
+        $pendingDocument->setRelation('issuedBy', null);
+        $pendingData = array_replace($data, ['issuedDocument' => $pendingDocument]);
+        foreach ([
+            'reports.student-report-card' => ['report' => $report],
+            'reports.class-report-cards' => ['reports' => collect([$report])],
+        ] as $view => $payload) {
+            $html = View::make($view, $pendingData + $payload)->render();
+            $this->assertStringContainsString('Pendências que mantêm o resultado em apuração', $html);
+            $this->assertStringContainsString('4º Bimestre', $html);
+            $this->assertStringContainsString('2 de 3 avaliações cadastradas foram lançadas; faltam 1.', $html);
+        }
+        $this->assertStringStartsWith(
+            '%PDF-',
+            Pdf::loadView('reports.student-report-card', $pendingData + ['report' => $report])
+                ->setPaper('a4', 'portrait')->output(),
+        );
+        $this->assertStringStartsWith(
+            '%PDF-',
+            Pdf::loadView('reports.class-report-cards', $pendingData + ['reports' => collect([$report])])
+                ->setPaper('a4', 'portrait')->output(),
+        );
+
+        $this->travelTo(now()->parse('2026-12-03 12:00'));
+        $this->actingAs($manager)->get(route('enrollments.report-card.show', [$enrollment, 'notas' => 'conceitos']))
+            ->assertOk()
+            ->assertSee('Pendências que mantêm o resultado em apuração')
+            ->assertSee('Matemática')
+            ->assertSee('4º Bimestre')
+            ->assertSee('2 de 3 avaliações cadastradas foram lançadas; faltam 1.');
         $grade->update(['score' => 0]);
-        $this->assertSame(5.0, \App\Support\ComponentApprovalCriteria::finalAverage($build()['annualComponents']->sole()));
+        $this->assertSame(5.0, ComponentApprovalCriteria::finalAverage($build()['annualComponents']->sole()));
+    }
+
+    public function test_pending_explanation_includes_missing_attendance_and_unconfigured_dependency_limit(): void
+    {
+        [, $year, , $component, $period, $enrollment] = $this->diaryScenario();
+        $year->update(['passing_points' => 28]);
+        $calculator = app(StudentFinalResultCalculator::class);
+        $builder = app(StudentReportCardBuilder::class);
+
+        $incompleteReport = $builder->build($enrollment);
+        $incomplete = $calculator->reportCardPendingDetails($incompleteReport, '2026-12-03');
+        $this->assertTrue($incomplete['missing_attendance']);
+        $this->assertSame(0, $incomplete['groups'][0]['periods'][0]['total_assessments']);
+        $document = new IssuedDocument([
+            'issued_at' => now()->parse('2026-12-03 12:00'),
+            'verification_code' => 'PENDENTE',
+        ]);
+        $document->setRelation('issuedBy', null);
+        $html = View::make('reports.student-report-card', [
+            'report' => $incompleteReport,
+            'scoreView' => 'numeros',
+            'issuedDocument' => $document,
+            'verificationUrl' => route('documents.verify', 'PENDENTE'),
+            'letterhead' => PdfLetterhead::make($year->school),
+        ])->render();
+        $this->assertStringContainsString('Nenhuma avaliação cadastrada.', $html);
+
+        $enrollment->periodConvalidations()->create([
+            'academic_period_id' => $period->id,
+            'curriculum_component_id' => $component->id,
+            'score' => 5,
+            'source_school' => 'Escola de origem',
+            'attendance_lessons' => 20,
+            'attendance_absences' => 0,
+        ]);
+        $pending = $calculator->reportCardPendingDetails($builder->build($enrollment->fresh()), '2026-12-03');
+        $this->assertSame([], $pending['groups']);
+        $this->assertFalse($pending['missing_attendance']);
+        $this->assertTrue($pending['missing_dependency_limit']);
     }
 
     public function test_final_result_uses_the_rounded_average_after_all_periods_are_complete(): void
@@ -1518,16 +1620,16 @@ class TeacherDiaryTest extends TestCase
                 'attendance_lessons' => 20, 'attendance_absences' => 1,
             ]);
         }
-        $calculator = app(\App\Support\StudentFinalResultCalculator::class);
+        $calculator = app(StudentFinalResultCalculator::class);
         $this->assertSame(StudentEnrollment::FINAL_APPROVED, $calculator->calculate($enrollment->fresh())['status']);
         $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
         $summary = $report['annualComponents']->sole();
         $this->assertSame(23.5, $summary['points']);
-        $this->assertSame(6.0, \App\Support\ComponentApprovalCriteria::finalAverage($summary));
+        $this->assertSame(6.0, ComponentApprovalCriteria::finalAverage($summary));
 
         $year->school->update(['dependency_component_limit' => 0]);
         $enrollment->update(['final_result_status' => StudentEnrollment::FINAL_RETAINED_POINTS]);
-        $review = app(\App\Support\FinalResultRoundingReview::class);
+        $review = app(FinalResultRoundingReview::class);
         $inspection = $review->inspect();
         $this->assertSame(1, $inspection['reviewed']);
         $this->assertCount(1, $inspection['candidates']);
@@ -2408,7 +2510,7 @@ class TeacherDiaryTest extends TestCase
             ->get(route('enrollments.completion-declaration.pdf', $enrollment))
             ->assertRedirect($completionForm);
         $this->get($completionForm)->assertOk();
-        \Illuminate\Support\Facades\Storage::fake('local');
+        Storage::fake('local');
         $this->post(route('people.completion-attestation.store', $enrollment->person_id), [
             'school_id' => $year->school_id, 'stage' => 'medio', 'completion_year' => 2026,
             'signature_mode' => 'physical', 'intent' => 'issue',
@@ -2551,7 +2653,7 @@ class TeacherDiaryTest extends TestCase
             'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
             'score' => 8, 'source_school' => 'Escola de origem', 'attendance_lessons' => 20, 'attendance_absences' => 1,
         ]);
-        $certificate = app(\App\Support\TransferCertificate::class);
+        $certificate = app(TransferCertificate::class);
         foreach (['2026-11-18 23:59', '2026-12-18 00:00', '2026-12-19 12:00'] as $date) {
             $this->assertNull($certificate->nextGrade($enrollment, Carbon::parse($date, 'America/Cuiaba')->utc()));
         }
@@ -2584,14 +2686,14 @@ class TeacherDiaryTest extends TestCase
         ]);
         $record($math, $first, 10);
         $record($art, $first, 1);
-        $certificate = app(\App\Support\TransferCertificate::class);
+        $certificate = app(TransferCertificate::class);
         $date = Carbon::parse('2026-12-12 12:00');
         $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
 
         $record($math, $last, 6);
         $this->assertSame([$math->id], $certificate->academicReport($enrollment->fresh())['annualComponents']->pluck('component.id')->all());
         $this->assertSame('2º ano do Ensino Médio', $certificate->nextGrade($enrollment->fresh(), $date));
-        $this->assertSame(StudentEnrollment::FINAL_PENDING, app(\App\Support\StudentFinalResultCalculator::class)->calculate($enrollment->fresh())['status']);
+        $this->assertSame(StudentEnrollment::FINAL_PENDING, app(StudentFinalResultCalculator::class)->calculate($enrollment->fresh())['status']);
 
         $finalArt = $record($art, $last, 0);
         $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
@@ -2608,7 +2710,7 @@ class TeacherDiaryTest extends TestCase
         $data = ['curriculum_component_id' => $component->id, 'source_school' => 'Escola de origem',
             'attendance_lessons' => 20, 'attendance_absences' => 0];
         $first = $enrollment->periodConvalidations()->create(['academic_period_id' => $period->id, 'score' => 10] + $data);
-        $certificate = app(\App\Support\TransferCertificate::class);
+        $certificate = app(TransferCertificate::class);
         $date = Carbon::parse('2026-12-12 12:00');
         $this->assertNull($certificate->nextGrade($enrollment->fresh(), $date));
         $first->update(['score' => 4]);

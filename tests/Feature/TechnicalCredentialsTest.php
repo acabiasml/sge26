@@ -382,12 +382,22 @@ class TechnicalCredentialsTest extends TestCase
             ->assertDontSee('name="professional_profile"', false)
             ->assertDontSee('name="professional_practice"', false);
         $previewPayload = null;
-        view()->composer('reports.technical-course-history', function ($view) use (&$previewPayload): void {
+        $previewViewData = null;
+        view()->composer('reports.technical-course-history', function ($view) use (&$previewPayload, &$previewViewData): void {
+            $previewViewData = $view->getData();
             $previewPayload = $view->getData()['issuedDocument']->payload;
         });
         $this->get(route('technical-credentials.history.prepare', $parameters + ['preview' => 1]))->assertOk();
         $this->assertSame($details['professional_profile'], $previewPayload['professional_profile']);
         $this->assertSame($details['professional_practice'], $previewPayload['professional_practice']);
+        $this->assertIsArray($previewViewData);
+        $html = view('reports.technical-course-history', $previewViewData)->render();
+        $this->assertStringContainsString('Dados do curso', $html);
+        $this->assertStringContainsString('Perfil profissional e prática', $html);
+        $this->assertStringContainsString($details['professional_profile'], $html);
+        $this->assertStringContainsString('class="course-rows"', $html);
+        $this->assertStringContainsString('class="signatures"', $html);
+        $this->assertStringContainsString('class="signature-line"', $html);
 
         $historyBook = app(CredentialRegistry::class)->open($s['user'], [
             'school_id' => $s['school']->id, 'kind' => 'history', 'identifier' => 'HIST-TÉCNICO-2025',
