@@ -1334,10 +1334,9 @@ class TeacherDiaryController extends Controller
      */
     private function periodPending(Collection $enrollments, Collection $assessments, Collection $attendance, Collection $contents): array
     {
-        $activeEnrollments = $enrollments->filter->isActive()->values();
         $attendanceDates = collect($attendance->map(fn (DiaryAttendanceRecord $record): string => $record->class_date->toDateString())->all())->unique()->sort()->values();
         $contentDates = collect($contents->map(fn (DiaryContent $content): string => $content->class_date->toDateString())->all())->unique()->sort()->values();
-        $missingGrades = app(DiaryPeriodStatus::class)->missingGrades($activeEnrollments, $assessments);
+        $missingGrades = app(DiaryPeriodStatus::class)->missingGrades($enrollments, $assessments);
 
         return [
             'attendance_without_content' => $attendanceDates->diff($contentDates)->all(),

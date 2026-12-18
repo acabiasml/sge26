@@ -1,5 +1,12 @@
 <strong>{{ $average['value'] ?? '—' }}</strong>
-@if(($average['completed_assessments'] ?? 0) === 0)
+@if(($transferred ?? false) && ! $average['complete'])
+    <span class="d-block small text-muted">
+        @if($average['completed_assessments'] > 0)
+            {{ __('Notas parciais') }} ({{ $average['completed_assessments'] }}/{{ $average['total_assessments'] }})<br>
+        @endif
+        {{ __('Sem pendência por transferência') }}
+    </span>
+@elseif(($average['completed_assessments'] ?? 0) === 0)
     <span class="d-block small text-muted">{{ __('Sem notas') }}</span>
 @elseif(! $average['complete'])
     <span class="d-block small text-muted">{{ $average['completed_assessments'] }} / {{ $average['total_assessments'] }} · {{ __('Notas incompletas') }}</span>

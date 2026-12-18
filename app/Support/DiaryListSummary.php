@@ -123,7 +123,7 @@ class DiaryListSummary
                 $attendanceDates = $records->where('academic_period_id', $period->id)->filter(fn ($record) => $record->class_date->toDateString() <= $today)->toBase()->map(fn ($record) => $record->class_date->toDateString())->unique();
                 $contentDates = $dayContents->where('academic_period_id', $period->id)->filter(fn ($record) => $record->class_date->toDateString() <= $today)->toBase()->map(fn ($record) => $record->class_date->toDateString())->unique();
                 $missingGrades = $period->ends_at->copy()->startOfDay()->lte(now()->startOfDay())
-                    ? $this->status->missingGrades($class->enrollments->filter->isActive()->filter(fn ($student) => $student->attendsComponent($component)), $assessments->get($key, collect())->where('academic_period_id', $period->id), $originGrades)
+                    ? $this->status->missingGrades($class->enrollments->filter(fn ($student) => $student->attendsComponent($component)), $assessments->get($key, collect())->where('academic_period_id', $period->id), $originGrades)
                     : 0;
 
                 return [

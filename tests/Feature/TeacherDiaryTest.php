@@ -281,6 +281,43 @@ class TeacherDiaryTest extends TestCase
         $this->assertSame($auditCount, AuditLog::query()->count());
     }
 
+    public function test_transfer_preserves_one_or_two_of_three_grades_without_blocking_diary_confirmation(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-04-11'));
+        [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'gestao-parciais@ctjj.org');
+        $this->actingAs($manager)->put(route('academic-years.periods.assessment-rules.update', [$year, $period]), [
+            'assessment_count' => 3, 'weights' => [1, 1, 1], 'recovery_mode' => AcademicPeriod::RECOVERY_NONE,
+        ])->assertSessionHasNoErrors();
+        $assessments = DiaryAssessment::where('is_recovery', false)->orderBy('id')->get();
+        $this->assertCount(3, $assessments);
+        $second = $class->enrollments()->create([
+            'person_id' => Person::create(['full_name' => 'Estudante com duas notas'])->id,
+            'status' => StudentEnrollment::STATUS_ENROLLED, 'enrolled_at' => '2026-02-01',
+        ]);
+        $second->courses()->attach($component->academic_course_id);
+        $assessments[0]->results()->create(['student_enrollment_id' => $enrollment->id, 'score' => 0]);
+        $assessments[0]->results()->create(['student_enrollment_id' => $second->id, 'score' => 7]);
+        $assessments[1]->results()->create(['student_enrollment_id' => $second->id, 'score' => 8]);
+        $transfer = ['status' => StudentEnrollment::STATUS_TRANSFERRED, 'transferred_at' => '2026-03-15'];
+        $enrollment->update($transfer);
+        $show = route('teacher-diaries.show', [$class, $component, 'period' => $period->id]);
+        $confirm = route('teacher-diaries.confirmation.confirm', [$class, $component]);
+        $this->actingAs($teacher)->get($show)->assertOk()->assertSee('Notas parciais (1/3)')
+            ->assertSee('Notas incompletas')->assertViewHas('diaryPending', fn ($pending) => $pending['missing_grades'] === 1);
+        $this->post($confirm, ['academic_period_id' => $period->id])->assertSessionHasErrors('academic_period_id');
+
+        $second->update($transfer);
+        $this->get($show)->assertOk()->assertSee('Notas parciais (2/3)')->assertSee('Sem pendência por transferência')
+            ->assertDontSee('Notas incompletas')->assertViewHas('diaryPending', fn ($pending) => $pending['missing_grades'] === 0);
+        $assignment = $class->componentAssignments()->sole();
+        $this->assertFalse(app(DiaryPeriodStatus::class)->pending($assignment, $period)['is_pending']);
+        $this->assertSame(0, app(DiaryListSummary::class)->forAssignments(collect([$assignment]))->sole()['issues']['missing_grades']);
+        $this->post($confirm, ['academic_period_id' => $period->id])->assertSessionHasNoErrors()->assertRedirect($show);
+        $this->assertDatabaseHas('diary_period_confirmations', ['academic_period_id' => $period->id, 'confirmed' => true]);
+        $this->assertSame(['0.00', '7.00', '8.00'], DiaryAssessmentResult::orderBy('id')->get()->pluck('score')->all());
+    }
+
     public function test_diary_closure_accepts_origin_grades_including_zero_and_keeps_real_pendencies(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-10-29'));
@@ -1433,6 +1470,21 @@ class TeacherDiaryTest extends TestCase
                 $this->assertStringNotContainsString('Resultado final', $html);
             }
         }
+
+        $year->school->concepts()->create([
+            'name' => 'Bom', 'abbreviation' => 'BOM', 'minimum_score' => 7, 'maximum_score' => 8,
+            'minimum_inclusive' => true, 'maximum_inclusive' => false, 'sort_order' => 1, 'effective_from' => '2026-01-01',
+        ]);
+        $data['scoreView'] = 'conceitos';
+        $report = $build();
+        foreach (['reports.student-report-card' => ['report' => $report], 'reports.class-report-cards' => ['reports' => collect([$report])]] as $view => $payload) {
+            $html = View::make($view, $data + $payload)->render();
+            $this->assertStringContainsString('<strong>BOM</strong>', $html);
+            $this->assertStringNotContainsString('<strong>7,0</strong>', $html);
+        }
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'boletim-conceito@ctjj.org');
+        $this->actingAs($manager)->get(route('enrollments.report-card.show', [$enrollment, 'notas' => 'conceitos']))
+            ->assertOk()->assertSee('<strong>BOM</strong>', false)->assertDontSee('<strong>7,0</strong>', false);
 
         $grade->update(['score' => 6]);
         $report = $build();

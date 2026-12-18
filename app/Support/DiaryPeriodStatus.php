@@ -77,6 +77,8 @@ class DiaryPeriodStatus
      */
     public function missingGrades(Collection $enrollments, Collection $assessments, ?Collection $originGrades = null): int
     {
+        // O diário mantém as notas parciais de quem saiu, mas só cobra lançamentos das matrículas ativas.
+        $enrollments = $enrollments->filter->isActive();
         $regularAssessments = $assessments->where('is_recovery', false);
         if ($enrollments->isEmpty() || $regularAssessments->isEmpty()) {
             return 0;
