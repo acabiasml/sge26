@@ -120,7 +120,14 @@ class StudentReportCardBuilder
                         $componentReport['assessments'] = $prior['assessments'];
                         $componentReport['convalidation'] = $prior['convalidation'];
                     }
-                    if ($origin?->attendance_lessons === null && $origin?->attendance_absences === null && $origin?->attendance_justified_absences === null) {
+                    $hasReceivingSchoolConvalidationAttendance = $origin
+                        && ! $this->isOriginAttendanceBeforeEnrollment($origin, $componentReport['period'], $report['enrollment'])
+                        && ($origin->attendance_lessons !== null
+                            || $origin->attendance_absences !== null
+                            || $origin->attendance_justified_absences !== null
+                            || $origin->verified_diary_attended_minutes !== null);
+                    $sameSchool = $source->schoolClass->academicYear->school_id === $report['academicYear']->school_id;
+                    if ($sameSchool && ! $hasReceivingSchoolConvalidationAttendance) {
                         $componentReport['attendance'] = $this->attendanceCalculator->aggregate(collect([
                             $componentReport['attendance'],
                             $prior['attendance'],
@@ -132,7 +139,11 @@ class StudentReportCardBuilder
             }
         }
 
-        $report['annualComponents'] = $this->annualComponentSummary($report['annualComponents']->pluck('component'), $report['periodReports']);
+        $report['annualComponents'] = $this->annualComponentSummary(
+            $report['annualComponents']->pluck('component'),
+            $report['periodReports'],
+            $report['enrollment'],
+        );
         $report['annualAttendance'] = $this->annualAttendance($report['annualComponents'], $report['attendanceCreditComponents'] ?? collect());
 
         return $report;
@@ -267,7 +278,9 @@ class StudentReportCardBuilder
                         ->values();
                     $attendanceSummary = $this->attendanceCalculator->summarize($componentAttendance, $justifications, (int) $component->course?->class_hour_minutes);
 
-                    if ($convalidation && (int) ($convalidation->attendance_lessons ?? 0) > 0) {
+                    $originAttendanceBeforeEnrollment = $this->isOriginAttendanceBeforeEnrollment($convalidation, $period, $enrollment);
+                    $hasReceivingSchoolConvalidation = $convalidation && ! $originAttendanceBeforeEnrollment;
+                    if ($hasReceivingSchoolConvalidation && (int) ($convalidation->attendance_lessons ?? 0) > 0) {
                         $creditedMinutes = $convalidation->verified_diary_attended_minutes;
                         if ($creditedMinutes === null) {
                             $lessonMinutes = (int) $component->course?->class_hour_minutes;
@@ -287,7 +300,7 @@ class StudentReportCardBuilder
                             $creditedAttendance['diary_attended_minutes'] = (int) $creditedMinutes;
                         }
                         $attendanceSummary = $this->attendanceCalculator->aggregate(collect([$attendanceSummary, $creditedAttendance]));
-                    } elseif ($convalidation && ($convalidation->attendance_absences !== null || $convalidation->attendance_justified_absences !== null)) {
+                    } elseif ($hasReceivingSchoolConvalidation && ($convalidation->attendance_absences !== null || $convalidation->attendance_justified_absences !== null)) {
                         $attendanceSummary = $this->attendanceCalculator->aggregate(collect([
                             $attendanceSummary,
                             $this->attendanceCalculator->fromAbsencesWithoutLessons(
@@ -316,7 +329,7 @@ class StudentReportCardBuilder
             ];
         })->values();
 
-        $annualComponents = $this->annualComponentSummary($components, $periodReports)
+        $annualComponents = $this->annualComponentSummary($components, $periodReports, $enrollment)
             ->filter(fn (array $summary): bool => $summary['total_periods'] > 0
                 // A matriz técnica vinculada pode ter períodos em outro calendário.
                 // O histórico usa o período do próprio componente para apurar o ano de conclusão.
@@ -488,14 +501,14 @@ class StudentReportCardBuilder
      * @param  Collection<int, array<string, mixed>>  $periodReports
      * @return Collection<int, array<string, mixed>>
      */
-    private function annualComponentSummary(Collection $components, Collection $periodReports): Collection
+    private function annualComponentSummary(Collection $components, Collection $periodReports, StudentEnrollment $enrollment): Collection
     {
         $lastPeriodEnd = $periodReports->max(
             fn (array $periodReport): ?string => $periodReport['period']->ends_at?->toDateString()
         );
         $lastPeriodEnded = $lastPeriodEnd !== null && $lastPeriodEnd <= now()->toDateString();
 
-        return $components->map(function (CurriculumComponent $component) use ($periodReports, $lastPeriodEnded): array {
+        return $components->map(function (CurriculumComponent $component) use ($periodReports, $lastPeriodEnded, $enrollment): array {
             $periodComponentReports = $periodReports
                 ->map(fn (array $periodReport) => $periodReport['components']->first(fn (array $componentReport): bool => $componentReport['component']->id === $component->id))
                 ->filter()
@@ -504,13 +517,17 @@ class StudentReportCardBuilder
             $attendance = $this->attendanceCalculator->aggregate($periodComponentReports->pluck('attendance'));
             $course = $component->course;
             $lessonMinutes = (int) ($course?->class_hour_minutes ?? 0);
-            $hasOriginLessonTotal = $periodComponentReports->contains(fn (array $period): bool => (int) ($period['convalidation']?->attendance_lessons ?? 0) > 0
-                || $period['convalidation']?->verified_diary_attended_minutes !== null
+            $hasReceivingSchoolLessonTotal = $periodComponentReports->contains(fn (array $period): bool => ! $this->isOriginAttendanceBeforeEnrollment(
+                $period['convalidation'],
+                $period['period'],
+                $enrollment,
+            ) && ((int) ($period['convalidation']?->attendance_lessons ?? 0) > 0
+                || $period['convalidation']?->verified_diary_attended_minutes !== null)
             );
             $hasAttendanceEvidence = (int) ($attendance['lessons'] ?? 0) > 0
                 || (int) ($attendance['unbased_absences'] ?? 0) > 0;
 
-            if ($lastPeriodEnded && $lessonMinutes > 0 && $hasAttendanceEvidence && ! $hasOriginLessonTotal) {
+            if ($lastPeriodEnded && $lessonMinutes > 0 && $hasAttendanceEvidence && ! $hasReceivingSchoolLessonTotal) {
                 // Aulas previstas sem falta registrada são consideradas cursadas.
                 $plannedMinutes = (int) round($component->calculatedWorkloadHours($course) * 60);
                 if ($plannedMinutes > 0) {
@@ -528,5 +545,18 @@ class StudentReportCardBuilder
                 'attendance' => $attendance,
             ];
         })->values();
+    }
+
+    private function isOriginAttendanceBeforeEnrollment(
+        ?StudentPeriodConvalidation $convalidation,
+        AcademicPeriod $period,
+        StudentEnrollment $enrollment,
+    ): bool {
+        return $convalidation !== null
+            && filled($convalidation->source_school)
+            && ! $enrollment->reclassified_from_enrollment_id
+            && $enrollment->enrolled_at !== null
+            && $period->starts_at !== null
+            && $period->starts_at->lt($enrollment->enrolled_at);
     }
 }
