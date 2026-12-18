@@ -278,19 +278,22 @@
                 <ul>
                     @foreach($pendingFinalResult['groups'] as $pendingGroup)
                         @php($periodGroups = collect($pendingGroup['periods'])->groupBy(fn (array $period): string => $period['completed_assessments'].'/'.$period['total_assessments'])->values())
+                        @php($pendingComponentLabel = count($pendingGroup['components']) > 5
+                            ? __(':count componentes curriculares (consulte a tabela)', ['count' => count($pendingGroup['components'])])
+                            : implode(', ', $pendingGroup['components']))
                         <li>
-                            <strong>{{ implode(', ', $pendingGroup['components']) }}</strong>:
+                            <strong>{{ $pendingComponentLabel }}</strong>:
                             @foreach($periodGroups as $periodGroup)
                                 @php($pendingPeriod = $periodGroup->first())
                                 {{ $periodGroup->pluck('period')->join(', ') }} —
                                 @if($pendingPeriod['total_assessments'] > 0)
-                                    {{ __(':completed de :total avaliações cadastradas foram lançadas; faltam :missing.', [
+                                    {{ __(':completed/:total avaliações lançadas; faltam :missing.', [
                                         'completed' => $pendingPeriod['completed_assessments'],
                                         'total' => $pendingPeriod['total_assessments'],
                                         'missing' => max(0, $pendingPeriod['total_assessments'] - $pendingPeriod['completed_assessments']),
                                     ]) }}
                                 @else
-                                    {{ __('Nenhuma avaliação cadastrada.') }}
+                                    {{ __('Sem avaliações cadastradas.') }}
                                 @endif
                                 @if(! $loop->last), @endif
                             @endforeach

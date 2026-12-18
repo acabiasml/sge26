@@ -178,13 +178,13 @@
                             @php($pendingPeriod = $periodGroup->first())
                             {{ $periodGroup->pluck('period')->join(', ') }} —
                             @if($pendingPeriod['total_assessments'] > 0)
-                                {{ __(':completed de :total avaliações cadastradas foram lançadas; faltam :missing.', [
+                                {{ __(':completed/:total avaliações lançadas; faltam :missing.', [
                                     'completed' => $pendingPeriod['completed_assessments'],
                                     'total' => $pendingPeriod['total_assessments'],
                                     'missing' => max(0, $pendingPeriod['total_assessments'] - $pendingPeriod['completed_assessments']),
                                 ]) }}
                             @else
-                                {{ __('Nenhuma avaliação cadastrada.') }}
+                                {{ __('Sem avaliações cadastradas.') }}
                             @endif
                             @if(! $loop->last), @endif
                         @endforeach

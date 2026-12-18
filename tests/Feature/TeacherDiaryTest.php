@@ -1537,7 +1537,7 @@ class TeacherDiaryTest extends TestCase
             $html = View::make($view, $pendingData + $payload)->render();
             $this->assertStringContainsString('Pendências que mantêm o resultado em apuração', $html);
             $this->assertStringContainsString('4º Bimestre', $html);
-            $this->assertStringContainsString('2 de 3 avaliações cadastradas foram lançadas; faltam 1.', $html);
+            $this->assertStringContainsString('2/3 avaliações lançadas; faltam 1.', $html);
         }
         $this->assertStringStartsWith(
             '%PDF-',
@@ -1556,7 +1556,7 @@ class TeacherDiaryTest extends TestCase
             ->assertSee('Pendências que mantêm o resultado em apuração')
             ->assertSee('Matemática')
             ->assertSee('4º Bimestre')
-            ->assertSee('2 de 3 avaliações cadastradas foram lançadas; faltam 1.');
+            ->assertSee('2/3 avaliações lançadas; faltam 1.');
         $grade->update(['score' => 0]);
         $this->assertSame(5.0, ComponentApprovalCriteria::finalAverage($build()['annualComponents']->sole()));
     }
@@ -1584,7 +1584,7 @@ class TeacherDiaryTest extends TestCase
             'verificationUrl' => route('documents.verify', 'PENDENTE'),
             'letterhead' => PdfLetterhead::make($year->school),
         ])->render();
-        $this->assertStringContainsString('Nenhuma avaliação cadastrada.', $html);
+        $this->assertStringContainsString('Sem avaliações cadastradas.', $html);
 
         $enrollment->periodConvalidations()->create([
             'academic_period_id' => $period->id,

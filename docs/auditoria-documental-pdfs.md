@@ -52,7 +52,7 @@ Inclui:
 
 Observação: o estudante visualiza conceitos, não notas numéricas, conforme regra definida no sistema.
 
-Quando o resultado estiver “EM APURAÇÃO”, o boletim detalha os componentes e períodos incompletos, os lançamentos registrados e as demais causas aplicáveis, como dados insuficientes de frequência ou falta de configuração do limite de dependência.
+Quando o resultado estiver “EM APURAÇÃO”, o boletim detalha os componentes e períodos incompletos, os lançamentos registrados e as demais causas aplicáveis, como dados insuficientes de frequência ou falta de configuração do limite de dependência. Em listas extensas, o PDF compacta componentes repetidos e referencia as linhas da própria tabela para preservar a paginação.
 
 ## Ficha individual
 
