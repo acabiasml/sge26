@@ -490,7 +490,12 @@ class StudentReportCardBuilder
      */
     private function annualComponentSummary(Collection $components, Collection $periodReports): Collection
     {
-        return $components->map(function (CurriculumComponent $component) use ($periodReports): array {
+        $lastPeriodEnd = $periodReports->max(
+            fn (array $periodReport): ?string => $periodReport['period']->ends_at?->toDateString()
+        );
+        $lastPeriodEnded = $lastPeriodEnd !== null && $lastPeriodEnd <= now()->toDateString();
+
+        return $components->map(function (CurriculumComponent $component) use ($periodReports, $lastPeriodEnded): array {
             $periodComponentReports = $periodReports
                 ->map(fn (array $periodReport) => $periodReport['components']->first(fn (array $componentReport): bool => $componentReport['component']->id === $component->id))
                 ->filter()
@@ -499,16 +504,14 @@ class StudentReportCardBuilder
             $attendance = $this->attendanceCalculator->aggregate($periodComponentReports->pluck('attendance'));
             $course = $component->course;
             $lessonMinutes = (int) ($course?->class_hour_minutes ?? 0);
-            $yearEnd = $course?->academicYear?->ends_at;
             $hasOriginLessonTotal = $periodComponentReports->contains(fn (array $period): bool => (int) ($period['convalidation']?->attendance_lessons ?? 0) > 0
                 || $period['convalidation']?->verified_diary_attended_minutes !== null
             );
             $hasAttendanceEvidence = (int) ($attendance['lessons'] ?? 0) > 0
                 || (int) ($attendance['unbased_absences'] ?? 0) > 0;
 
-            if ($yearEnd && $yearEnd->toDateString() <= now()->toDateString()
-                && $lessonMinutes > 0 && $hasAttendanceEvidence && ! $hasOriginLessonTotal) {
-                // No fechamento anual, aulas previstas sem falta registrada são consideradas cursadas.
+            if ($lastPeriodEnded && $lessonMinutes > 0 && $hasAttendanceEvidence && ! $hasOriginLessonTotal) {
+                // Aulas previstas sem falta registrada são consideradas cursadas.
                 $plannedMinutes = (int) round($component->calculatedWorkloadHours($course) * 60);
                 if ($plannedMinutes > 0) {
                     $absenceMinutes = max(0, (int) ($attendance['absent'] ?? 0)) * $lessonMinutes;

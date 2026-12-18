@@ -4704,7 +4704,13 @@ class TeacherDiaryTest extends TestCase
     public function test_completed_workload_uses_planned_hours_less_absences_in_bulletin_and_history(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-18 12:00'));
-        [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario(['closed_at' => now()]);
+        [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario(['ends_at' => '2026-12-31']);
+        $this->assertFalse($year->isClosed());
+        $year->periods()->createMany([
+            ['name' => '2º Bimestre', 'starts_at' => '2026-04-11', 'ends_at' => '2026-06-30', 'position' => 2],
+            ['name' => '3º Bimestre', 'starts_at' => '2026-07-01', 'ends_at' => '2026-09-30', 'position' => 3],
+            ['name' => '4º Bimestre', 'starts_at' => '2026-10-01', 'ends_at' => '2026-12-18', 'position' => 4],
+        ]);
         $component->update(['workload_hours' => 100]);
         $enrollment->periodConvalidations()->create([
             'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
@@ -4721,6 +4727,11 @@ class TeacherDiaryTest extends TestCase
             'attended_lessons' => 20,
         ]);
 
+        $this->travelTo(CarbonImmutable::parse('2026-12-17 12:00'));
+        $beforeLastPeriodEnd = app(StudentReportCardBuilder::class)->build($enrollment);
+        $this->assertSame(1000, $beforeLastPeriodEnd['annualComponents']->first()['attendance']['diary_attended_minutes']);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-18 12:00'));
         $report = app(StudentReportCardBuilder::class)->build($enrollment);
         $attendance = $report['annualComponents']->first()['attendance'];
         $this->assertNull($report['annualAttendance']['percentage']);
