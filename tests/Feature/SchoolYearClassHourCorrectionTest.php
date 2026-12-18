@@ -48,7 +48,7 @@ class SchoolYearClassHourCorrectionTest extends TestCase
         $this->assertEquals(50, $otherSchoolYear->fresh()->class_hour_minutes);
         $this->assertEquals(50, $foreignCourse->fresh()->class_hour_minutes);
         $this->assertEquals(40, $record->fresh()->workload_hours);
-        $this->assertEquals(1, $record->fresh()->completed_workload_hours);
+        $this->assertEquals(40, $record->fresh()->completed_workload_hours);
         $this->assertSame('8,0', $record->fresh()->score_label);
         $this->assertSame($grades, DiaryAssessmentResult::get()->toArray());
         $this->assertSame($attendance, DiaryAttendanceRecord::with('entries')->get()->toArray());

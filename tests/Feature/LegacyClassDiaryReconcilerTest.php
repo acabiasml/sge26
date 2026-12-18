@@ -43,7 +43,7 @@ class LegacyClassDiaryReconcilerTest extends TestCase
         $this->assertDatabaseCount('diary_attendance_records', 2);
         $this->assertDatabaseCount('diary_attendance_entries', 2);
         $this->assertSame('Conteúdo manual preservado', DiaryContent::whereDate('class_date', '2025-02-03')->sole()->content);
-        $this->assertEquals(1, $historyRecord->fresh()->completed_workload_hours);
+        $this->assertEquals(38, $historyRecord->fresh()->completed_workload_hours);
         $this->assertEquals(40, $historyRecord->fresh()->workload_hours);
         $this->assertEquals(2, $historyRecord->fresh()->absences);
         $this->assertSame('8,0', $historyRecord->fresh()->score_label);

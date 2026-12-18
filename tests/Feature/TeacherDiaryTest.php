@@ -4701,32 +4701,42 @@ class TeacherDiaryTest extends TestCase
         ]);
     }
 
-    public function test_completed_workload_is_recorded_presence_and_is_synchronized_to_history(): void
+    public function test_completed_workload_uses_planned_hours_less_absences_in_bulletin_and_history(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-18 12:00'));
         [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario(['closed_at' => now()]);
-        foreach ([['2026-03-11', 3, 2, 'parcial'], ['2026-03-12', 2, 0, 'justificada'], ['2026-03-13', 1, 0, 'falta']] as [$date, $lessons, $present, $status]) {
-            $record = DiaryAttendanceRecord::create([
-                'school_class_id' => $class->id, 'curriculum_component_id' => $component->id,
-                'academic_period_id' => $period->id, 'teacher_person_id' => $teacher->person_id,
-                'class_date' => $date, 'lesson_count' => $lessons,
-            ]);
-            $record->entries()->create(['student_enrollment_id' => $enrollment->id, 'status' => $status, 'attended_lessons' => $present]);
-        }
+        $component->update(['workload_hours' => 100]);
+        $enrollment->periodConvalidations()->create([
+            'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
+            'attendance_absences' => 24, 'source_school' => 'Escola de origem', 'convalidated_at' => '2026-03-11',
+        ]);
+        $record = DiaryAttendanceRecord::create([
+            'school_class_id' => $class->id, 'curriculum_component_id' => $component->id,
+            'academic_period_id' => $period->id, 'teacher_person_id' => $teacher->person_id,
+            'class_date' => '2026-03-11', 'lesson_count' => 20,
+        ]);
+        $record->entries()->create([
+            'student_enrollment_id' => $enrollment->id,
+            'status' => DiaryAttendanceRecord::STATUS_PRESENT,
+            'attended_lessons' => 20,
+        ]);
+
         $report = app(StudentReportCardBuilder::class)->build($enrollment);
         $attendance = $report['annualComponents']->first()['attendance'];
-        $this->assertSame(66.7, $attendance['percentage']);
-        $this->assertSame(100, $attendance['diary_attended_minutes']);
-        $this->assertSame(1.67, app(AttendanceSummaryCalculator::class)->completedWorkloadHours($attendance));
+        $this->assertNull($report['annualAttendance']['percentage']);
+        $this->assertSame(StudentEnrollment::FINAL_PENDING, app(StudentFinalResultCalculator::class)->calculateFromReport($report)['status']);
+        $this->assertSame(4800, $attendance['diary_attended_minutes']);
+        $this->assertSame(80.0, app(AttendanceSummaryCalculator::class)->completedWorkloadHours($attendance));
 
         $history = app(UnifiedStudentHistorySynchronizer::class)->synchronize(
             $enrollment->student, $year->school_id, $teacher->person_id, AcademicCourse::STAGE_HIGH_SCHOOL,
         );
         $historyYear = $history->years()->where('source', 'system')->firstOrFail();
         $historyRecord = $historyYear->records()->firstOrFail();
-        $this->assertSame('160.00', $historyRecord->workload_hours);
-        $this->assertSame('1.67', $historyRecord->completed_workload_hours);
-        $this->assertSame(1.67, $historyRecord->completedWorkloadHours($historyYear));
-        $this->assertSame(1.67, $historyYear->completedWorkloadHours());
+        $this->assertSame('100.00', $historyRecord->workload_hours);
+        $this->assertSame('80.00', $historyRecord->completed_workload_hours);
+        $this->assertSame(80.0, $historyRecord->completedWorkloadHours($historyYear));
+        $this->assertSame(80.0, $historyYear->completedWorkloadHours());
 
         $document = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'TESTE']);
         $document->setRelation('issuedBy', null);
@@ -4734,7 +4744,7 @@ class TeacherDiaryTest extends TestCase
             'verificationUrl' => route('documents.verify', 'TESTE'), 'letterhead' => PdfLetterhead::make($year->school)];
         foreach (['reports.student-individual-record', 'reports.student-report-card'] as $view) {
             $html = View::make($view, $data)->render();
-            $this->assertMatchesRegularExpression('/>160<\/td>\s*<td[^>]*>1,67<\/td>/', $html);
+            $this->assertMatchesRegularExpression('/>100<\/td>\s*<td[^>]*>80<\/td>/', $html);
         }
     }
 

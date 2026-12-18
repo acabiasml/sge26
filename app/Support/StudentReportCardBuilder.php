@@ -497,6 +497,24 @@ class StudentReportCardBuilder
                 ->values();
             $points = $periodComponentReports->sum(fn (array $componentReport): float => (float) ($componentReport['average']['value'] ?? 0));
             $attendance = $this->attendanceCalculator->aggregate($periodComponentReports->pluck('attendance'));
+            $course = $component->course;
+            $lessonMinutes = (int) ($course?->class_hour_minutes ?? 0);
+            $yearEnd = $course?->academicYear?->ends_at;
+            $hasOriginLessonTotal = $periodComponentReports->contains(fn (array $period): bool => (int) ($period['convalidation']?->attendance_lessons ?? 0) > 0
+                || $period['convalidation']?->verified_diary_attended_minutes !== null
+            );
+            $hasAttendanceEvidence = (int) ($attendance['lessons'] ?? 0) > 0
+                || (int) ($attendance['unbased_absences'] ?? 0) > 0;
+
+            if ($yearEnd && $yearEnd->toDateString() <= now()->toDateString()
+                && $lessonMinutes > 0 && $hasAttendanceEvidence && ! $hasOriginLessonTotal) {
+                // No fechamento anual, aulas previstas sem falta registrada são consideradas cursadas.
+                $plannedMinutes = (int) round($component->calculatedWorkloadHours($course) * 60);
+                if ($plannedMinutes > 0) {
+                    $absenceMinutes = max(0, (int) ($attendance['absent'] ?? 0)) * $lessonMinutes;
+                    $attendance['diary_attended_minutes'] = max(0, $plannedMinutes - $absenceMinutes);
+                }
+            }
 
             return [
                 'component' => $component,
