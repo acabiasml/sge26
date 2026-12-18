@@ -350,8 +350,8 @@ class TechnicalCredentialsTest extends TestCase
     {
         $s = $this->scenario();
         $s['program']->update([
-            'professional_profile' => 'Planeja e desenvolve projetos de móveis, seleciona materiais e tecnologias, interpreta desenhos técnicos e acompanha processos de fabricação, observando normas técnicas, segurança do trabalho e sustentabilidade.',
-            'professional_practice' => 'A prática profissional e o estágio supervisionado integram os conhecimentos do curso em contextos reais de trabalho, com atividades de projeto, produção, controle de qualidade e observância das normas de saúde, segurança e meio ambiente.',
+            'professional_profile' => 'Profissional capaz de planejar, projetar e desenvolver produtos de mobiliário, interpretar desenhos técnicos, selecionar matérias-primas e tecnologias, operar equipamentos e acompanhar processos de fabricação. Atua no controle de qualidade, na organização da produção e na gestão de equipes, observando normas técnicas, legislação aplicável, saúde e segurança do trabalho e princípios de sustentabilidade. Pode empreender e atuar em indústrias moveleiras, escritórios de projetos, marcenarias e serviços de consultoria.',
+            'professional_practice' => 'Não se aplica.',
         ]);
         $response = $this->actingAs($s['user'])->get(route('technical-credentials.history.prepare', [
             'enrollment' => $s['enrollment'], 'course_id' => $s['course']->id, 'preview' => 1,
