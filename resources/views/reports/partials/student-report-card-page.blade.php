@@ -124,6 +124,7 @@
     $finalResultCalculator = app(\App\Support\StudentFinalResultCalculator::class);
     $resultLabel = $finalResultCalculator->reportCardLabel($report, $issuedDate);
     $pendingFinalResult = $finalResultCalculator->reportCardPendingDetails($report, $issuedDate);
+    $retentionDetails = $finalResultCalculator->reportCardRetentionDetails($report, $issuedDate);
 @endphp
 
 @include('reports.partials.letterhead', [
@@ -271,6 +272,22 @@
             <td colspan="2"></td>
         @endif
     </tr>
+    @if($retentionDetails)
+        <tr class="retention-result-details">
+            <td class="summary-label">Motivo da retenção</td>
+            <td colspan="3">
+                <strong>{{ $retentionDetails['label'] }}</strong>
+                <ul class="mb-0">
+                    @if($retentionDetails['by_points'])
+                        <li>Nota abaixo do mínimo em: {{ collect($retentionDetails['failed_components'])->pluck('name')->join(', ') }}.</li>
+                    @endif
+                    @if($retentionDetails['by_attendance'])
+                        <li>Frequência anual: {{ number_format($retentionDetails['attendance_percentage'], 1, ',', '.') }}% (mínimo {{ number_format($retentionDetails['minimum_attendance_percentage'], 1, ',', '.') }}%).</li>
+                    @endif
+                </ul>
+            </td>
+        </tr>
+    @endif
     @if($pendingFinalResult['groups'] || $pendingFinalResult['missing_attendance'] || $pendingFinalResult['missing_dependency_limit'])
         <tr class="pending-result-details">
             <td colspan="4">

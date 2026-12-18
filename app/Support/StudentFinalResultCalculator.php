@@ -77,6 +77,35 @@ class StudentFinalResultCalculator
 
     /**
      * @param  array<string, mixed>  $report
+     * @return array{label: string, by_points: bool, by_attendance: bool, failed_components: list<array<string, mixed>>, attendance_percentage: ?float, minimum_attendance_percentage: ?int}|null
+     */
+    public function reportCardRetentionDetails(array $report, string $issuedDate): ?array
+    {
+        $result = $this->reportCardResult($report, $issuedDate);
+        if ($result === null) {
+            return null;
+        }
+
+        $byAttendance = $result['status'] === StudentEnrollment::FINAL_RETAINED_ATTENDANCE;
+        $failedComponents = array_values($result['details']['failed_components'] ?? []);
+        $byPoints = $result['status'] === StudentEnrollment::FINAL_RETAINED_POINTS
+            || ($byAttendance && $failedComponents !== []);
+        if (! $byPoints && ! $byAttendance) {
+            return null;
+        }
+
+        return [
+            'label' => $byPoints && $byAttendance ? 'Nota e frequência' : ($byPoints ? 'Nota' : 'Frequência'),
+            'by_points' => $byPoints,
+            'by_attendance' => $byAttendance,
+            'failed_components' => $failedComponents,
+            'attendance_percentage' => $byAttendance ? (float) $result['details']['attendance_percentage'] : null,
+            'minimum_attendance_percentage' => $byAttendance ? (int) $result['details']['minimum_attendance_percentage'] : null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $report
      * @return array{status: string, details: array<string, mixed>}|null
      */
     private function reportCardResult(array $report, string $issuedDate): ?array

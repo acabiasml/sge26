@@ -6,13 +6,17 @@ use App\Models\AcademicYear;
 use App\Models\AcademicPeriod;
 use App\Models\DiaryAssessment;
 use App\Models\DiaryAttendanceRecord;
+use App\Models\IssuedDocument;
 use App\Models\Person;
 use App\Models\School;
+use App\Models\StudentEnrollment;
 use App\Support\ComponentApprovalCriteria;
+use App\Support\PdfLetterhead;
 use App\Support\StudentFinalResultCalculator;
 use App\Support\StudentProgressSummary;
 use App\Support\StudentReportCardBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
 class TechnicalComponentApprovalTest extends TestCase
@@ -202,6 +206,57 @@ class TechnicalComponentApprovalTest extends TestCase
         $result->delete();
         $this->assertSame('EM APURAÇÃO', $label());
         $this->assertNull($enrollment->fresh()->final_result_calculated_at);
+    }
+
+    public function test_report_cards_explain_retention_by_points_attendance_or_both(): void
+    {
+        [$enrollment, , $result] = $this->scenario();
+        $calculator = app(StudentFinalResultCalculator::class);
+        $builder = app(StudentReportCardBuilder::class);
+        $document = new IssuedDocument(['issued_at' => now()->parse('2025-12-19 12:00'), 'verification_code' => 'TESTE']);
+        $document->setRelation('issuedBy', null);
+        $renderReportCards = function (array $report, string $expectedReason, bool $byPoints, bool $byAttendance) use ($document, $enrollment): void {
+            $data = [
+                'scoreView' => 'conceitos',
+                'issuedDocument' => $document,
+                'verificationUrl' => route('documents.verify', 'TESTE'),
+                'letterhead' => PdfLetterhead::make($enrollment->schoolClass->academicYear->school),
+            ];
+            foreach ([
+                'reports.student-report-card' => ['report' => $report],
+                'reports.class-report-cards' => ['reports' => collect([$report])],
+            ] as $view => $payload) {
+                $html = View::make($view, $data + $payload)->render();
+                $this->assertStringContainsString('Motivo da retenção', $html);
+                $this->assertStringContainsString('<strong>'.$expectedReason.'</strong>', $html);
+                $this->assertSame($byPoints, str_contains($html, 'Nota abaixo do mínimo em: Desenho Técnico I.'));
+                $this->assertSame($byAttendance, str_contains($html, 'Frequência anual:'));
+            }
+        };
+
+        $result->update(['score' => 5.5]);
+        $report = $builder->build($enrollment->fresh());
+        $retention = $calculator->reportCardRetentionDetails($report, '2025-12-19');
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $calculator->calculateFromReport($report)['status']);
+        $this->assertSame('Nota', $retention['label']);
+        $renderReportCards($report, 'Nota', true, false);
+
+        $result->update(['score' => 6]);
+        DiaryAttendanceRecord::query()->where('school_class_id', $enrollment->school_class_id)->get()
+            ->each(fn (DiaryAttendanceRecord $record) => $record->entries()
+                ->where('student_enrollment_id', $enrollment->id)->update(['status' => 'ausente', 'attended_lessons' => 0]));
+        $report = $builder->build($enrollment->fresh());
+        $retention = $calculator->reportCardRetentionDetails($report, '2025-12-19');
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_ATTENDANCE, $calculator->calculateFromReport($report)['status']);
+        $this->assertSame('Frequência', $retention['label']);
+        $renderReportCards($report, 'Frequência', false, true);
+
+        $result->update(['score' => 5.5]);
+        $report = $builder->build($enrollment->fresh());
+        $retention = $calculator->reportCardRetentionDetails($report, '2025-12-19');
+        $this->assertSame(StudentEnrollment::FINAL_RETAINED_ATTENDANCE, $calculator->calculateFromReport($report)['status']);
+        $this->assertSame('Nota e frequência', $retention['label']);
+        $renderReportCards($report, 'Nota e frequência', true, true);
     }
 
     public function test_religious_education_is_optional_and_never_counts_for_approval(): void
