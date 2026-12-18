@@ -125,6 +125,11 @@ with tempfile.TemporaryDirectory() as directory:
                 'Aplicar migration da identificação dos anos do histórico escolar',
                 'php artisan migrate --path=database/migrations/2026_10_29_000001_add_grade_identity_to_history_years.php --force --no-ansi',
             ))
+        if os.environ.get('APPLY_TECHNICAL_PROGRAM_DETAILS_MIGRATION') == 'true':
+            commands.append((
+                'Aplicar migration dos dados profissionais do curso técnico',
+                'php artisan migrate --path=database/migrations/2026_12_18_000001_add_professional_details_to_technical_programs.php --force --no-ansi',
+            ))
         if os.environ.get('LINK_LICEU_THIRD_YEAR_ITINERARIES') == 'true':
             commands.append(('Aplicar migration dos históricos por curso',
                 'php artisan migrate --path=database/migrations/2026_11_12_000004_scope_technical_histories_by_course.php --force --no-ansi'))

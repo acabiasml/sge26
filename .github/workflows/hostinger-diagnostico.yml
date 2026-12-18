@@ -49,6 +49,10 @@ on:
         description: Aplicar somente a migration de identificação dos anos do histórico escolar
         type: boolean
         default: false
+      apply_technical_program_details_migration:
+        description: Aplicar somente a migration dos dados profissionais do curso técnico
+        type: boolean
+        default: false
       invalidate_all_sessions:
         description: Desconectar todos os usuários e invalidar tokens antigos de login
         type: boolean
@@ -107,6 +111,7 @@ jobs:
           APPLY_ATTENDANCE_JUSTIFICATION_MIGRATION: ${{ inputs.apply_attendance_justification_migration }}
           APPLY_ROLE_VIEW_MIGRATION: ${{ inputs.apply_role_view_migration }}
           APPLY_HISTORY_GRADE_MIGRATION: ${{ inputs.apply_history_grade_migration }}
+          APPLY_TECHNICAL_PROGRAM_DETAILS_MIGRATION: ${{ inputs.apply_technical_program_details_migration }}
           INVALIDATE_ALL_SESSIONS: ${{ inputs.invalidate_all_sessions }}
           INSPECT_ENROLLMENT: ${{ inputs.inspect_enrollment }}
           INSPECT_DIARY_DATE: ${{ inputs.inspect_diary_date }}
