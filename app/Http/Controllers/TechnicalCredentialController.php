@@ -74,6 +74,58 @@ class TechnicalCredentialController extends Controller
         return $missing;
     }
 
+    private function moduleIssueActions(array $modules, StudentEnrollment $enrollment, AcademicCourse $course): array
+    {
+        return collect($modules)->mapWithKeys(fn (array $module) => [
+            $module['key'] => collect($module['issues'])->map(fn (string $issue) => $this->moduleIssueAction($issue, $enrollment, $course))->all(),
+        ])->all();
+    }
+
+    private function moduleIssueAction(string $issue, StudentEnrollment $enrollment, AcademicCourse $course): ?array
+    {
+        $normalized = mb_strtolower($issue);
+        $component = $course->components->first(fn ($item) => str_starts_with($issue, $item->name.':'));
+
+        if (str_contains($normalized, 'notas ainda incompletas') || str_contains($normalized, 'média inferior a seis')) {
+            return $component ? [
+                'url' => route('teacher-diaries.show', [$enrollment->schoolClass, $component, 'period' => $component->starts_period_id]),
+                'label' => 'Corrigir notas',
+            ] : null;
+        }
+
+        if (str_contains($normalized, 'frequência insuficiente ou não registrada')) {
+            return $component ? [
+                'url' => route('teacher-diaries.attendance', [$enrollment->schoolClass, $component, 'period' => $component->starts_period_id]),
+                'label' => 'Corrigir frequência',
+            ] : null;
+        }
+
+        if (str_contains($normalized, 'componente não vinculado à matriz')
+            || str_contains($normalized, 'carga da matriz diverge')
+            || str_contains($normalized, 'período de realização não cadastrado')) {
+            return [
+                'url' => route('academic-years.courses.show', [$course->academicYear, $course]),
+                'label' => 'Revisar matriz do curso',
+            ];
+        }
+
+        if (str_starts_with($normalized, 'o módulo ainda não terminou')) {
+            return [
+                'url' => route('academic-years.periods.index', $course->academicYear),
+                'label' => 'Conferir períodos letivos',
+            ];
+        }
+
+        if (str_contains($normalized, 'matrícula foi encerrada') || str_contains($normalized, 'matrícula cancelada')) {
+            return [
+                'url' => route('classes.enrollments.index', $enrollment->schoolClass),
+                'label' => 'Revisar matrícula',
+            ];
+        }
+
+        return null;
+    }
+
     public function prepare(Request $request, StudentEnrollment $enrollment, TechnicalCredentialEligibility $eligibility)
     {
         [$course, $courses, $kind] = $this->context($request, $enrollment);
@@ -85,6 +137,7 @@ class TechnicalCredentialController extends Controller
             'requiresBook' => true, 'school' => $school,
             'books' => app(CredentialRegistry::class)->digitalBooks($request->user(), $school, $kind)->get(),
             'kind' => $kind, 'program' => $course->technicalProgram, 'state' => $state, 'missing' => $this->readiness($enrollment, $course),
+            'moduleIssueActions' => $this->moduleIssueActions($state['modules'], $enrollment, $course),
             'defaults' => $defaults, 'offerForm' => app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course),
             'recent' => IssuedDocument::where('person_id', $enrollment->person_id)->where('school_id', $school->id)
                 ->whereIn('type', ['technical-intermediate-certificate', 'technical-course-diploma', 'technical-course-diploma-preview'])->with('registration')->latest('id')->limit(15)->get()]);

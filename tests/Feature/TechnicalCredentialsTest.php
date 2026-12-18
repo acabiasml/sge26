@@ -15,6 +15,7 @@ use App\Models\KnowledgeArea;
 use App\Models\Person;
 use App\Models\PersonSchoolRole;
 use App\Models\School;
+use App\Models\SchoolClassComponent;
 use App\Models\TechnicalProgram;
 use App\Models\User;
 use App\Support\CredentialRegistry;
@@ -116,6 +117,40 @@ class TechnicalCredentialsTest extends TestCase
         if (is_dir('/setup')) {
             file_put_contents('/setup/technical-diploma-preview-sample.pdf', $response->getContent());
         }
+    }
+
+    public function test_unfinished_diploma_lists_pending_items_with_links_to_their_resolution_pages(): void
+    {
+        $s = $this->scenario();
+        $s['year']->update(['approved_at' => now()]);
+        $assessment = $s['assessments'][0];
+        $assessment->results()->update(['score' => 5]);
+        $component = CurriculumComponent::findOrFail($assessment->curriculum_component_id);
+        DiaryAttendanceRecord::where('school_class_id', $s['class']->id)
+            ->where('curriculum_component_id', $component->id)
+            ->firstOrFail()
+            ->entries()
+            ->update(['status' => 'ausente', 'attended_lessons' => 0, 'lesson_presence' => [false, false]]);
+        SchoolClassComponent::firstOrCreate([
+            'school_class_id' => $s['class']->id,
+            'curriculum_component_id' => $component->id,
+        ], ['active' => true]);
+
+        $this->actingAs($s['user'])->get($this->prepareUrl($s))->assertOk()
+            ->assertSee('AINDA NÃO FINALIZADO')
+            ->assertSee($component->name.': média inferior a seis.')
+            ->assertSee($component->name.': frequência insuficiente ou não registrada.')
+            ->assertDontSee('Há módulos ainda não concluídos.')
+            ->assertSee('Corrigir notas')
+            ->assertSee('Corrigir frequência')
+            ->assertSee(route('teacher-diaries.show', [$s['class'], $component, 'period' => $component->starts_period_id]), false)
+            ->assertSee(route('teacher-diaries.attendance', [$s['class'], $component, 'period' => $component->starts_period_id]), false)
+            ->assertSee('Abrir histórico escolar')
+            ->assertSee(route('student-histories.student', $s['student']), false);
+
+        $this->get(route('teacher-diaries.show', [$s['class'], $component, 'period' => $component->starts_period_id]))->assertOk();
+        $this->get(route('teacher-diaries.attendance', [$s['class'], $component, 'period' => $component->starts_period_id]))->assertOk();
+        $this->get(route('student-histories.student', $s['student']))->assertOk();
     }
 
     public function test_final_diploma_requires_all_modules_and_high_school_completion_and_keeps_a_snapshot(): void
