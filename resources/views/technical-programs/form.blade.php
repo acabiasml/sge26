@@ -47,6 +47,10 @@
 <section id="section-documentos" data-academic-panel="documentos" role="tabpanel">
 <div class="card shadow sge-panel-card mb-4"><div class="card-header py-3"><h2 class="h6 m-0 font-weight-bold text-primary">Dados do curso para documentos</h2></div><div class="card-body">
 @foreach(['legal_basis'=>'Fundamento legal','registry_resolution'=>'Norma do registro de certificados e diplomas','source_project'=>'Projeto / documento de referência'] as $field=>$label)<div class="form-group"><label for="{{ $field }}">{{ $label }}</label><textarea id="{{ $field }}" name="{{ $field }}" class="form-control" rows="3" maxlength="2000">{{ old($field,$program->{$field}) }}</textarea></div>@endforeach
+<h3 class="h6 mt-4">Perfil profissional e prática do plano aprovado</h3>
+<p class="text-muted">Esses dados são cadastrados uma vez por curso e reutilizados nos históricos técnicos dos estudantes.</p>
+<div class="form-group"><label for="professional_profile">Perfil profissional e competências</label><textarea id="professional_profile" name="professional_profile" class="form-control" rows="4" maxlength="5000">{{ old('professional_profile',$program->professional_profile) }}</textarea></div>
+<div class="form-group"><label for="professional_practice">Estágio ou prática profissional e carga horária</label><textarea id="professional_practice" name="professional_practice" class="form-control" rows="3" maxlength="3000">{{ old('professional_practice',$program->professional_practice) }}</textarea><small class="form-text text-muted">Informe “Não se aplica” quando o plano aprovado não prever estágio ou prática profissional.</small></div>
 </div></div>
 </section>
 <section id="section-modulos" data-academic-panel="modulos" role="tabpanel">

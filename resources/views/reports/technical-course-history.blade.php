@@ -39,8 +39,8 @@
     @endforeach
     </tbody>
 </table>
-<p><strong>{{ __('Perfil profissional') }}</strong> {{ $issuedDocument->payload['professional_profile'] ?? __('A preencher na emissão') }}</p>
-<p><strong>{{ __('Prática profissional e estágio') }}</strong> {{ $issuedDocument->payload['professional_practice'] ?? __('A preencher na emissão') }}</p>
+<p><strong>{{ __('Perfil profissional') }}</strong> {{ $issuedDocument->payload['professional_profile'] ?? __('A preencher no cadastro do curso aprovado') }}</p>
+<p><strong>{{ __('Prática profissional e estágio') }}</strong> {{ $issuedDocument->payload['professional_practice'] ?? __('A preencher no cadastro do curso aprovado') }}</p>
 <section class="technical-history-closing">
 <p data-pdf-content="technical-history"><strong>{{ __('Titulação ou qualificação') }}</strong> {{ isset($issuedDocument->payload['module_key']) ? $modules->first()['qualification'] : $course->technicalProgram->graduate_title }}</p>
 <table class="signature" data-pdf-signatures="technical-history"><tr>

@@ -95,6 +95,8 @@ class TechnicalProgramController extends Controller
         foreach (['authorization_act', 'legal_basis', 'registry_resolution', 'regulatory_process', 'regulatory_opinion', 'official_gazette_reference', 'source_project'] as $field) {
             $rules[$field] = ['nullable', 'string', 'max:2000'];
         }
+        $rules['professional_profile'] = ['nullable', 'string', 'max:5000'];
+        $rules['professional_practice'] = ['nullable', 'string', 'max:3000'];
         $rules['technological_axis'] = ['nullable', 'string', 'max:255'];
         $data = $request->validate($rules);
         if ($program->exists && ! array_key_exists('knowledge_area_id', $data)) {

@@ -8,9 +8,11 @@ use App\Models\PersonSchoolRole;
 use App\Models\StudentEnrollment;
 use App\Support\CredentialRegistry;
 use App\Support\OfficialDocumentCompliance;
+use App\Support\PdfLetterhead;
 use App\Support\PdfMetadata;
 use App\Support\SchoolRecordPdf;
 use App\Support\SchoolSignatureStaff;
+use App\Support\StudentDocumentPageLayout;
 use App\Support\TechnicalCredentialEligibility;
 use App\Support\TechnicalEnrollmentOffer;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -290,10 +292,11 @@ class TechnicalCredentialController extends Controller
         $payload = [
             'title' => $title, 'education_stage' => AcademicCourse::STAGE_TECHNICAL, 'technical_course_id' => $course->id,
             'enrollment_id' => $enrollment->id, 'student' => ['full_name' => $enrollment->student->full_name],
+            'professional_profile' => $program->professional_profile, 'professional_practice' => $program->professional_practice,
         ];
         $render = function (IssuedDocument $document) use ($enrollment, $course, $modules, $title, $school) {
             $section = isset($document->payload['module_key']) ? $modules->only([$document->payload['module_key']]) : $modules;
-            $pdf = app(\App\Support\StudentDocumentPageLayout::class)->render('reports.technical-course-history', $title, [
+            $pdf = app(StudentDocumentPageLayout::class)->render('reports.technical-course-history', $title, [
                 'enrollment' => $enrollment, 'course' => $course, 'modules' => $section, 'title' => $title,
                 'issuedDocument' => $document, 'letterhead' => PdfLetterhead::make($school, AcademicCourse::STAGE_TECHNICAL),
             ]);
@@ -305,20 +308,24 @@ class TechnicalCredentialController extends Controller
             if ($request->boolean('preview')) {
                 return $render($records->draft($request->user(), $school, $type, $enrollment->person_id, $payload));
             }
+
             return view('credential-registry.prepare-record', [
                 'school' => $school, 'title' => $title, 'context' => $enrollment->student->full_name,
-                'notice' => 'Esta via acompanha o diploma ou o certificado técnico. Use o perfil profissional e a prática previstos no plano aprovado.',
+                'notice' => 'Esta via acompanha o diploma ou o certificado técnico. O perfil profissional e a prática são reutilizados do cadastro do curso aprovado.',
                 'action' => route('technical-credentials.history.register', $parameters),
                 'preview' => route('technical-credentials.history.prepare', $parameters + ['preview' => 1]),
+                'referenceUrl' => route('technical-programs.edit', $program),
+                'courseDetailsMissing' => blank($program->professional_profile) || blank($program->professional_practice),
                 'books' => app(CredentialRegistry::class)->digitalBooks($request->user(), $school, 'history')->get(),
                 'technicalModules' => $modules->filter(fn ($module) => $module['eligible'] && filled($module['qualification'])),
             ]);
         }
         $data = $request->validate(SchoolRecordPdf::rules($school) + [
             'module_key' => ['nullable', Rule::in($modules->keys()->all())],
-            'professional_profile' => ['required', 'string', 'max:5000'],
-            'professional_practice' => ['required', 'string', 'max:3000'],
         ]);
+        if (blank($program->professional_profile) || blank($program->professional_practice)) {
+            throw ValidationException::withMessages(['document' => 'Preencha o perfil profissional e a prática ou estágio no cadastro do curso aprovado antes de registrar o histórico.']);
+        }
         $module = $data['module_key'] ?? null;
         $eligible = $module ? $modules[$module]['eligible'] && filled($modules[$module]['qualification'])
             : $modules->isNotEmpty() && $modules->every(fn ($item) => $item['eligible']);
@@ -332,8 +339,8 @@ class TechnicalCredentialController extends Controller
         $staff = $records->signers($school);
         $payload += [
             'signers' => ['director' => $staff['diretor']->full_name, 'secretary' => $staff['secretário']->full_name],
-            'module_key' => $module, 'professional_profile' => $data['professional_profile'],
-            'professional_practice' => $data['professional_practice'], 'course_transcript' => true,
+            'module_key' => $module, 'professional_profile' => $program->professional_profile,
+            'professional_practice' => $program->professional_practice, 'course_transcript' => true,
         ];
         $document = $records->issue($request->user(), $school, $type, $enrollment->person_id, $payload, $data, $render);
 

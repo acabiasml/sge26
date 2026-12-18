@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicYear;
+use App\Models\CredentialBook;
 use App\Models\CredentialRegistration;
 use App\Models\CurriculumComponent;
 use App\Models\DiaryAssessment;
@@ -22,6 +23,7 @@ use App\Support\HistoryCurriculumRenamer;
 use App\Support\TechnicalEnrollmentOffer;
 use App\Support\TechnicalFurnitureProject;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -344,6 +346,91 @@ class TechnicalCredentialsTest extends TestCase
         $this->actingAs($other)->get(route('technical-credentials.preview', ['enrollment' => $s['enrollment'], 'kind' => 'diploma']))->assertForbidden();
     }
 
+    public function test_technical_course_history_preview_returns_a_pdf_without_registering_a_document(): void
+    {
+        $s = $this->scenario();
+        $response = $this->actingAs($s['user'])->get(route('technical-credentials.history.prepare', [
+            'enrollment' => $s['enrollment'], 'course_id' => $s['course']->id, 'preview' => 1,
+        ]));
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertDatabaseMissing('issued_documents', ['type' => 'student-academic-history']);
+        $this->assertDatabaseCount('credential_registrations', 0);
+    }
+
+    public function test_technical_history_reuses_course_details_and_snapshots_them_at_issuance(): void
+    {
+        $s = $this->scenario();
+        $s['student']->update(['school_voter_registration' => '123456789012']);
+        $details = [
+            'professional_profile' => 'Forma profissionais técnicos em móveis com competências de projeto e produção.',
+            'professional_practice' => 'Prática profissional supervisionada de 120 horas.',
+        ];
+        $this->actingAs($s['user'])->put(route('technical-programs.update', $s['program']), [
+            'school_id' => $s['school']->id,
+            'name' => $s['program']->name,
+            'graduate_title' => $s['program']->graduate_title,
+            'offer_modes' => $s['program']->offer_modes,
+            'active' => 1,
+        ] + $details)->assertRedirect();
+        $this->assertDatabaseHas('technical_programs', $details + ['id' => $s['program']->id]);
+
+        $parameters = ['enrollment' => $s['enrollment'], 'course_id' => $s['course']->id];
+        $this->get(route('technical-credentials.history.prepare', $parameters))->assertOk()
+            ->assertSee(route('technical-programs.edit', $s['program']))
+            ->assertDontSee('name="professional_profile"', false)
+            ->assertDontSee('name="professional_practice"', false);
+        $previewPayload = null;
+        view()->composer('reports.technical-course-history', function ($view) use (&$previewPayload): void {
+            $previewPayload = $view->getData()['issuedDocument']->payload;
+        });
+        $this->get(route('technical-credentials.history.prepare', $parameters + ['preview' => 1]))->assertOk();
+        $this->assertSame($details['professional_profile'], $previewPayload['professional_profile']);
+        $this->assertSame($details['professional_practice'], $previewPayload['professional_practice']);
+
+        $historyBook = app(CredentialRegistry::class)->open($s['user'], [
+            'school_id' => $s['school']->id, 'kind' => 'history', 'identifier' => 'HIST-TÉCNICO-2025',
+            'reference_year' => 2025, 'first_number' => 1, 'first_folio' => 1,
+            'opened_on' => '2025-01-01', 'opening_term' => 'Livro de históricos técnicos para teste.',
+        ]);
+        $this->post(route('technical-credentials.history.register', $parameters), [
+            'registry_book_id' => $historyBook->id,
+            'issuance_token' => (string) Str::uuid(),
+            'signature_mode' => 'physical',
+        ])->assertRedirectContains('/livro-digital/registros/');
+
+        $document = IssuedDocument::sole();
+        $this->assertSame($details['professional_profile'], $document->payload['professional_profile']);
+        $this->assertSame($details['professional_practice'], $document->payload['professional_practice']);
+        $s['program']->update(['professional_profile' => 'Perfil revisado.', 'professional_practice' => 'Sem estágio.']);
+        $this->assertSame($details['professional_profile'], $document->fresh()->payload['professional_profile']);
+        $this->assertSame($details['professional_practice'], $document->fresh()->payload['professional_practice']);
+    }
+
+    public function test_technical_history_cannot_be_issued_until_course_details_are_filled_in(): void
+    {
+        $s = $this->scenario();
+        $historyBook = app(CredentialRegistry::class)->open($s['user'], [
+            'school_id' => $s['school']->id, 'kind' => 'history', 'identifier' => 'HIST-TÉCNICO-2025',
+            'reference_year' => 2025, 'first_number' => 1, 'first_folio' => 1,
+            'opened_on' => '2025-01-01', 'opening_term' => 'Livro de históricos técnicos para teste.',
+        ]);
+        $this->actingAs($s['user'])->get(route('technical-credentials.history.prepare', [
+            'enrollment' => $s['enrollment'], 'course_id' => $s['course']->id,
+        ]))->assertOk()->assertSee('Preencha o perfil profissional e a prática ou estágio')
+            ->assertSee('disabled', false);
+        $this->actingAs($s['user'])->post(route('technical-credentials.history.register', [
+            'enrollment' => $s['enrollment'], 'course_id' => $s['course']->id,
+        ]), [
+            'registry_book_id' => $historyBook->id,
+            'issuance_token' => (string) Str::uuid(),
+            'signature_mode' => 'physical',
+        ])->assertSessionHasErrors('document');
+        $this->assertDatabaseCount('issued_documents', 0);
+        $this->assertDatabaseCount('credential_registrations', 0);
+    }
+
     public function test_certificate_preview_is_unlimited_before_completion_or_approval_without_registering_an_issuance(): void
     {
         $s = $this->scenario();
@@ -464,9 +551,10 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertSame($before, $book->fresh()->next_number);
     }
 
-    private function diplomaBook(array $s): \App\Models\CredentialBook
+    private function diplomaBook(array $s): CredentialBook
     {
         $s['program']->update(['authorization_starts_at' => '2025-01-28', 'authorization_ends_at' => '2029-01-28', 'official_gazette_reference' => 'DOE fictício nº 28.918']);
+
         return app(CredentialRegistry::class)->open($s['user'], ['school_id' => $s['school']->id, 'kind' => 'diploma',
             'identifier' => 'D/2026', 'reference_year' => 2026, 'first_number' => 1, 'first_folio' => 1,
             'opened_on' => '2026-11-01', 'opening_term' => 'Abertura do livro para testes.']);
@@ -477,7 +565,7 @@ class TechnicalCredentialsTest extends TestCase
         $data = $this->fields($s) + ['registry_book_id' => $bookId, 'evidence_reviewed' => true,
             'title_gender' => 'masculine', 'issuance_token' => (string) Str::uuid()];
         foreach (['authorization_pdf', 'sistec_proof', 'high_school_certificate', 'history_pdf'] as $field) {
-            $data[$field] = \Illuminate\Http\UploadedFile::fake()->createWithContent($field.'.pdf', "%PDF-1.4\nComprovante de teste ".$field);
+            $data[$field] = UploadedFile::fake()->createWithContent($field.'.pdf', "%PDF-1.4\nComprovante de teste ".$field);
         }
 
         return $data;
@@ -498,8 +586,8 @@ class TechnicalCredentialsTest extends TestCase
 
         return $kind === 'certificate' ? $fields + ['registry_book_id' => $s['certificateBook']->id, 'evidence_reviewed' => true,
             'issuance_token' => (string) Str::uuid(),
-            'sistec_proof' => \Illuminate\Http\UploadedFile::fake()->createWithContent('sistec.pdf', "%PDF-1.4\nComprovante do SISTEC"),
-            'history_pdf' => \Illuminate\Http\UploadedFile::fake()->createWithContent('historico.pdf', "%PDF-1.4\nHistórico assinado de teste")] : $fields;
+            'sistec_proof' => UploadedFile::fake()->createWithContent('sistec.pdf', "%PDF-1.4\nComprovante do SISTEC"),
+            'history_pdf' => UploadedFile::fake()->createWithContent('historico.pdf', "%PDF-1.4\nHistórico assinado de teste")] : $fields;
     }
 
     private function prepareUrl(array $s): string

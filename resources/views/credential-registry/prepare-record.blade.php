@@ -6,6 +6,12 @@
     <div class="card-body">
         <p><strong>{{ $context }}</strong></p>
         <p>{{ $notice }}</p>
+        @if($referenceUrl ?? null)
+            <p><a href="{{ $referenceUrl }}">Abrir cadastro do curso aprovado</a></p>
+        @endif
+        @if($courseDetailsMissing ?? false)
+            <div class="alert alert-warning">Preencha o perfil profissional e a prática ou estágio no cadastro do curso aprovado antes de registrar o histórico.</div>
+        @endif
         @if($preview ?? null)
             <a class="btn btn-outline-primary mb-3" href="{{ $preview }}" target="_blank" rel="noopener">{{ __('Conferir prévia em PDF') }}</a>
         @endif
@@ -44,7 +50,7 @@
             @isset($technicalModules)
                 @include('technical-credentials.history-fields')
             @endisset
-            <button class="btn btn-primary" @disabled(!$school->usesPhysicalRegistry() && $books->isEmpty())>{{ __('Registrar versão oficial') }}</button>
+            <button class="btn btn-primary" @disabled((!$school->usesPhysicalRegistry() && $books->isEmpty()) || ($courseDetailsMissing ?? false))>{{ __('Registrar versão oficial') }}</button>
         </form>
     </div>
 </div>
