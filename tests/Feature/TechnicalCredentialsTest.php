@@ -455,6 +455,39 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertDatabaseCount('credential_registrations', 0);
     }
 
+    public function test_technical_history_error_identifies_blocking_module_and_official_data(): void
+    {
+        $s = $this->scenario();
+        $s['program']->update([
+            'professional_profile' => 'Perfil profissional de teste.',
+            'professional_practice' => 'Prática não aplicável.',
+        ]);
+        $s['assessments'][0]->results()->update(['score' => 5]);
+        $s['student']->update(['birth_city' => null]);
+        $historyBook = app(CredentialRegistry::class)->open($s['user'], [
+            'school_id' => $s['school']->id, 'kind' => 'history', 'identifier' => 'HIST-TÉCNICO-2025',
+            'reference_year' => 2025, 'first_number' => 1, 'first_folio' => 1,
+            'opened_on' => '2025-01-01', 'opening_term' => 'Livro de históricos técnicos para teste.',
+        ]);
+        $parameters = ['enrollment' => $s['enrollment'], 'course_id' => $s['course']->id];
+        $url = route('technical-credentials.history.prepare', $parameters);
+
+        $this->actingAs($s['user'])->from($url)->post(route('technical-credentials.history.register', $parameters), [
+            'registry_book_id' => $historyBook->id,
+            'issuance_token' => (string) Str::uuid(),
+            'signature_mode' => 'physical',
+        ])->assertSessionHasErrors('document');
+
+        $this->get($url)->assertOk()
+            ->assertSee('Emissão do histórico técnico bloqueada')
+            ->assertSee('Introdução à Marcenaria')
+            ->assertSee('Desenho Técnico I: média inferior a seis.')
+            ->assertSee('Dados oficiais pendentes: naturalidade.')
+            ->assertDontSee('Confira a conclusão dos módulos, a identificação do estudante e os dados oficiais do curso.');
+        $this->assertDatabaseCount('issued_documents', 0);
+        $this->assertDatabaseCount('credential_registrations', 0);
+    }
+
     public function test_certificate_preview_is_unlimited_before_completion_or_approval_without_registering_an_issuance(): void
     {
         $s = $this->scenario();

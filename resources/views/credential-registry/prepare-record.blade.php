@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@section('operation-alert-title', $operationAlertTitle ?? __('navigation.validation_failed'))
 @section('title', $title)
 @section('page-title', $title)
 @section('content')

@@ -312,6 +312,7 @@ class TechnicalCredentialController extends Controller
             return view('credential-registry.prepare-record', [
                 'school' => $school, 'title' => $title, 'context' => $enrollment->student->full_name,
                 'notice' => 'Esta via acompanha o diploma ou o certificado técnico. O perfil profissional e a prática são reutilizados do cadastro do curso aprovado.',
+                'operationAlertTitle' => 'Emissão do histórico técnico bloqueada',
                 'action' => route('technical-credentials.history.register', $parameters),
                 'preview' => route('technical-credentials.history.prepare', $parameters + ['preview' => 1]),
                 'referenceUrl' => route('technical-programs.edit', $program),
@@ -327,10 +328,23 @@ class TechnicalCredentialController extends Controller
             throw ValidationException::withMessages(['document' => 'Preencha o perfil profissional e a prática ou estágio no cadastro do curso aprovado antes de registrar o histórico.']);
         }
         $module = $data['module_key'] ?? null;
-        $eligible = $module ? $modules[$module]['eligible'] && filled($modules[$module]['qualification'])
-            : $modules->isNotEmpty() && $modules->every(fn ($item) => $item['eligible']);
-        if (! $eligible || $this->readiness($enrollment, $course)) {
-            throw ValidationException::withMessages(['document' => 'Confira a conclusão dos módulos, a identificação do estudante e os dados oficiais do curso.']);
+        $blockers = [];
+        $modulesToCheck = $module ? $modules->only([$module]) : $modules;
+        foreach ($modulesToCheck as $item) {
+            $issues = $item['issues'];
+            if ($module && blank($item['qualification'])) {
+                $issues[] = 'qualificação não cadastrada.';
+            }
+            if (! $item['eligible'] || ($module && blank($item['qualification']))) {
+                $blockers[] = $item['name'].': '.implode(' ', array_unique($issues ?: ['módulo não concluído.']));
+            }
+        }
+        $missing = $this->readiness($enrollment, $course);
+        if ($missing !== []) {
+            $blockers[] = 'Dados oficiais pendentes: '.implode(', ', array_unique($missing)).'.';
+        }
+        if ($blockers !== []) {
+            throw ValidationException::withMessages(['document' => 'Histórico não registrado. '.implode(' ', $blockers)]);
         }
         if ($message = OfficialDocumentCompliance::historyIdentityMessage($enrollment->student)
             ?? $this->offeringAuthorizationMessage($enrollment, $course, app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course))) {
