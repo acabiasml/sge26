@@ -1,0 +1,162 @@
+<?php
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$config = json_decode(file_get_contents('scripts/history-query.json'), true, flags: JSON_THROW_ON_ERROR);
+$schoolNameKey = Illuminate\Support\Str::of($config['school_name'])->ascii()->lower()
+    ->replaceMatches('/[^a-z0-9]+/', ' ')->squish()->value();
+$targetClassKey = $config['class_grade'].strtolower($config['class_section']);
+
+$classKey = static function (string $name): string {
+    $key = Illuminate\Support\Str::of($name)->ascii()->lower()->replaceMatches('/[^a-z0-9]+/', '')->value();
+
+    return preg_replace('/^([1-9])(?:o?(?:ano|serie)|o)?([a-z])$/', '$1$2', $key);
+};
+
+Illuminate\Support\Facades\DB::statement('SET TRANSACTION READ ONLY');
+Illuminate\Support\Facades\DB::beginTransaction();
+try {
+    $schools = App\Models\School::query()->where('name', 'like', '%Laura%')->get(['id', 'name'])
+        ->filter(function ($school) use ($schoolNameKey): bool {
+            $schoolKey = Illuminate\Support\Str::of($school->name)->ascii()->lower()
+                ->replaceMatches('/[^a-z0-9]+/', ' ')->squish()->value();
+
+            return str_contains($schoolKey, $schoolNameKey);
+        });
+    if ($schools->count() !== 1) {
+        echo json_encode(['as_of' => now()->toIso8601String(), 'matched_schools' => $schools->count()], JSON_THROW_ON_ERROR);
+        return;
+    }
+
+    $years = App\Models\AcademicYear::query()
+        ->where('school_id', $schools->first()->id)
+        ->where('legacy_source', $config['school_source'])
+        ->where('reference_year', $config['reference_year'])
+        ->with('periods')
+        ->get();
+    $classes = App\Models\SchoolClass::query()
+        ->whereIn('academic_year_id', $years->pluck('id'))
+        ->with(['academicYear.school', 'academicYear.periods', 'courses.components'])
+        ->get()
+        ->filter(fn ($class) => $classKey($class->name) === $targetClassKey)
+        ->values();
+
+    if ($classes->count() !== 1) {
+        echo json_encode([
+            'as_of' => now()->toIso8601String(),
+            'matched_schools' => 1,
+            'matched_years' => $years->count(),
+            'matched_classes' => $classes->count(),
+        ], JSON_THROW_ON_ERROR);
+        return;
+    }
+
+    $class = $classes->first();
+    $period = $class->academicYear->periods->firstWhere('position', $config['period_position']);
+    $enrollments = App\Models\StudentEnrollment::query()
+        ->where('school_class_id', $class->id)
+        ->with(['student:id,full_name', 'courses.components'])
+        ->orderBy('id')
+        ->get();
+
+    $students = collect($config['first_name_sha256'])->map(function (string $targetHash, int $index) use ($config, $enrollments) {
+        $matches = $enrollments->filter(function ($enrollment) use ($config, $targetHash): bool {
+            $name = Illuminate\Support\Str::ascii(Illuminate\Support\Str::lower(trim($enrollment->student?->full_name ?? '')));
+            $firstName = preg_split('/[^a-z0-9]+/', $name, -1, PREG_SPLIT_NO_EMPTY)[0] ?? '';
+
+            return $firstName !== '' && hash_equals($targetHash, hash('sha256', $config['name_salt'].'/'.$firstName));
+        });
+        $people = $matches->unique('person_id');
+
+        if ($people->count() !== 1) {
+            return ['target_index' => $index + 1, 'matched_people' => $people->count()];
+        }
+
+        $personId = $people->first()->person_id;
+        $selectedEnrollments = $matches->where('person_id', $personId)->values();
+
+        return [
+            'target_index' => $index + 1,
+            'matched_people' => 1,
+            'full_name' => $people->first()->student?->full_name,
+            'enrollments' => $selectedEnrollments->map(function ($enrollment) {
+                $report = app(App\Support\StudentReportCardBuilder::class)->build($enrollment);
+                $calculator = app(App\Support\StudentFinalResultCalculator::class);
+                $calculated = $enrollment->isActive()
+                    ? $calculator->calculateFromReport($report)
+                    : $calculator->calculate($enrollment);
+
+                return [
+                    'enrollment' => $enrollment->only(['id', 'person_id', 'school_class_id', 'status', 'transferred_at', 'final_result_status', 'final_result_calculated_at']),
+                    'current_report_card_label' => $calculator->reportCardLabel($report, now()->toDateString()),
+                    'calculated_final_result' => [
+                        'status' => $calculated['status'],
+                        'reason' => $calculated['details']['reason'] ?? null,
+                        'pending_components' => $calculated['details']['pending_components'] ?? [],
+                        'failed_components' => $calculated['details']['failed_components'] ?? [],
+                        'missing_attendance' => $calculated['details']['missing_attendance'] ?? null,
+                        'dependency_component_limit' => $calculated['details']['dependency_component_limit'] ?? null,
+                    ],
+                    'criteria' => [
+                        'passing_points' => $report['passingPoints'],
+                        'minimum_attendance' => $report['minimumAttendance'],
+                        'annual_attendance_percentage' => $report['annualAttendance']['percentage'] ?? null,
+                    ],
+                    'annual_components' => $report['annualComponents']
+                        ->reject(fn (array $item) => $item['component']->isReligiousEducation())
+                        ->map(fn (array $item) => [
+                            'name' => $item['component']->name,
+                            'complete_periods' => $item['complete_periods'],
+                            'total_periods' => $item['total_periods'],
+                            'points' => $item['points'],
+                        ])->values(),
+                    'period_completeness' => $report['periodReports']->map(fn (array $periodReport) => [
+                        'period' => $periodReport['period']->name,
+                        'components' => $periodReport['components']->map(fn (array $item) => [
+                            'name' => $item['component']->name,
+                            'complete' => $item['average']['complete'] ?? false,
+                            'completed_assessments' => $item['average']['completed_assessments'] ?? 0,
+                            'total_assessments' => $item['average']['total_assessments'] ?? 0,
+                        ])->values(),
+                    ])->values(),
+                ];
+            }),
+        ];
+    });
+
+    $diaryStatus = app(App\Support\DiaryPeriodStatus::class);
+    $diaryAssignments = $period
+        ? App\Models\SchoolClassComponent::query()
+            ->where('school_class_id', $class->id)
+            ->where('active', true)
+            ->with(['schoolClass.courses', 'schoolClass.startsPeriod', 'schoolClass.endsPeriod',
+                'component.course', 'component.startsPeriod', 'component.endsPeriod'])
+            ->get()
+            ->filter(fn ($assignment) => $diaryStatus->assignmentIsActiveInPeriod($assignment, $period)
+                && ($assignment->schoolClass?->courses->contains('id', $assignment->component?->course?->id) ?? false))
+            ->map(function ($assignment) use ($diaryStatus, $period): array {
+                $pending = $diaryStatus->pending($assignment, $period);
+
+                return [
+                    'component' => $assignment->component?->name,
+                    'is_pending' => $pending['is_pending'],
+                    'missing_grades' => $pending['missing_grades'],
+                    'attendance_without_content' => $pending['attendance_without_content'],
+                    'content_without_attendance' => $pending['content_without_attendance'],
+                ];
+            })->values()
+        : collect();
+
+    echo json_encode([
+        'as_of' => now()->toIso8601String(),
+        'school' => $class->academicYear->school->name,
+        'academic_year' => $class->academicYear->only(['id', 'reference_year', 'starts_at', 'ends_at', 'closed_at']),
+        'class' => $class->only(['id', 'name']),
+        'period' => $period?->only(['id', 'name', 'position', 'starts_at', 'ends_at']),
+        'students' => $students,
+        'diary_assignments' => $diaryAssignments,
+    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} finally {
+    Illuminate\Support\Facades\DB::rollBack();
+}

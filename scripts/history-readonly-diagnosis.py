@@ -68,6 +68,7 @@ def main():
                'student-workload': 'scripts/student-workload-query.php.stub',
                'transfer-certificate-preview': 'scripts/transfer-certificate-preview.php.stub',
                'student-transfer-grades': 'scripts/student-transfer-grades-query.php.stub',
+               'student-class-diagnostic': 'scripts/student-class-diagnostic-query.php.stub',
                'class-diary-reconciliation': 'scripts/class-diary-reconciliation-query.php.stub',
                'history-issuance': 'scripts/history-issuance-query.php.stub',
                'diary-batch': 'scripts/diary-batch-query.php.stub',
@@ -127,6 +128,17 @@ def main():
                     or not re.fullmatch(r'[a-z]{3,30}', selector['school'])):
                 raise ValueError('Seletores da consulta por nome e escola inválidos.')
         source = source.replace('__NAME_SELECTOR__', json.dumps(selector, separators=(',', ':')))
+    if scope == 'student-class-diagnostic':
+        name_hashes = query.get('first_name_sha256', [])
+        name_salt = query.get('name_salt')
+        if (query.get('school_source') != 'laura' or query.get('school_name') != 'Laura Vicuña'
+                or query.get('reference_year') != 2026 or query.get('class_grade') != 6
+                or query.get('class_section') != 'B' or query.get('period_position') != 4
+                or not isinstance(name_salt, str) or not re.fullmatch(r'[0-9a-f]{32}', name_salt)
+                or not isinstance(name_hashes, list) or len(name_hashes) != 2
+                or any(not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{64}', value) for value in name_hashes)
+                or len(set(name_hashes)) != 2):
+            raise ValueError('Seletores inválidos para o diagnóstico restrito do 6º B.')
     if scope == 'diary-workload-audit':
         if type(query.get('reference_year')) is not int or not 1900 <= query['reference_year'] <= 2100:
             raise ValueError('Ano inválido para auditoria das aulas previstas.')

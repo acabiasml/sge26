@@ -137,6 +137,14 @@ uma cópia da matrícula em memória. O relatório identifica explicitamente ess
 simulação e inclui separadamente a situação efetivamente lida do banco.
 Não registra nem desfaz uma transferência real.
 
+O escopo configurado `student-class-diagnostic` é restrito a duas buscas por
+primeiro nome, na escola Laura Vicuña, turma 6º B de 2026 e IV Bimestre. Os
+primeiros nomes são guardados no checkout apenas como hashes com sal; se uma
+busca não retornar exatamente uma pessoa, nenhum dado da matrícula é incluído
+para aquele seletor. O relatório criptografado contém somente situação da
+matrícula, completude por componente/período, critérios do resultado final e
+pendências agregadas do diário. A consulta é somente leitura e não gera PDFs.
+
 ## Reconciliação de uma turma a partir dos diários originais
 
 O escopo `class-diary-reconciliation` seleciona a turma por `person_id` e
