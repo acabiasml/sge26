@@ -349,10 +349,15 @@ class TechnicalCredentialsTest extends TestCase
     public function test_technical_course_history_preview_returns_a_pdf_without_registering_a_document(): void
     {
         $s = $this->scenario();
+        $s['assessments'][0]->results()->update(['score' => 7.5]);
         $s['program']->update([
             'professional_profile' => 'Profissional capaz de planejar, projetar e desenvolver produtos de mobiliário, interpretar desenhos técnicos, selecionar matérias-primas e tecnologias, operar equipamentos e acompanhar processos de fabricação. Atua no controle de qualidade, na organização da produção e na gestão de equipes, observando normas técnicas, legislação aplicável, saúde e segurança do trabalho e princípios de sustentabilidade. Pode empreender e atuar em indústrias moveleiras, escritórios de projetos, marcenarias e serviços de consultoria.',
             'professional_practice' => 'Não se aplica.',
         ]);
+        $previewViewData = null;
+        view()->composer('reports.technical-course-history', function ($view) use (&$previewViewData): void {
+            $previewViewData = $view->getData();
+        });
         $response = $this->actingAs($s['user'])->get(route('technical-credentials.history.prepare', [
             'enrollment' => $s['enrollment'], 'course_id' => $s['course']->id, 'preview' => 1,
         ]));
@@ -360,6 +365,10 @@ class TechnicalCredentialsTest extends TestCase
         $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $response->getContent());
         $this->assertSame(1, preg_match_all('/\/Type\s*\/Page\b/', $response->getContent()));
+        $this->assertIsArray($previewViewData);
+        $html = view('reports.technical-course-history', $previewViewData)->render();
+        $this->assertStringContainsString('>7,5</td>', $html);
+        $this->assertStringContainsString('>8,0</td>', $html);
         $this->assertDatabaseMissing('issued_documents', ['type' => 'student-academic-history']);
         $this->assertDatabaseCount('credential_registrations', 0);
     }

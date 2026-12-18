@@ -11,7 +11,8 @@
         .meta-table td { border: .45px solid #d8ccc4; padding: 0 3px; vertical-align: top; }
         .section-title { color: #6f3a29; font-size: 11px; font-weight: 600; margin: 1px 0 0; text-transform: uppercase; page-break-after: avoid; }
         .course-rows { margin: 0 0 2px; table-layout: fixed; }
-        .course-rows th, .course-rows td { border: .55px solid #111; padding: 0 3px; vertical-align: middle; white-space: nowrap; }
+        .course-rows th, .course-rows td { border: .55px solid #111; padding: 0 3px; vertical-align: middle; }
+        .course-rows thead th, .course-rows td.number { white-space: nowrap; }
         .course-rows thead th { background: #f1ede9; font-size: 11px; text-transform: uppercase; }
         .course-rows .module-title { background: #f5f2ef; font-weight: 600; }
         .number, .center { text-align: center; }
@@ -45,8 +46,12 @@
 
 <div class="section-title">{{ __('Componentes curriculares') }}</div>
 <table class="course-rows">
-    <colgroup><col style="width: 64%"><col style="width: 11%"><col style="width: 11%"><col style="width: 14%"></colgroup>
-    <thead><tr><th>{{ __('Componente curricular') }}</th><th>{{ __('Carga (h)') }}</th><th>{{ __('Nota') }}</th><th>{{ __('Freq. (%)') }}</th></tr></thead>
+    <thead><tr>
+        <th style="width: 72%">{{ __('Componente curricular') }}</th>
+        <th style="width: 8%">{{ __('Carga (h)') }}</th>
+        <th style="width: 8%">{{ __('Nota') }}</th>
+        <th style="width: 12%">{{ __('Freq. (%)') }}</th>
+    </tr></thead>
     <tbody>
     @foreach($modules as $module)
         <tr><td colspan="4" class="module-title">{{ $module['name'] }} @if($module['qualification']) · {{ $module['qualification'] }} @endif</td></tr>
@@ -54,7 +59,7 @@
             <tr>
                 <td>{{ $component['name'] }}</td>
                 <td class="number">{{ $component['hours'] }}</td>
-                <td class="number">{{ $component['final_average'] ?? '—' }}</td>
+                <td class="number">{{ isset($component['final_average']) ? number_format((float) $component['final_average'], 1, ',', '.') : '—' }}</td>
                 <td class="number">{{ $component['attendance_percentage'] ?? '—' }}</td>
             </tr>
         @endforeach
