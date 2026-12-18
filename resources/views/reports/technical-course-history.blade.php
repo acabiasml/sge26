@@ -4,14 +4,14 @@
     <meta charset="utf-8">
     <style>
         @page { size: A4 portrait; margin: 140px 18px 126px; }
-        body { font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; color: #111; font-size: 11px; line-height: 1.06; }
+        body { font-family: 'Atkinson Hyperlegible Next', DejaVu Sans, sans-serif; color: #111; font-size: 11px; line-height: 1; }
         @include('reports.partials.letterhead-styles')
         .meta-table, .course-rows { border-collapse: collapse; width: 100%; }
-        .meta-table { margin-bottom: 4px; }
-        .meta-table td { border: .45px solid #d8ccc4; padding: 1px 3px; vertical-align: top; }
-        .section-title { color: #6f3a29; font-size: 11px; font-weight: 600; margin: 3px 0 1px; text-transform: uppercase; page-break-after: avoid; }
-        .course-rows { margin: 0 0 4px; table-layout: fixed; }
-        .course-rows th, .course-rows td { border: .55px solid #111; padding: 1px 3px; vertical-align: middle; }
+        .meta-table { margin-bottom: 2px; }
+        .meta-table td { border: .45px solid #d8ccc4; padding: 0 3px; vertical-align: top; }
+        .section-title { color: #6f3a29; font-size: 11px; font-weight: 600; margin: 1px 0 0; text-transform: uppercase; page-break-after: avoid; }
+        .course-rows { margin: 0 0 2px; table-layout: fixed; }
+        .course-rows th, .course-rows td { border: .55px solid #111; padding: 0 3px; vertical-align: middle; }
         .course-rows thead th { background: #f1ede9; font-size: 11px; text-transform: uppercase; }
         .course-rows .module-title { background: #f5f2ef; font-weight: 600; }
         .number, .center { text-align: center; }
@@ -20,7 +20,7 @@
         .technical-profile-text { white-space: pre-line; }
         .technical-history-closing { page-break-inside: avoid; }
         .signatures { border-collapse: collapse; margin-top: 6px; page-break-inside: avoid; width: 100%; table-layout: fixed; }
-        .signatures td { border: 0; padding-top: 36px; text-align: center; width: 50%; }
+        .signatures td { border: 0; padding-top: 18px; text-align: center; width: 50%; }
         .signature-line { border-top: .6px solid #111; display: block; margin: 0 14px; padding-top: 6px; }
         .signature-name { display: block; font-weight: 600; }
         .signature-role { display: block; margin-top: 2px; }
@@ -45,7 +45,7 @@
 
 <div class="section-title">{{ __('Componentes curriculares') }}</div>
 <table class="course-rows">
-    <colgroup><col style="width: 52%"><col style="width: 16%"><col style="width: 16%"><col style="width: 16%"></colgroup>
+    <colgroup><col style="width: 58%"><col style="width: 14%"><col style="width: 14%"><col style="width: 14%"></colgroup>
     <thead><tr><th>{{ __('Componente curricular') }}</th><th>{{ __('Carga (h)') }}</th><th>{{ __('Nota') }}</th><th>{{ __('Frequência (%)') }}</th></tr></thead>
     <tbody>
     @foreach($modules as $module)

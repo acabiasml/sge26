@@ -349,12 +349,17 @@ class TechnicalCredentialsTest extends TestCase
     public function test_technical_course_history_preview_returns_a_pdf_without_registering_a_document(): void
     {
         $s = $this->scenario();
+        $s['program']->update([
+            'professional_profile' => 'Planeja e desenvolve projetos de móveis, seleciona materiais e tecnologias, interpreta desenhos técnicos e acompanha processos de fabricação, observando normas técnicas, segurança do trabalho e sustentabilidade.',
+            'professional_practice' => 'A prática profissional e o estágio supervisionado integram os conhecimentos do curso em contextos reais de trabalho, com atividades de projeto, produção, controle de qualidade e observância das normas de saúde, segurança e meio ambiente.',
+        ]);
         $response = $this->actingAs($s['user'])->get(route('technical-credentials.history.prepare', [
             'enrollment' => $s['enrollment'], 'course_id' => $s['course']->id, 'preview' => 1,
         ]));
 
         $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertSame(1, preg_match_all('/\/Type\s*\/Page\b/', $response->getContent()));
         $this->assertDatabaseMissing('issued_documents', ['type' => 'student-academic-history']);
         $this->assertDatabaseCount('credential_registrations', 0);
     }
