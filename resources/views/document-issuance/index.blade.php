@@ -13,9 +13,8 @@
 
 @section('content')
 @if(auth()->user()->canManagePeople())
-    <div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
+    <div class="mb-3">
         <a href="{{ route('courses.index') }}">Cursos: cadastros de cursos livres e técnicos</a>
-        <a class="btn btn-outline-primary my-1" href="{{ route('technical-class.index') }}"><i class="fas fa-users mr-1" aria-hidden="true"></i> Históricos e diplomas por turma</a>
     </div>
 @endif
 
@@ -135,6 +134,7 @@
                     <div id="target-results" class="sge-target-results" role="region" aria-label="{{ __('Resultados da busca') }}"></div>
                     <button type="button" id="target-more" class="btn btn-outline-primary mt-3" hidden>{{ __('Carregar mais pessoas') }}</button>
 
+                    <input type="hidden" name="technical_course_id" id="technical-course-id" disabled>
                     <input type="hidden" name="target_id" id="target-id" value="{{ old('target_id') }}" required>
                     <input type="hidden" name="history_person_id" id="history-person-id" value="{{ old('history_person_id') }}" disabled>
                     <input type="hidden" name="history_stage" id="history-stage" disabled>
@@ -349,6 +349,8 @@
             const moreButton = document.getElementById('target-more');
             const receiptSchool = document.getElementById('receipt-school');
             const targetId = document.getElementById('target-id');
+            const technicalCourseId = document.getElementById('technical-course-id');
+            const isTechnicalClass = () => typeSelect.value === 'technical-class-credentials';
             const historyPersonId = document.getElementById('history-person-id');
             const historyStage = document.getElementById('history-stage');
             const missingCpfConfirmation = document.getElementById('confirm-missing-student-cpf');
@@ -396,7 +398,7 @@
             const syncSignatureOptions = () => {
                 const kind = targetKind();
                 const isPdf = kind !== 'listing' || targetId.value === '1';
-                const canChooseSignature = Boolean(typeSelect.value) && isPdf
+                const canChooseSignature = Boolean(typeSelect.value) && isPdf && !isTechnicalClass()
                     && !['history', 'technical_enrollment', 'free_offering'].includes(kind)
                     && !['official-editor', 'class-final-results', 'transfer-certificate', 'high-school-completion-certificate', 'completion-attestation'].includes(typeSelect.value);
                 document.getElementById('signature-options').hidden = !canChooseSignature;
@@ -407,6 +409,8 @@
 
             const resetTarget = (message = @js(__('Use a busca para localizar o registro correto.'))) => {
                 targetId.value = '';
+                technicalCourseId.value = '';
+                technicalCourseId.disabled = true;
                 historyPersonId.value = '';
                 historyPersonId.disabled = true;
                 historyStage.value = '';
@@ -478,11 +482,35 @@
                 const kind = targetKind();
                 const hasType = Boolean(option?.value && kind);
                 const isAttestation = typeSelect.value === 'completion-attestation';
-                document.getElementById('issue-document-title').textContent = isAttestation ? @js(__('Atestado de conclusão')) : @js(__('Documento oficial em PDF'));
-                document.getElementById('issue-document-help').textContent = isAttestation
-                    ? @js(__('Na próxima tela, informe a escola, a etapa e o ano de conclusão.'))
-                    : @js(__('O documento será aberto no visualizador do navegador para conferência, impressão ou download.'));
-                issueButton.querySelector('span').textContent = isAttestation ? @js(__('Preparar atestado')) : @js(__('Visualizar documento'));
+                const action = isTechnicalClass() ? {
+                    title: @js(__('Emissão por turma')),
+                    help: @js(__('Confira as pendências antes de registrar os documentos.')),
+                    label: @js(__('Abrir conferência')),
+                    icon: 'fa-users',
+                } : {
+                    title: isAttestation ? @js(__('Atestado de conclusão')) : @js(__('Documento oficial em PDF')),
+                    help: isAttestation
+                        ? @js(__('Na próxima tela, informe a escola, a etapa e o ano de conclusão.'))
+                        : @js(__('O documento será aberto no visualizador do navegador para conferência, impressão ou download.')),
+                    label: isAttestation ? @js(__('Preparar atestado')) : @js(__('Visualizar documento')),
+                    icon: 'fa-file-pdf',
+                };
+                document.getElementById('issue-document-title').textContent = action.title;
+                document.getElementById('issue-document-help').textContent = action.help;
+                form.dataset.noLoading = String(isTechnicalClass());
+                // O indicador de download substitui temporariamente o conteúdo do botão.
+                const content = issueButton.cloneNode(false);
+                const icon = document.createElement('i');
+                icon.className = 'fas ' + action.icon;
+                icon.setAttribute('aria-hidden', 'true');
+                const label = document.createElement('span');
+                label.textContent = action.label;
+                content.append(icon, ' ', label);
+                if (form.dataset.processing === 'true') {
+                    issueButton.dataset.originalHtml = content.innerHTML;
+                } else {
+                    issueButton.replaceChildren(...content.childNodes);
+                }
 
                 typeLabel.textContent = option?.text.trim() || typeSelect.options[0].text.trim();
                 typeChoices.querySelectorAll('button').forEach((button) => {
@@ -498,7 +526,9 @@
                 schoolFilter.value = '';
                 yearFilter.value = '';
 
-                const copy = targetCopy[kind] || [@js(__('Localize o registro')), @js(__('Digite para buscar'))];
+                const copy = isTechnicalClass()
+                    ? [@js(__('Localize a turma técnica')), @js(__('Nome do curso ou da turma'))]
+                    : targetCopy[kind] || [@js(__('Localize o registro')), @js(__('Digite para buscar'))];
                 targetHeading.textContent = copy[0];
                 queryLabel.textContent = copy[1];
                 queryInput.placeholder = hasType ? copy[1] : '';
@@ -524,6 +554,8 @@
 
             const selectResult = (target) => {
                 targetId.value = target.id;
+                technicalCourseId.value = target.technical_course_id || '';
+                technicalCourseId.disabled = !target.technical_course_id;
                 historyPersonId.value = target.history_person_id || '';
                 historyPersonId.disabled = !target.history_person_id;
                 historyStage.value = target.history_stage || '';
@@ -721,8 +753,9 @@
 
             typeSelect.addEventListener('change', () => {
                 searchController?.abort();
+                if (isTechnicalClass()) queryInput.value = '';
                 updateType();
-                if (typeSelect.value === 'class-approval-overview') searchTargets(false, false);
+                if (typeSelect.value === 'class-approval-overview' || isTechnicalClass()) searchTargets(false, false);
                 if (['direct', 'listing', 'own_enrollment'].includes(targetKind())) searchTargets();
             });
             attendanceScopeOptions.querySelectorAll('input[name="attendance_scope"]').forEach((input) => {
@@ -762,7 +795,7 @@
             });
 
             updateType();
-            if (typeSelect.value === 'class-approval-overview') searchTargets(false, false);
+            if (typeSelect.value === 'class-approval-overview' || isTechnicalClass()) searchTargets(false, false);
         })();
     </script>
 @endpush

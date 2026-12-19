@@ -684,16 +684,44 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertDatabaseCount('issued_documents', 0);
     }
 
+    public function test_technical_class_uses_the_central_class_picker_and_checks_the_course_and_school(): void
+    {
+        $s = $this->scenario();
+        $url = route('technical-class.show', [$s['class'], $s['course']]);
+        $foreign = $this->manager(School::create(['name' => 'Outra escola']));
+        $this->actingAs($foreign);
+        $type = ['type' => 'technical-class-credentials'];
+        $target = $type + ['target_id' => $s['class']->id, 'technical_course_id' => $s['course']->id];
+        $this->getJson(route('document-issuance.targets', $type))->assertOk()->assertJsonCount(0, 'targets');
+        $this->get(route('document-issuance.issue', $target))->assertNotFound();
+        $central = route('document-issuance.index', $type);
+        $this->actingAs($s['user'])->get(route('technical-class.index'))->assertRedirect($central);
+        $page = $this->get($central)->assertOk()->assertSee('Históricos e diplomas por turma')
+            ->assertDontSee(route('technical-class.index'), false);
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$page->getContent());
+        $xpath = new \DOMXPath($dom);
+        $this->assertSame(1, $xpath->query('//optgroup[@label="Turma e diário"]/option[@value="technical-class-credentials" and @data-target-kind="class" and @selected]')->length);
+        $s['class']->update(['name' => 'Turma A']);
+        $s['year']->classes()->create(['name' => 'Turma regular', 'active' => true]);
+        $this->getJson(route('document-issuance.targets', $type))->assertOk()->assertJsonCount(1, 'targets')
+            ->assertJsonPath('targets.0.id', $s['class']->id)->assertJsonPath('targets.0.technical_course_id', $s['course']->id);
+        $this->getJson(route('document-issuance.targets', $type + ['q' => 'Móveis', 'reference_year' => 2025, 'school_id' => $s['school']->id]))
+            ->assertOk()->assertJsonPath('targets.0.title', 'Técnico em Móveis · Turma A');
+        $this->getJson(route('document-issuance.targets', $type + ['reference_year' => 2024]))->assertOk()->assertJsonCount(0, 'targets');
+        $this->get(route('document-issuance.issue', array_replace($target, ['technical_course_id' => 9999])))->assertNotFound();
+        $this->get(route('document-issuance.issue', $target))->assertRedirect($url);
+        $this->assertDatabaseCount('issued_documents', 0);
+    }
+
     public function test_technical_class_checks_permissions_and_shows_the_whole_checklist_without_issuing(): void
     {
         $s = $this->scenario();
         $url = route('technical-class.show', [$s['class'], $s['course']]);
         $foreign = $this->manager(School::create(['name' => 'Outra escola']));
         $this->actingAs($foreign)->get($url)->assertForbidden();
-        $this->get(route('technical-class.index'))->assertDontSee($s['course']->name);
         $this->postJson(route('technical-class.issue', [$s['class'], $s['course'], $s['enrollment'], 'history']))->assertForbidden();
-        $this->actingAs($s['user'])->get(route('document-issuance.index'))->assertSee('Históricos e diplomas por turma');
-        $this->get(route('technical-class.index'))->assertOk()->assertSee($url);
+        $this->actingAs($s['user']);
         $this->get($url)->assertOk()->assertSee('Título eleitoral')->assertSee('Conclusão do Ensino Médio')->assertSee('Lista para a secretaria');
         $this->get($url.'?etapa=lista')->assertOk()->assertSee($s['student']->full_name)->assertSee('Título eleitoral')
             ->assertDontSee($s['student']->cpf)->assertSee('perfil profissional');

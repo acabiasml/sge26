@@ -18,17 +18,9 @@ class TechnicalClassController extends Controller
 
     public function index(Request $request)
     {
-        $user = $request->user();
-        abort_unless($user->canManagePeople(), 403);
-        $courses = AcademicCourse::where('stage', AcademicCourse::STAGE_TECHNICAL)
-            ->whereHas('technicalProgram')->whereHas('classes')
-            ->when(! $user->isAdministrator(), fn ($q) => $q->whereHas('academicYear',
-                fn ($years) => $years->whereIn('school_id', $user->visibleSchoolIds())))
-            ->with('academicYear.school', 'technicalProgram', 'classes')->latest('id')->get()
-            ->filter(fn ($course) => $user->canManageSchool($course->academicYear->school_id)
-                && $course->technicalProgram->school_id === $course->academicYear->school_id);
+        abort_unless($request->user()->canManagePeople(), 403);
 
-        return view('technical-credentials.classes', compact('courses'));
+        return redirect()->route('document-issuance.index', ['type' => 'technical-class-credentials']);
     }
 
     public function show(Request $request, SchoolClass $class, AcademicCourse $course)

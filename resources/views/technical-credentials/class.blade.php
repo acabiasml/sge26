@@ -2,7 +2,7 @@
 @section('title', 'Emissão por turma')
 @section('page-title', $course->name.' · '.$class->name)
 @section('page-actions')
-    <a href="{{ route('technical-class.index') }}" class="btn btn-sm btn-outline-primary sge-icon-action" aria-label="Trocar turma" title="Trocar turma"><i class="fas fa-exchange-alt" aria-hidden="true"></i></a>
+    <a href="{{ route('document-issuance.index', ['type' => 'technical-class-credentials']) }}" class="btn btn-sm btn-outline-primary sge-icon-action" aria-label="Trocar turma" title="Trocar turma"><i class="fas fa-exchange-alt" aria-hidden="true"></i></a>
 @endsection
 @push('styles')
 <style>

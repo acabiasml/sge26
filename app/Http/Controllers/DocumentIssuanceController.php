@@ -196,6 +196,13 @@ class DocumentIssuanceController extends Controller
             'target' => 'history',
             'icon' => 'fa-history',
         ],
+        'technical-class-credentials' => [
+            'group' => 'Turma e diário',
+            'label' => 'Históricos e diplomas por turma',
+            'description' => 'Escolha uma turma técnica para conferir pendências, registrar históricos e imprimir diplomas.',
+            'target' => 'class',
+            'icon' => 'fa-graduation-cap',
+        ],
         'class-schedule' => [
             'group' => 'Turma e diário',
             'label' => 'Horário da turma',
@@ -406,6 +413,7 @@ class DocumentIssuanceController extends Controller
         $data = $request->validate([
             'type' => ['required', Rule::in(array_keys($types))],
             'target_id' => ['required', 'integer'],
+            'technical_course_id' => ['required_if:type,technical-class-credentials', 'integer', 'min:1'],
             'history_person_id' => ['nullable', 'integer', 'min:1'],
             'history_stage' => ['nullable', Rule::in([AcademicCourse::STAGE_ELEMENTARY, AcademicCourse::STAGE_HIGH_SCHOOL])],
             'score_view' => ['nullable', Rule::in(['numeros', 'conceitos'])],
@@ -898,12 +906,46 @@ class DocumentIssuanceController extends Controller
         return $histories->concat($students)->sortBy('title', SORT_NATURAL | SORT_FLAG_CASE)->take(40)->values();
     }
 
+    /** @param list<int> $schoolIds */
+    private function technicalClasses(array $schoolIds): Builder
+    {
+        // Uma turma pode ter mais de uma matriz técnica, inclusive em anos já encerrados.
+        return SchoolClass::query()
+            ->join('academic_course_school_class as link', 'link.school_class_id', '=', 'school_classes.id')
+            ->join('academic_courses as course', 'course.id', '=', 'link.academic_course_id')
+            ->join('academic_years as year', 'year.id', '=', 'school_classes.academic_year_id')
+            ->join('technical_programs as program', 'program.id', '=', 'course.technical_program_id')
+            ->where('course.stage', AcademicCourse::STAGE_TECHNICAL)
+            ->whereColumn('course.academic_year_id', 'year.id')
+            ->whereColumn('program.school_id', 'year.school_id')
+            ->whereIn('year.school_id', $schoolIds)
+            ->select('school_classes.*', 'course.id as technical_course_id', 'course.name as course_name');
+    }
+
     /**
      * @param  list<int>  $schoolIds
      * @return Collection<int, array<string, bool|int|string|null>>
      */
     private function classTargets(Request $request, array $schoolIds, string $term, string $type): Collection
     {
+        if ($type === 'technical-class-credentials') {
+            return $this->technicalClasses($schoolIds)
+                ->with('academicYear.school:id,name')
+                ->when($request->filled('school_id'), fn ($q) => $q->where('year.school_id', $request->integer('school_id')))
+                ->when($request->filled('reference_year'), fn ($q) => $q->where('year.reference_year', $request->integer('reference_year')))
+                ->when($request->filled('academic_year_id'), fn ($q) => $q->where('year.id', $request->integer('academic_year_id')))
+                ->when($request->filled('class_id'), fn ($q) => $q->whereKey($request->integer('class_id')))
+                ->when($term !== '', fn ($q) => $q->where(fn ($names) => $names
+                    ->where('school_classes.name', 'like', '%'.$term.'%')->orWhere('course.name', 'like', '%'.$term.'%')))
+                ->orderByDesc('year.reference_year')->orderBy('school_classes.name')->orderBy('course.name')
+                ->limit(40)->get()->map(fn (SchoolClass $class) => [
+                    'id' => $class->id, 'technical_course_id' => $class->technical_course_id,
+                    'title' => $class->course_name.' · '.$class->name,
+                    'subtitle' => $class->academicYear->school->name.' · '.$class->academicYear->referenceYearsLabel(),
+                    'enabled' => true,
+                ]);
+        }
+
         return SchoolClass::query()
             ->with([
                 'academicYear.school:id,name',
@@ -1203,6 +1245,13 @@ class DocumentIssuanceController extends Controller
     /** @param array<string, mixed> $data @param list<int> $schoolIds */
     private function issueClass(array $data, array $schoolIds, User $user): RedirectResponse
     {
+        if ($data['type'] === 'technical-class-credentials') {
+            $class = $this->technicalClasses($schoolIds)->whereKey($data['target_id'])
+                ->where('course.id', $data['technical_course_id'])->firstOrFail();
+
+            return redirect()->route('technical-class.show', [$class, $class->technical_course_id]);
+        }
+
         $class = SchoolClass::query()
             ->with(['academicYear', 'courses', 'enrollments.student.contacts'])
             ->whereKey($data['target_id'])
