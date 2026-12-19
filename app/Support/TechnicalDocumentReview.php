@@ -103,7 +103,7 @@ final class TechnicalDocumentReview
         if (blank($program->professional_practice)) {
             $missing[] = 'prática profissional ou estágio';
         }
-        $offer = app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course);
+        $offer = $state['offer_form'];
         $authorization = $this->offeringAuthorizationMessage($enrollment, $course, $offer);
         $staff = SchoolSignatureStaff::forSchool($course->academicYear->school);
         $signers = [];
@@ -136,7 +136,8 @@ final class TechnicalDocumentReview
             $diplomaIssues[] = $history ? 'Arquivar a via assinada.' : 'Histórico assinado pendente.';
         }
 
-        return ['secondary' => $secondary, 'checklist' => $checklist, 'diploma_issues' => $diplomaIssues] + compact('identity', 'missing', 'authorization', 'academic', 'signers', 'history', 'signed', 'diploma')
+        return ['offer_form' => $offer, 'verified_at_enrollment' => $state['verified_at_enrollment'],
+            'secondary' => $secondary, 'checklist' => $checklist, 'diploma_issues' => $diplomaIssues] + compact('identity', 'missing', 'authorization', 'academic', 'signers', 'history', 'signed', 'diploma')
             + ['reasons' => $state['reasons'], 'history_ready' => $ready && ! $history && ! $diploma,
                 'diploma_ready' => $ready && $state['final'] && ! $signers && $signed && ! $diploma];
     }

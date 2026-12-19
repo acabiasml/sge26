@@ -30,6 +30,7 @@
             <input class="form-control-file" type="file" id="credential-sistec-exception" name="sistec_exception" accept="application/pdf">
         </div>
         @foreach(['authorization_pdf' => __('Ato autorizativo publicado (PDF)'), 'high_school_certificate' => __('Certificado de conclusão do Ensino Médio (PDF)')] as $field => $label)
+            @continue($field === 'high_school_certificate' && $state['verified_at_enrollment'])
             <div class="form-group">
                 <label for="credential-{{ $field }}">{{ $label }}</label>
                 <input class="form-control-file" id="credential-{{ $field }}" name="{{ $field }}" type="file" accept="application/pdf" required>

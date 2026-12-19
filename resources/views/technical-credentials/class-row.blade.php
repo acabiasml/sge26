@@ -28,7 +28,9 @@
                     <label>Código SISTEC<input name="sistec_code" class="form-control" maxlength="100" required></label>
                     <label>Titulação<select name="title_gender" class="form-control" required><option value="">Selecione</option><option value="masculine">Técnico</option><option value="feminine">Técnica</option></select></label>
                     <label>Conferência SISTEC (PDF)<input name="sistec_proof" class="form-control-file" type="file" accept="application/pdf" required></label>
-                    <label>Certificado do Ensino Médio (PDF)<input name="high_school_certificate" class="form-control-file" type="file" accept="application/pdf" required></label>
+                    @unless($row['verified_at_enrollment'])
+                        <label>Certificado do Ensino Médio (PDF)<input name="high_school_certificate" class="form-control-file" type="file" accept="application/pdf" required></label>
+                    @endunless
                     @if($today >= '2027-02-01')
                         <label>Matrícula no SISTEC<input name="sistec_enrolled_on" class="form-control" type="date" max="{{ $today }}" required></label>
                         <label>Conclusão no SISTEC<input name="sistec_completed_on" class="form-control" type="date" max="{{ $today }}" required></label>
@@ -54,7 +56,11 @@
         </span>
     </div>
     @if($row['checklist'])<div>{{ implode(' · ', $row['checklist']) }}</div>@endif
-    @if($row['secondary']['date'] ?? null)
+    @if(!$row['offer_form'])
+        <a class="small" href="{{ route('technical-credentials.prepare', [$enrollment, 'course_id' => $course->id, 'kind' => 'diploma']) }}#offer-form">Definir a forma de oferta</a>
+    @elseif($row['verified_at_enrollment'])
+        <div class="small">Ensino Médio já conferido pela secretaria na matrícula subsequente.</div>
+    @elseif($row['secondary']['date'] ?? null)
         <div class="small">Ensino Médio · aprovação plena verificada · conclusão considerada em {{ \Carbon\Carbon::parse($row['secondary']['date'])->format('d/m/Y') }}</div>
     @endif
     @if(!$row['diploma'] && $row['diploma_issues'])<div class="small"><strong>Diploma</strong> · {{ implode(' ', $row['diploma_issues']) }}</div>@endif

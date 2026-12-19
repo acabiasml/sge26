@@ -25,12 +25,18 @@ p{margin:.5em 0}table{width:100%;border-collapse:collapse}th,td{text-align:left;
         <thead><tr><th style="width:32%">Estudante</th><th style="width:39%">Cadastro para o histórico</th><th>Conferência para o diploma</th></tr></thead>
         <tbody>
         @foreach($group as $row)
-            <tr><td>{{ $row['student']->full_name }} @unless($active)<br><strong>{{ $row['enrollment']->statusLabel() }}</strong>@endunless</td>
+            <tr><td>{{ $row['student']->full_name }}
+                @if($row['offer_form'] === 'concomitante')<br><small>Concomitante</small>
+                @elseif($row['verified_at_enrollment'])<br><small>Subsequente</small>
+                @elseif($row['offer_form'] === 'subsequente')<br><small>Subsequente sugerida · conferir matrícula</small>
+                @endif
+                @unless($active)<br><strong>{{ $row['enrollment']->statusLabel() }}</strong>@endunless</td>
                 <td>{{ implode(' · ', $row['checklist']) ?: 'Sem pendência cadastral' }}
                 @if($row['academic'])<br>Conferir {{ implode(' e ', array_keys($row['academic'])) }}.@endif</td>
                 <td>@if($row['diploma']) Registrado
                 @else
                     {{ implode(' · ', array_filter([
+                        $row['verified_at_enrollment'] ? 'Ensino Médio conferido na matrícula' : null,
                         ($row['secondary']['date'] ?? null) ? 'Médio por aprovação plena em '.\Carbon\Carbon::parse($row['secondary']['date'])->format('d/m/Y')
                             : (in_array('Conclusão do Ensino Médio ainda não cadastrada.', $row['reasons']) ? 'Conferir conclusão do Ensino Médio' : null),
                         ...$row['signers'], !$row['signed'] ? ($row['history'] ? 'Arquivar via assinada' : 'Falta histórico assinado') : null,
@@ -44,9 +50,9 @@ p{margin:.5em 0}table{width:100%;border-collapse:collapse}th,td{text-align:left;
 <h2>Roteiro da secretaria</h2>
 <p>Para identidade, confirme a CIN com o CPF cadastrado ou informe tipo e número de outro documento oficial com foto. Para o título eleitoral, registre o número ou o motivo da dispensa. Confira a forma de oferta no vínculo da matrícula e a autorização do curso.</p>
 @if($rows->contains(fn ($row) => !empty($row['secondary']['date'])))
-<p>Para a aprovação plena verificada no 3º ano, a data considerada nesta conferência fica 15 dias antes do fim do último período. O certificado do Ensino Médio continua obrigatório.</p>
+<p>Para a aprovação plena verificada no 3º ano, a data considerada nesta conferência fica 15 dias antes do fim do último período.</p>
 @endif
-<p>Registre o histórico do curso completo, recolha as assinaturas e arquive a via assinada. Para cada diploma, confira a conclusão do Ensino Médio, seu certificado em PDF, o código e o comprovante do SISTEC e a titulação. Separe o ato autorizativo publicado em PDF para a turma.</p>
+<p>Registre o histórico do curso completo, recolha as assinaturas e arquive a via assinada. Na oferta concomitante, confira a conclusão do Ensino Médio e anexe o certificado em PDF. Na subsequente, vale a conferência feita na matrícula. Para cada diploma, confira o código e o comprovante do SISTEC e a titulação. Separe o ato autorizativo publicado em PDF para a turma.</p>
 @if($today > $course->technicalProgram->authorization_ends_at?->toDateString())<p>Confira também o comprovante de continuidade dos estudos.</p>@endif
 <p><small>Uso interno. A lista reflete os dados do Beabá na data da consulta. Confirme os documentos já recebidos pela secretaria.</small></p>
 </body></html>

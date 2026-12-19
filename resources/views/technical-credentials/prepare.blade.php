@@ -20,11 +20,14 @@
 @if($kind==='certificate' && filled($module['qualification']))<br><a target="_blank" rel="noopener" href="{{ route('technical-credentials.preview',['enrollment'=>$enrollment->id,'course_id'=>$course->id,'kind'=>'certificate','module_key'=>$module['key']]) }}">Visualizar prévia deste certificado</a>@endif
 @if($module['issues'])<details><summary>Ver pendências do módulo</summary><ul>@foreach($module['issues'] as $index => $issue)<li>{{ $issue }} @if($action = ($moduleIssueActions[$module['key']][$index] ?? null))<a href="{{ $action['url'] }}">{{ $action['label'] }}</a>@endif</li>@endforeach</ul></details>@endif</div>@endforeach</div></div>
 @if($missing)<div class="alert alert-warning"><strong>Complete estes dados antes da emissão:</strong> {{ implode(', ',$missing) }}.</div>@endif
-@if($kind === 'diploma' && !empty($state['high_school_review']['date']))
+@if($kind === 'diploma' && $state['verified_at_enrollment'])
+    <p>Ensino Médio já conferido pela secretaria na matrícula subsequente.</p>
+@elseif($kind === 'diploma' && !empty($state['high_school_review']['date']))
     <p>Ensino Médio · aprovação plena verificada. Conclusão considerada em {{ \Carbon\Carbon::parse($state['high_school_review']['date'])->format('d/m/Y') }}. Anexe o certificado para registrar o diploma.</p>
 @endif
 @if($kind==='diploma' && !$state['final'])<div class="alert alert-info"><strong>AINDA NÃO FINALIZADO — prévia para acompanhamento.</strong><p>Resolva as pendências abaixo para liberar o diploma. A prévia estará identificada nas duas faces.</p><ul class="mb-0">
 @foreach($state['modules'] as $module)@if(!$module['eligible'])<li><strong>Módulo {{ $module['position'] }} — {{ $module['name'] }}:</strong><ul>@foreach($module['issues'] as $index => $issue)<li>{{ $issue }} @if($action = ($moduleIssueActions[$module['key']][$index] ?? null))<a href="{{ $action['url'] }}">{{ $action['label'] }}</a>@endif</li>@endforeach</ul></li>@endif @endforeach
+@if(!$offerForm)<li><a href="#offer-form">Definir a forma de oferta da matrícula</a></li>@endif
 @if(in_array('Conclusão do Ensino Médio ainda não cadastrada.', $state['reasons'], true))<li><strong>Conclusão do Ensino Médio ainda não cadastrada.</strong> <a href="{{ route('student-histories.student', $enrollment->student) }}">Abrir histórico escolar</a></li>@endif
 @if(!$state['modules'] && in_array('Há módulos ainda não concluídos.', $state['reasons'], true))<li><strong>Não há módulos técnicos cadastrados para conferir.</strong> <a href="{{ route('technical-programs.edit', $program) }}">Revisar módulos do curso</a></li>@endif
 </ul></div>@endif

@@ -138,7 +138,7 @@ class TechnicalCredentialController extends Controller
             'sistec_enrolled_on' => [Rule::requiredIf($kind === 'diploma' && $request->input('issued_date') >= self::SISTEC_MINIMUM_PERIOD_FROM), 'nullable', 'date_format:Y-m-d', 'before_or_equal:issued_date'],
             'sistec_completed_on' => ['required_with:sistec_enrolled_on', 'nullable', 'date_format:Y-m-d', 'after_or_equal:sistec_enrolled_on', 'before_or_equal:issued_date'],
             'sistec_proof' => ['required', 'file', 'mimes:pdf', 'max:20480'],
-            'high_school_certificate' => [Rule::requiredIf($kind === 'diploma'), 'nullable', 'file', 'mimes:pdf', 'max:20480'],
+            'high_school_certificate' => [Rule::requiredIf($kind === 'diploma' && ! $state['verified_at_enrollment']), 'nullable', 'file', 'mimes:pdf', 'max:20480'],
             'title_gender' => [Rule::requiredIf($kind === 'diploma'), 'nullable', Rule::in(['masculine', 'feminine'])],
             'observations' => ['nullable', 'string', 'max:500']];
         $rules['issued_place'] = ['required', 'string', 'max:150', 'not_regex:/[<>\r\n]/'];
@@ -179,8 +179,9 @@ class TechnicalCredentialController extends Controller
                 $request->validate(['sistec_exception' => ['required', 'file', 'mimes:pdf', 'max:20480']]);
                 $evidence['sistec_exception'] = $request->file('sistec_exception')->get();
             }
-            foreach (['authorization_pdf' => 'authorization_act', 'high_school_certificate' => 'high_school_certificate'] as $field => $label) {
-                $evidence[$label] = $request->file($field)->get();
+            $evidence['authorization_act'] = $request->file('authorization_pdf')->get();
+            if (! $state['verified_at_enrollment']) {
+                $evidence['high_school_certificate'] = $request->file('high_school_certificate')->get();
             }
         }
         if (filled($data['history_code'] ?? null)) {
@@ -227,7 +228,9 @@ class TechnicalCredentialController extends Controller
             'authorization_dates' => ['starts_at' => $program->authorization_starts_at?->toDateString(), 'ends_at' => $program->authorization_ends_at?->toDateString()],
             'registration' => collect($data)->except(['course_id', 'kind', 'module_key', 'registry_book_id', 'issuance_token',
                 'history_code', 'history_pdf', 'authorization_pdf', 'sistec_proof', 'high_school_certificate', 'evidence_reviewed', 'title_gender'])->all()];
-        if ($secondaryDate) {
+        if ($kind === 'diploma' && $state['verified_at_enrollment']) {
+            $payload['high_school_review'] = ['source' => 'matricula_subsequente'];
+        } elseif ($secondaryDate) {
             $payload['high_school_review'] = $state['high_school_review'];
         }
         $path = null;

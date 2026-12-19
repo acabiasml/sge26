@@ -153,6 +153,33 @@ class TechnicalCredentialsTest extends TestCase
         $this->get(route('student-histories.student', $s['student']))->assertOk();
     }
 
+    public function test_subsequent_verification_is_only_from_the_registered_offer_not_the_request(): void
+    {
+        $s = $this->scenario();
+        $this->completeHighSchool($s);
+        $fields = $this->diplomaFields($s, $this->diplomaBook($s)->id);
+        unset($fields['high_school_certificate']);
+        $fields['offer_form'] = 'subsequente';
+        $this->actingAs($s['user'])->post($this->storeUrl($s), $fields)->assertSessionHasErrors('high_school_certificate');
+        $this->assertDatabaseCount('issued_documents', 0);
+        $s['enrollment']->courses()->updateExistingPivot($s['course']->id, ['technical_offer_form' => 'subsequente']);
+        $this->get(route('technical-credentials.prepare', [$s['enrollment'], 'course_id' => $s['course']->id]))
+            ->assertOk()->assertSee('Ensino Médio já conferido')->assertDontSee('name="high_school_certificate"', false);
+    }
+
+    public function test_subsequent_verification_is_not_assumed_when_offer_is_unknown(): void
+    {
+        $s = $this->scenario();
+        $s['enrollment']->courses()->updateExistingPivot($s['course']->id, ['technical_offer_form' => null]);
+        $row = app(\App\Support\TechnicalDocumentReview::class)->inspect($s['enrollment']->fresh(), $s['course']);
+        $this->assertNull($row['offer_form']);
+        $this->assertFalse($row['verified_at_enrollment']);
+        $this->assertContains('Forma de oferta da matrícula', $row['checklist']);
+        $this->assertNotContains('Conclusão do Ensino Médio ainda não cadastrada.', $row['reasons']);
+        $this->assertFalse($row['history_ready']);
+        $this->assertFalse($row['diploma_ready']);
+    }
+
     public function test_final_diploma_requires_all_modules_and_high_school_completion_and_keeps_a_snapshot(): void
     {
         $s = $this->scenario();
@@ -693,7 +720,7 @@ class TechnicalCredentialsTest extends TestCase
         $s = $this->scenario();
         $s['student']->update(['school_voter_registration' => '123456789012']);
         $s['program']->update(['professional_profile' => 'Perfil técnico completo.', 'professional_practice' => 'Prática na oficina.']);
-        $this->completeHighSchool($s);
+        $s['enrollment']->courses()->updateExistingPivot($s['course']->id, ['technical_offer_form' => 'subsequente']);
         $registry = app(CredentialRegistry::class);
         $historyBook = $registry->open($s['user'], ['school_id' => $s['school']->id, 'kind' => 'history', 'identifier' => 'H/2026',
             'reference_year' => 2026, 'first_number' => 1, 'first_folio' => 1, 'opened_on' => '2026-01-01', 'opening_term' => 'Abertura do livro de teste.']);
@@ -713,13 +740,15 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertSame(2, $historyBook->fresh()->next_number);
         $this->get($url)->assertOk()->assertSee('Aguardando assinatura');
         $fields = $this->diplomaFields($s, $this->diplomaBook($s)->id) + ['confirm_batch' => 1];
-        unset($fields['history_pdf']);
+        unset($fields['history_pdf'], $fields['high_school_certificate']);
         $this->postJson($diploma, $fields)->assertUnprocessable();
         $registry->storeFile($historyBook, $document->registration, $s['user'], 'physical_signed', "%PDF-1.4\nVia assinada de teste");
-        $this->get($url.'?etapa=diplomas')->assertOk()->assertSee('Código SISTEC')->assertSee('Registrar diplomas selecionados');
+        $this->get($url.'?etapa=diplomas')->assertOk()->assertSee('Código SISTEC')->assertSee('Registrar diplomas selecionados')
+            ->assertDontSee('name="high_school_certificate"', false);
         $this->postJson($diploma, $fields)->assertOk()->assertJsonStructure(['entry']);
         $this->postJson($diploma, $fields)->assertUnprocessable();
         $diplomaDoc = IssuedDocument::where('type', 'technical-course-diploma')->sole();
+        $this->assertSame('matricula_subsequente', $diplomaDoc->payload['high_school_review']['source']);
         $this->assertSame($document->registration->id, $diplomaDoc->payload['history_registration_id']);
         $this->get($url.'?etapa=imprimir')->assertOk()->assertSee('Imprimir diplomas');
         $pdf = route('technical-class.original', [...$params, 'diploma']);

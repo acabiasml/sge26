@@ -71,15 +71,20 @@ final class TechnicalCredentialEligibility
             $modules[$module['key']] = array_merge($module, ['components' => $moduleComponents, 'eligible' => ! $issues, 'completed_at' => $end, 'issues' => array_values(array_unique($issues)), 'hours' => array_sum(array_column($module['components'], 'hours'))]);
         }
         $complete = $modules && collect($modules)->every(fn ($m) => $m['eligible']);
-        $highSchool = StudentAcademicHistoryYear::whereHas('history', fn ($q) => $q->where('person_id', $enrollment->person_id)->where('education_stage', 'medio'))
+        $offer = app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course);
+        // Uma sugestão pelo histórico não equivale à conferência da secretaria na matrícula.
+        $verifiedAtEnrollment = $offer === 'subsequente'
+            && $enrollment->courses->firstWhere('id', $course->id)?->pivot?->technical_offer_form === 'subsequente';
+        $highSchool = $verifiedAtEnrollment || ($offer && StudentAcademicHistoryYear::whereHas('history', fn ($q) => $q->where('person_id', $enrollment->person_id)->where('education_stage', 'medio'))
             ->get()->contains(fn ($y) => ($y->grade_number === 3 || preg_match('/^3\s*[º°ª]?\s*(ano|s[eé]rie)/iu', $y->label))
                 && in_array(mb_strtolower(trim($y->final_result ?? '')), ['aprovado', 'concluído', 'concluido'], true)
-                && preg_match('/^\d{4}$/', $y->year) && (int) $y->year <= (int) substr($today, 0, 4));
+                && preg_match('/^\d{4}$/', $y->year) && (int) $y->year <= (int) substr($today, 0, 4)));
 
-        $review = $highSchool ? null : app(HighSchoolCompletion::class)->furnitureClassReview($enrollment, $course, $today);
+        $review = $highSchool || $offer !== 'concomitante' ? null : app(HighSchoolCompletion::class)->furnitureClassReview($enrollment, $course, $today);
         $highSchool = $highSchool || filled($review['date'] ?? null);
 
-        return ['high_school_review' => $review, 'modules' => $modules, 'final' => $complete && $highSchool, 'completed_at' => $complete ? max(array_column($modules, 'completed_at')) : null,
-            'reasons' => array_values(array_filter([$complete ? null : 'Há módulos ainda não concluídos.', $highSchool ? null : 'Conclusão do Ensino Médio ainda não cadastrada.']))];
+        return ['offer_form' => $offer, 'verified_at_enrollment' => $verifiedAtEnrollment,
+            'high_school_review' => $review, 'modules' => $modules, 'final' => $complete && $highSchool, 'completed_at' => $complete ? max(array_column($modules, 'completed_at')) : null,
+            'reasons' => array_values(array_filter([$complete ? null : 'Há módulos ainda não concluídos.', $highSchool || ! $offer ? null : 'Conclusão do Ensino Médio ainda não cadastrada.']))];
     }
 }
