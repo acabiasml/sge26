@@ -14,6 +14,7 @@ use App\Support\SchoolRecordPdf;
 use App\Support\SchoolSignatureStaff;
 use App\Support\StudentDocumentPageLayout;
 use App\Support\TechnicalCredentialEligibility;
+use App\Support\TechnicalDocumentReview;
 use App\Support\TechnicalEnrollmentOffer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
@@ -40,38 +41,6 @@ class TechnicalCredentialController extends Controller
         abort_unless(in_array($kind, ['certificate', 'diploma'], true), 404);
 
         return [$course, $courses, $kind];
-    }
-
-    private function readiness(StudentEnrollment $enrollment, AcademicCourse $course): array
-    {
-        $student = $enrollment->student;
-        $missing = $course->technicalProgram->missingDocumentFields();
-        foreach (['full_name' => 'nome do estudante', 'birth_date' => 'nascimento', 'birth_city' => 'naturalidade', 'birth_state' => 'UF da naturalidade', 'nationality' => 'nacionalidade'] as $field => $label) {
-            if (blank($student->{$field})) {
-                $missing[] = $label;
-            }
-        }
-        if (blank($student->mother_name) && blank($student->father_name)) {
-            $missing[] = 'filiação';
-        }
-        foreach (['full_name' => 'nome do estudante', 'mother_name' => 'nome da mãe', 'father_name' => 'nome do pai'] as $field => $label) {
-            if (filled($student->{$field}) && ! self::fullName($student->{$field})) {
-                $missing[] = $label.' completo, sem abreviações';
-            }
-        }
-        foreach (['address' => 'endereço da escola', 'city' => 'cidade da escola', 'state' => 'UF da escola', 'postal_code' => 'CEP da escola'] as $field => $label) {
-            if (blank($course->academicYear->school->{$field})) {
-                $missing[] = $label;
-            }
-        }
-        if (blank($course->academicYear->school->cnpj)) {
-            $missing[] = 'CNPJ da escola';
-        }
-        if (! app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course)) {
-            $missing[] = 'forma de oferta na matrícula (concomitante/subsequente)';
-        }
-
-        return $missing;
     }
 
     private function moduleIssueActions(array $modules, StudentEnrollment $enrollment, AcademicCourse $course): array
@@ -136,7 +105,7 @@ class TechnicalCredentialController extends Controller
         return view('technical-credentials.prepare', ['enrollment' => $enrollment, 'course' => $course, 'courses' => $courses,
             'requiresBook' => true, 'school' => $school,
             'books' => app(CredentialRegistry::class)->digitalBooks($request->user(), $school, $kind)->get(),
-            'kind' => $kind, 'program' => $course->technicalProgram, 'state' => $state, 'missing' => $this->readiness($enrollment, $course),
+            'kind' => $kind, 'program' => $course->technicalProgram, 'state' => $state, 'missing' => app(TechnicalDocumentReview::class)->readiness($enrollment, $course),
             'moduleIssueActions' => $this->moduleIssueActions($state['modules'], $enrollment, $course),
             'defaults' => $defaults, 'offerForm' => app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course),
             'recent' => IssuedDocument::where('person_id', $enrollment->person_id)->where('school_id', $school->id)
@@ -150,7 +119,7 @@ class TechnicalCredentialController extends Controller
         if ($kind === 'diploma' && ! $state['final']) {
             return $this->preview($request, $enrollment, $eligibility);
         }
-        $missing = $this->readiness($enrollment, $course);
+        $missing = app(TechnicalDocumentReview::class)->readiness($enrollment, $course);
         if ($missing) {
             throw ValidationException::withMessages(['document' => 'Complete os dados antes da emissão: '.implode(', ', $missing).'.']);
         }
@@ -190,7 +159,7 @@ class TechnicalCredentialController extends Controller
         $offerForm = app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course);
         $evidence = ['sistec_evidence' => $request->file('sistec_proof')->get()];
         $historyEntry = null;
-        if ($message = $this->offeringAuthorizationMessage($enrollment, $course, $offerForm)) {
+        if ($message = app(TechnicalDocumentReview::class)->offeringAuthorizationMessage($enrollment, $course, $offerForm)) {
             throw ValidationException::withMessages(['authorization_pdf' => $message]);
         }
         if ($data['issued_date'] > $program->authorization_ends_at->toDateString()) {
@@ -222,7 +191,7 @@ class TechnicalCredentialController extends Controller
         }
         $staff = SchoolSignatureStaff::forSchool($school, $data['issued_date']);
         foreach (['director_name' => PersonSchoolRole::POSITION_DIRECTOR, 'secretary_name' => PersonSchoolRole::POSITION_SECRETARY] as $field => $position) {
-            if (! $staff[$position] || ! self::fullName($staff[$position]->full_name)) {
+            if (! $staff[$position] || ! TechnicalDocumentReview::fullName($staff[$position]->full_name)) {
                 throw ValidationException::withMessages([$field => 'Cadastre o responsável ou a substituição vigente para a data da emissão.']);
             }
             $data[$field] = $staff[$position]->full_name;
@@ -392,7 +361,7 @@ class TechnicalCredentialController extends Controller
                 $blockers[] = $item['name'].': '.implode(' ', array_unique($issues ?: ['módulo não concluído.']));
             }
         }
-        $missing = $this->readiness($enrollment, $course);
+        $missing = app(TechnicalDocumentReview::class)->readiness($enrollment, $course);
         if ($missing !== []) {
             $blockers[] = 'Dados oficiais pendentes: '.implode(', ', array_unique($missing)).'.';
         }
@@ -400,7 +369,7 @@ class TechnicalCredentialController extends Controller
             throw ValidationException::withMessages(['document' => 'Histórico não registrado. '.implode(' ', $blockers)]);
         }
         if ($message = OfficialDocumentCompliance::historyIdentityMessage($enrollment->student)
-            ?? $this->offeringAuthorizationMessage($enrollment, $course, app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course))) {
+            ?? app(TechnicalDocumentReview::class)->offeringAuthorizationMessage($enrollment, $course, app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course))) {
             throw ValidationException::withMessages(['document' => $message]);
         }
         $staff = $records->signers($school);
@@ -412,28 +381,6 @@ class TechnicalCredentialController extends Controller
         $document = $records->issue($request->user(), $school, $type, $enrollment->person_id, $payload, $data, $render);
 
         return redirect()->route('credential-registry.entry', $document->registration);
-    }
-
-    private function offeringAuthorizationMessage(StudentEnrollment $enrollment, AcademicCourse $course, ?string $offerForm): ?string
-    {
-        $program = $course->technicalProgram;
-        $start = $enrollment->enrolled_at?->toDateString();
-        if (! $start || ! $program->authorization_starts_at || ! $program->authorization_ends_at || blank($program->official_gazette_reference)
-            || $start < $program->authorization_starts_at->toDateString() || $start > $program->authorization_ends_at->toDateString()
-            || ! in_array($offerForm, $program->offer_modes ?? [], true)) {
-            return 'Confira a publicação no Diário Oficial, a vigência da autorização e a forma de oferta da matrícula.';
-        }
-        if (! $course->technicalCurriculumReference()) {
-            return 'Informe na matriz a diretriz que rege a oferta técnica.';
-        }
-
-        return OfficialDocumentCompliance::authorizationMessage($course->academicYear->school, []);
-    }
-
-    private static function fullName(string $value): bool
-    {
-        return count(preg_split('/\s+/u', trim($value))) >= 2 && ! str_contains($value, '.')
-            && ! preg_match('/(?:^|\s)[\p{L}]\.?(?=\s|$)/u', preg_replace('/\b[eE]\b/u', 'e-e', $value));
     }
 
     public function pdf(Request $request, IssuedDocument $document)

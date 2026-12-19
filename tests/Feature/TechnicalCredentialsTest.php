@@ -643,6 +643,20 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertSame($before, $book->fresh()->next_number);
     }
 
+    public function test_class_review_collects_simultaneous_blockers_without_registering_any_document(): void
+    {
+        $s = $this->scenario();
+        $review = app(\App\Support\TechnicalDocumentReview::class);
+        $s['student']->update(['school_cin_confirmed' => false]);
+        $row = $review->inspect($review->roster($s['class'], $s['course'])->sole(), $s['course']);
+        $this->assertArrayHasKey('school_voter_registration', $row['identity']);
+        $this->assertArrayHasKey('school-cin-confirmed', $row['identity']);
+        $this->assertContains('perfil profissional do curso', $row['missing']);
+        $this->assertContains('Conclusão do Ensino Médio ainda não cadastrada.', $row['reasons']);
+        $this->assertFalse($row['history_ready']);
+        $this->assertDatabaseCount('issued_documents', 0);
+    }
+
     private function diplomaBook(array $s): CredentialBook
     {
         $s['program']->update(['authorization_starts_at' => '2025-01-28', 'authorization_ends_at' => '2029-01-28', 'official_gazette_reference' => 'DOE fictício nº 28.918']);
