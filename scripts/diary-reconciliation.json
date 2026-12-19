@@ -1,5 +1,6 @@
 {
   "operation": "documented-diary-import",
-  "mode": "dry-run",
-  "transport_key_id": "befe48d475f736bb9b86cef4baea5673"
+  "mode": "apply",
+  "transport_key_id": "befe48d475f736bb9b86cef4baea5673",
+  "expected_snapshot_sha256": "9d3e21732ca2dd8d1f9d1172db983ebd64cf9ec43b20c1b56b3f28688e8e8f82"
 }
