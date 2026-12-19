@@ -128,11 +128,15 @@ final class TechnicalDocumentReview
             ->map(fn ($item) => str_starts_with($item, 'forma de oferta') ? 'Forma de oferta da matrícula' : $item)
             ->when($authorization && $offer, fn ($items) => $items->push($authorization))->unique()->values()->all();
         $diplomaIssues = array_merge(array_diff($state['reasons'], ['Há módulos ainda não concluídos.']), $signers);
+        $secondary = $state['high_school_review'] ?? null;
+        if ($secondary['reason'] ?? null) {
+            $diplomaIssues = array_merge([$secondary['reason']], $signers);
+        }
         if (! $signed) {
             $diplomaIssues[] = $history ? 'Arquivar a via assinada.' : 'Histórico assinado pendente.';
         }
 
-        return ['checklist' => $checklist, 'diploma_issues' => $diplomaIssues] + compact('identity', 'missing', 'authorization', 'academic', 'signers', 'history', 'signed', 'diploma')
+        return ['secondary' => $secondary, 'checklist' => $checklist, 'diploma_issues' => $diplomaIssues] + compact('identity', 'missing', 'authorization', 'academic', 'signers', 'history', 'signed', 'diploma')
             + ['reasons' => $state['reasons'], 'history_ready' => $ready && ! $history && ! $diploma,
                 'diploma_ready' => $ready && $state['final'] && ! $signers && $signed && ! $diploma];
     }

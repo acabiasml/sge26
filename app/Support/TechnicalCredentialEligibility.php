@@ -76,7 +76,10 @@ final class TechnicalCredentialEligibility
                 && in_array(mb_strtolower(trim($y->final_result ?? '')), ['aprovado', 'concluído', 'concluido'], true)
                 && preg_match('/^\d{4}$/', $y->year) && (int) $y->year <= (int) substr($today, 0, 4));
 
-        return ['modules' => $modules, 'final' => $complete && $highSchool, 'completed_at' => $complete ? max(array_column($modules, 'completed_at')) : null,
+        $review = $highSchool ? null : app(HighSchoolCompletion::class)->furnitureClassReview($enrollment, $course, $today);
+        $highSchool = $highSchool || filled($review['date'] ?? null);
+
+        return ['high_school_review' => $review, 'modules' => $modules, 'final' => $complete && $highSchool, 'completed_at' => $complete ? max(array_column($modules, 'completed_at')) : null,
             'reasons' => array_values(array_filter([$complete ? null : 'Há módulos ainda não concluídos.', $highSchool ? null : 'Conclusão do Ensino Médio ainda não cadastrada.']))];
     }
 }

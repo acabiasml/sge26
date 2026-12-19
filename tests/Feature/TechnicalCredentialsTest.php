@@ -729,6 +729,53 @@ class TechnicalCredentialsTest extends TestCase
         $this->get($pdf)->assertNotFound();
     }
 
+    public function test_technical_class_counts_fifteen_days_from_the_last_high_school_period_only_with_full_approval(): void
+    {
+        $s = $this->scenario();
+        $s['class']->update(['name' => '2025-2026']);
+        $year = $s['school']->academicYears()->create(['name' => 'Ensino Médio', 'reference_year' => 2026,
+            'starts_at' => '2026-02-01', 'ends_at' => '2026-12-31', 'class_hour_minutes' => 50,
+            'minimum_attendance_percentage' => 80, 'passing_points' => 7, 'active' => true]);
+        $period = $year->periods()->create(['position' => 1, 'name' => 'Último período', 'starts_at' => '2026-02-01', 'ends_at' => '2026-12-22']);
+        $course = $year->courses()->create(['name' => '3º Ano', 'stage' => 'medio', 'class_hour_minutes' => 50]);
+        $class = $year->classes()->create(['name' => '3º Ano', 'active' => true]);
+        $class->courses()->attach($course);
+        $student = $class->enrollments()->create(['person_id' => $s['student']->id, 'enrolled_at' => '2026-02-01',
+            'status' => 'matriculado', 'type' => 'regular']);
+        $student->courses()->attach($course);
+        $component = $course->components()->create(['name' => 'Língua Portuguesa', 'active' => true,
+            'workload_hours' => 60, 'starts_period_id' => $period->id, 'ends_period_id' => $period->id]);
+        $ids = ['school_class_id' => $class->id, 'curriculum_component_id' => $component->id, 'academic_period_id' => $period->id];
+        $assessment = DiaryAssessment::create($ids + ['title' => 'Final', 'assessment_date' => '2026-12-01']);
+        $result = $assessment->results()->create(['student_enrollment_id' => $student->id, 'score' => 8]);
+        $call = DiaryAttendanceRecord::create($ids + ['class_date' => '2026-11-01', 'lesson_count' => 4]);
+        $mark = $call->entries()->create(['student_enrollment_id' => $student->id, 'status' => 'presente',
+            'attended_lessons' => 4, 'lesson_presence' => [true, true, true, true]]);
+        $evaluate = fn () => app(\App\Support\TechnicalCredentialEligibility::class)->evaluate($s['enrollment']->fresh(), $s['course']->fresh());
+        $this->travelTo(now()->setDate(2026, 12, 6)->setTime(12, 0));
+        $this->assertFalse($evaluate()['final']);
+        $this->travelTo(now()->setDate(2026, 12, 7)->setTime(12, 0));
+        $state = $evaluate();
+        $this->assertSame('2026-12-07', $state['high_school_review']['date'] ?? null, json_encode($state['high_school_review']));
+        $this->assertTrue($state['final']);
+        $this->actingAs($s['user'])->get(route('technical-class.show', [$s['class'], $s['course'], 'etapa' => 'lista']))
+            ->assertOk()->assertSee('07/12/2026');
+        $result->update(['score' => 6]);
+        $this->assertFalse($evaluate()['final']);
+        $result->update(['score' => 8]);
+        $mark->update(['attended_lessons' => 3, 'lesson_presence' => [true, true, true, false]]);
+        $this->assertFalse($evaluate()['final']);
+        $mark->update(['attended_lessons' => 4, 'lesson_presence' => [true, true, true, true]]);
+        $student->update(['final_result_status' => 'dependencia']);
+        $this->assertFalse($evaluate()['final']);
+        $student->update(['final_result_status' => null]);
+        $result->delete();
+        $this->assertFalse($evaluate()['final']);
+        $this->assertNull($year->fresh()->closed_at);
+        $this->assertNull($student->fresh()->final_result_status);
+        $this->assertDatabaseCount('issued_documents', 0);
+    }
+
     private function diplomaBook(array $s): CredentialBook
     {
         $s['program']->update(['authorization_starts_at' => '2025-01-28', 'authorization_ends_at' => '2029-01-28', 'official_gazette_reference' => 'DOE fictício nº 28.918']);

@@ -48,7 +48,7 @@
         selectAll.onchange = () => { available().forEach(box => box.checked = selectAll.checked); update(); };
         available().forEach(box => box.onchange = update);
         update();
-        register.onclick = async () => {
+        register.onclick = () => {
             if (busy || !shared.reportValidity()) return;
             const boxes = chosen();
             for (const box of boxes) {
@@ -61,7 +61,13 @@
                     return;
                 }
             }
-            if (!window.confirm(`Registrar ${boxes.length} documento(s) oficiais no livro, incluindo as demais páginas selecionadas? Cada registro concluído será mantido mesmo se outro falhar.`)) return;
+            window.sgeConfirmAction(
+                `Registrar ${boxes.length} documento(s) oficiais no livro, incluindo as demais páginas selecionadas? Cada registro concluído será mantido mesmo se outro falhar.`,
+                () => sendBatch(boxes), register
+            );
+        };
+        async function sendBatch(boxes) {
+            if (busy) return;
             const requests = boxes.map(box => {
                 const data = new FormData(shared);
                 new FormData(box.form).forEach((value, key) => data.set(key, value));
@@ -100,7 +106,7 @@
                 (errors.length ? 'Confira o resultado na ficha de ' + errors.join(', ') + '.' : 'Consulte os originais na etapa de impressão.');
             busy = false;
             update();
-        };
+        }
         window.addEventListener('beforeunload', event => {
             if (busy) { event.preventDefault(); event.returnValue = ''; }
         });

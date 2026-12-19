@@ -54,6 +54,9 @@
         </span>
     </div>
     @if($row['checklist'])<div>{{ implode(' · ', $row['checklist']) }}</div>@endif
+    @if($row['secondary']['date'] ?? null)
+        <div class="small">Ensino Médio · aprovação plena verificada · conclusão considerada em {{ \Carbon\Carbon::parse($row['secondary']['date'])->format('d/m/Y') }}</div>
+    @endif
     @if(!$row['diploma'] && $row['diploma_issues'])<div class="small"><strong>Diploma</strong> · {{ implode(' ', $row['diploma_issues']) }}</div>@endif
     @if($row['academic'] || $row['authorization'])
         <details><summary>Conferir matrícula e módulos</summary>

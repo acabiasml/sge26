@@ -155,6 +155,10 @@ class TechnicalCredentialController extends Controller
         if ($final && ($data['issued_date'] < $completion || $data['registration_date'] < $completion)) {
             throw ValidationException::withMessages(['registration_date' => 'A emissão e o registro não podem ser anteriores à conclusão.']);
         }
+        $secondaryDate = $kind === 'diploma' ? ($state['high_school_review']['date'] ?? null) : null;
+        if ($secondaryDate && min($data['issued_date'], $data['registration_date']) < $secondaryDate) {
+            throw ValidationException::withMessages(['registration_date' => 'A emissão e o registro devem respeitar a data de conclusão do Ensino Médio.']);
+        }
         $program = $course->technicalProgram;
         $offerForm = app(TechnicalEnrollmentOffer::class)->resolve($enrollment, $course);
         $evidence = ['sistec_evidence' => $request->file('sistec_proof')->get()];
@@ -223,6 +227,9 @@ class TechnicalCredentialController extends Controller
             'authorization_dates' => ['starts_at' => $program->authorization_starts_at?->toDateString(), 'ends_at' => $program->authorization_ends_at?->toDateString()],
             'registration' => collect($data)->except(['course_id', 'kind', 'module_key', 'registry_book_id', 'issuance_token',
                 'history_code', 'history_pdf', 'authorization_pdf', 'sistec_proof', 'high_school_certificate', 'evidence_reviewed', 'title_gender'])->all()];
+        if ($secondaryDate) {
+            $payload['high_school_review'] = $state['high_school_review'];
+        }
         $path = null;
         try {
             $emit = function (array $registration) use ($request, $enrollment, $school, $type, $payload, &$registryKey, &$path) {
