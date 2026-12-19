@@ -1,1 +1,1 @@
-{"scope":"student-class-diagnostic","person_id":0,"school_source":"laura","school_name":"Laura Vicuña","reference_year":2026,"class_grade":6,"class_section":"B","period_position":4,"name_salt":"aeb04a3cbbce060dc318e57dab95ac3b","first_name_sha256":["04fd460091788447f888aa56b989b1d44dc589a21360ace1b6873e6f224c3603","6c174b4a14db9c7ff96546d5b3829e91b452d33fe68f46dbea07d4a4f48ded4e"]}
+{"scope": "diary-batch", "person_id": 0, "source": "beaba", "school_id": 1, "course_ids": [48, 49], "transport_key_id": "befe48d475f736bb9b86cef4baea5673"}
