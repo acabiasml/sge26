@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendências da turma {{ $class->name }} · {{ $course->name }}</title>
+<style>
+@page {size:A4; margin:14mm}
+body{font:15px/1.4 system-ui,sans-serif;max-width:950px;margin:2rem auto;padding:0 1rem;color:#302923}
+h1{font-size:1.6em;margin:0}h2{font-size:1.15em;color:#78462c;margin:1.2em 0 .4em}
+p{margin:.5em 0}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.3em;border-bottom:1px solid #ccc;vertical-align:top}th{background:#f6f1ec}tr,h2{break-inside:avoid}h2{break-after:avoid}button{float:right;padding:.6em;background:#71412a;color:white;border:0;border-radius:.3em;cursor:pointer}
+@media print{body{font:9pt/1.22 sans-serif;padding:0;margin:0}button{display:none}tr{page-break-inside:avoid}}
+</style>
+</head>
+<body>
+<button type="button" onclick="window.print()">Imprimir ou salvar em PDF</button>
+<p>{{ $school->name }} · Secretaria escolar · {{ now('America/Cuiaba')->format('d/m/Y') }}</p>
+<h1>{{ $course->name }} · {{ $class->name }}</h1>
+<p>{{ $rows->count() }} matrículas · {{ $rows->where('history_ready', true)->count() }} históricos disponíveis para registro · {{ $rows->where('signed', true)->count() }} históricos assinados · {{ $rows->whereNotNull('diploma')->count() }} diplomas registrados</p>
+@foreach([true, false] as $active)
+    @php($group = $rows->filter(fn ($row) => $row['enrollment']->isActive() === $active))
+    @continue($group->isEmpty())
+    <h2>{{ $active ? 'Matrículas vigentes' : 'Conferir vínculos encerrados antes de solicitar documentos' }} ({{ $group->count() }})</h2>
+    <table>
+        <thead><tr><th style="width:32%">Estudante</th><th style="width:39%">Cadastro para o histórico</th><th>Diploma</th></tr></thead>
+        <tbody>
+        @foreach($group as $row)
+            <tr><td>{{ $row['student']->full_name }} @unless($active)<br><strong>{{ $row['enrollment']->statusLabel() }}</strong>@endunless</td>
+                <td>{{ implode(' · ', $row['checklist']) ?: 'Sem pendência cadastral' }}
+                @if($row['academic'])<br>Conferir {{ implode(' e ', array_keys($row['academic'])) }}.@endif</td>
+                <td>@if($row['diploma']) Registrado
+                @else
+                    {{ implode(' · ', array_filter([
+                        in_array('Conclusão do Ensino Médio ainda não cadastrada.', $row['reasons']) ? 'Conferir conclusão do Ensino Médio' : null,
+                        ...$row['signers'], !$row['signed'] ? ($row['history'] ? 'Arquivar via assinada' : 'Histórico assinado') : null,
+                    ])) ?: 'Preparar comprovantes' }}
+                @endif</td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
+@endforeach
+<h2>Roteiro da secretaria</h2>
+<p>Para identidade, confirme a CIN com o CPF cadastrado ou informe tipo e número de outro documento oficial com foto. Para o título eleitoral, registre o número ou o motivo da dispensa. Confira a forma de oferta no vínculo da matrícula e a autorização do curso.</p>
+<p>Registre o histórico do curso completo, recolha as assinaturas e arquive a via assinada. Para cada diploma, confira a conclusão do Ensino Médio, seu certificado em PDF, o código e o comprovante do SISTEC e a titulação. Separe o ato autorizativo publicado em PDF para a turma.</p>
+@if($today > $course->technicalProgram->authorization_ends_at?->toDateString())<p>Confira também o comprovante de continuidade dos estudos.</p>@endif
+<p><small>Uso interno. A lista reflete os dados do Beabá na data da consulta. Confirme os documentos já recebidos pela secretaria.</small></p>
+</body></html>

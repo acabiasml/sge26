@@ -12,7 +12,12 @@
 @endsection
 
 @section('content')
-@if(auth()->user()->canManagePeople())<div class="mb-3"><a href="{{ route('courses.index') }}">Cursos: cadastros de cursos livres e técnicos</a></div>@endif
+@if(auth()->user()->canManagePeople())
+    <div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
+        <a href="{{ route('courses.index') }}">Cursos: cadastros de cursos livres e técnicos</a>
+        <a class="btn btn-outline-primary my-1" href="{{ route('technical-class.index') }}"><i class="fas fa-users mr-1" aria-hidden="true"></i> Históricos e diplomas por turma</a>
+    </div>
+@endif
 
     @php
         $sortLabel = fn (string $label): string => mb_strtolower(\Illuminate\Support\Str::ascii(__($label)));

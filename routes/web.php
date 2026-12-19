@@ -60,6 +60,7 @@ use App\Http\Controllers\StudentSocioeconomicController;
 use App\Http\Controllers\SupportChatController;
 use App\Http\Controllers\TeacherDiaryController;
 use App\Http\Controllers\TeacherScheduleController;
+use App\Http\Controllers\TechnicalClassController;
 use App\Http\Controllers\TechnicalCredentialController;
 use App\Http\Controllers\TechnicalProgramController;
 use App\Http\Controllers\TechnicalProgramMatrixController;
@@ -264,6 +265,12 @@ Route::middleware(['auth', 'profile.complete'])->group(function (): void {
     Route::post('cursos-tecnicos', [TechnicalProgramController::class, 'store'])->name('technical-programs.store');
     Route::get('cursos-tecnicos/{program}/edit', [TechnicalProgramController::class, 'edit'])->name('technical-programs.edit');
     Route::put('cursos-tecnicos/{program}', [TechnicalProgramController::class, 'update'])->name('technical-programs.update');
+    Route::prefix('emissao-de-documentos/turmas-tecnicas')->name('technical-class.')->controller(TechnicalClassController::class)->group(function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::get('{class}/{course}', 'show')->name('show');
+        Route::post('{class}/{course}/{enrollment}/{kind}', 'issue')->whereIn('kind', ['history', 'diploma'])->name('issue');
+        Route::get('{class}/{course}/{enrollment}/{kind}/original', 'original')->whereIn('kind', ['history', 'diploma'])->name('original');
+    });
     Route::get('emissao-de-documentos/tecnico/documentos/{document}/pdf', [TechnicalCredentialController::class, 'pdf'])->name('technical-credentials.pdf');
     Route::get('emissao-de-documentos/tecnico/{enrollment}/previa-pdf', [TechnicalCredentialController::class, 'preview'])->name('technical-credentials.preview');
     Route::get('emissao-de-documentos/tecnico/{enrollment}/historico-do-curso', [TechnicalCredentialController::class, 'courseHistory'])->name('technical-credentials.history.prepare');

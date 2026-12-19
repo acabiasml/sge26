@@ -657,6 +657,78 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertDatabaseCount('issued_documents', 0);
     }
 
+    public function test_technical_class_checks_permissions_and_shows_the_whole_checklist_without_issuing(): void
+    {
+        $s = $this->scenario();
+        $url = route('technical-class.show', [$s['class'], $s['course']]);
+        $foreign = $this->manager(School::create(['name' => 'Outra escola']));
+        $this->actingAs($foreign)->get($url)->assertForbidden();
+        $this->get(route('technical-class.index'))->assertDontSee($s['course']->name);
+        $this->postJson(route('technical-class.issue', [$s['class'], $s['course'], $s['enrollment'], 'history']))->assertForbidden();
+        $this->actingAs($s['user'])->get(route('document-issuance.index'))->assertSee('Históricos e diplomas por turma');
+        $this->get(route('technical-class.index'))->assertOk()->assertSee($url);
+        $this->get($url)->assertOk()->assertSee('Título eleitoral')->assertSee('Conclusão do Ensino Médio')->assertSee('Lista para a secretaria');
+        $this->get($url.'?etapa=lista')->assertOk()->assertSee($s['student']->full_name)->assertSee('Título eleitoral')
+            ->assertDontSee($s['student']->cpf)->assertSee('perfil profissional');
+        $this->postJson(route('technical-class.issue', [$s['class'], $s['course'], $s['enrollment'], 'history']), ['confirm_batch' => 1])
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('issued_documents', 0);
+    }
+
+    public function test_technical_class_rejects_a_different_class_and_course(): void
+    {
+        $s = $this->scenario();
+        $other = $s['year']->classes()->create(['name' => 'Outra turma', 'active' => true]);
+        $other->courses()->attach($s['course']);
+        $this->actingAs($s['user'])->postJson(route('technical-class.issue',
+            [$other, $s['course'], $s['enrollment'], 'history']), ['confirm_batch' => 1])->assertNotFound();
+        $this->get(route('technical-class.original', [$other, $s['course'], $s['enrollment'], 'diploma']))->assertNotFound();
+        $other->courses()->detach();
+        $this->get(route('technical-class.show', [$other, $s['course']]))->assertNotFound();
+        $this->assertDatabaseCount('issued_documents', 0);
+    }
+
+    public function test_technical_class_registers_only_complete_histories_then_requires_signature_before_diploma_and_print(): void
+    {
+        $s = $this->scenario();
+        $s['student']->update(['school_voter_registration' => '123456789012']);
+        $s['program']->update(['professional_profile' => 'Perfil técnico completo.', 'professional_practice' => 'Prática na oficina.']);
+        $this->completeHighSchool($s);
+        $registry = app(CredentialRegistry::class);
+        $historyBook = $registry->open($s['user'], ['school_id' => $s['school']->id, 'kind' => 'history', 'identifier' => 'H/2026',
+            'reference_year' => 2026, 'first_number' => 1, 'first_folio' => 1, 'opened_on' => '2026-01-01', 'opening_term' => 'Abertura do livro de teste.']);
+        $params = [$s['class'], $s['course'], $s['enrollment']];
+        $url = route('technical-class.show', [$s['class'], $s['course']]);
+        $history = route('technical-class.issue', [...$params, 'history']);
+        $diploma = route('technical-class.issue', [...$params, 'diploma']);
+        $this->actingAs($s['user'])->get($url.'?etapa=historicos')->assertOk()->assertSee('Registrar históricos selecionados');
+        $data = ['signature_mode' => 'digital', 'registry_book_id' => $historyBook->id, 'issuance_token' => (string) Str::uuid()];
+        $this->postJson($history, $data)->assertUnprocessable();
+        $data['confirm_batch'] = 1;
+        $this->postJson($history, $data)->assertOk()->assertJsonStructure(['entry']);
+        $this->postJson($history, $data)->assertUnprocessable();
+        $document = IssuedDocument::sole();
+        $this->assertNull($document->payload['module_key']);
+        $this->assertTrue($document->payload['course_transcript']);
+        $this->assertSame(2, $historyBook->fresh()->next_number);
+        $this->get($url)->assertOk()->assertSee('Aguardando assinatura');
+        $fields = $this->diplomaFields($s, $this->diplomaBook($s)->id) + ['confirm_batch' => 1];
+        unset($fields['history_pdf']);
+        $this->postJson($diploma, $fields)->assertUnprocessable();
+        $registry->storeFile($historyBook, $document->registration, $s['user'], 'physical_signed', "%PDF-1.4\nVia assinada de teste");
+        $this->get($url.'?etapa=diplomas')->assertOk()->assertSee('Código SISTEC')->assertSee('Registrar diplomas selecionados');
+        $this->postJson($diploma, $fields)->assertOk()->assertJsonStructure(['entry']);
+        $this->postJson($diploma, $fields)->assertUnprocessable();
+        $diplomaDoc = IssuedDocument::where('type', 'technical-course-diploma')->sole();
+        $this->assertSame($document->registration->id, $diplomaDoc->payload['history_registration_id']);
+        $this->get($url.'?etapa=imprimir')->assertOk()->assertSee('Imprimir diplomas');
+        $pdf = route('technical-class.original', [...$params, 'diploma']);
+        $this->get($pdf)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertDatabaseCount('credential_registrations', 2);
+        $diplomaDoc->update(['revoked_at' => now()]);
+        $this->get($pdf)->assertNotFound();
+    }
+
     private function diplomaBook(array $s): CredentialBook
     {
         $s['program']->update(['authorization_starts_at' => '2025-01-28', 'authorization_ends_at' => '2029-01-28', 'official_gazette_reference' => 'DOE fictício nº 28.918']);

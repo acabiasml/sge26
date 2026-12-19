@@ -117,9 +117,22 @@ final class TechnicalDocumentReview
         $academic = collect($state['modules'])->filter(fn ($module) => ! $module['eligible'])
             ->mapWithKeys(fn ($module) => [$module['name'] => $module['issues']])->all();
         $signed = (bool) $history?->registration?->finalCopy();
-        $ready = ! $identity && ! $missing && ! $authorization && ! $academic && $state['completed_at'];
+        $ready = $enrollment->isActive() && ! $identity && ! $missing && ! $authorization && ! $academic && $state['completed_at'];
 
-        return compact('identity', 'missing', 'authorization', 'academic', 'signers', 'history', 'signed', 'diploma')
+        $checklist = collect($identity)->map(fn ($message, $field) => match ($field) {
+            'school-cin-confirmed' => 'Identidade com foto',
+            'school_voter_registration' => 'Título eleitoral ou motivo da dispensa',
+            'birth_city' => 'Município de nascimento',
+            default => $message,
+        })->values()->merge($missing)->reject(fn ($item) => $item === 'naturalidade' && isset($identity['birth_city']))
+            ->map(fn ($item) => str_starts_with($item, 'forma de oferta') ? 'Forma de oferta da matrícula' : $item)
+            ->when($authorization && $offer, fn ($items) => $items->push($authorization))->unique()->values()->all();
+        $diplomaIssues = array_merge(array_diff($state['reasons'], ['Há módulos ainda não concluídos.']), $signers);
+        if (! $signed) {
+            $diplomaIssues[] = $history ? 'Arquivar a via assinada.' : 'Histórico assinado pendente.';
+        }
+
+        return ['checklist' => $checklist, 'diploma_issues' => $diplomaIssues] + compact('identity', 'missing', 'authorization', 'academic', 'signers', 'history', 'signed', 'diploma')
             + ['reasons' => $state['reasons'], 'history_ready' => $ready && ! $history && ! $diploma,
                 'diploma_ready' => $ready && $state['final'] && ! $signers && $signed && ! $diploma];
     }

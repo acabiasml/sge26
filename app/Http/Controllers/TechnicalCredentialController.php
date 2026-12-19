@@ -316,7 +316,12 @@ class TechnicalCredentialController extends Controller
             'enrollment_id' => $enrollment->id, 'student' => ['full_name' => $enrollment->student->full_name],
             'professional_profile' => $program->professional_profile, 'professional_practice' => $program->professional_practice,
         ];
-        $render = function (IssuedDocument $document) use ($enrollment, $course, $modules, $title, $school) {
+        $render = function (IssuedDocument $document) use ($enrollment, $course, $modules, $title, $school, $request) {
+            // O livro e a escola já estão bloqueados na transação de registro.
+            if ($request->routeIs('technical-class.issue') && app(TechnicalDocumentReview::class)
+                ->documents($enrollment, $course, 'student-academic-history')->lockForUpdate()->first()) {
+                throw ValidationException::withMessages(['document' => 'O histórico já foi registrado. Atualize a turma.']);
+            }
             $section = isset($document->payload['module_key']) ? $modules->only([$document->payload['module_key']]) : $modules;
             $pdf = app(StudentDocumentPageLayout::class)->render('reports.technical-course-history', $title, [
                 'enrollment' => $enrollment, 'course' => $course, 'modules' => $section, 'title' => $title,
