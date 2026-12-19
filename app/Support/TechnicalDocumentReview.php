@@ -95,6 +95,10 @@ final class TechnicalDocumentReview
         $history = $this->documents($enrollment, $course, 'student-academic-history')->first();
         $diploma = $this->documents($enrollment, $course, 'technical-course-diploma')->first();
         $identity = OfficialDocumentCompliance::historyIdentityErrors($enrollment->student);
+        if ($history) {
+            // A identidade com foto e o título eleitoral são conferidos apenas na emissão do histórico.
+            unset($identity['school-cin-confirmed'], $identity['school_voter_registration']);
+        }
         $missing = $this->readiness($enrollment, $course);
         $program = $course->technicalProgram;
         if (blank($program->professional_profile)) {

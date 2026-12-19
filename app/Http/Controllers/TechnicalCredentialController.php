@@ -123,9 +123,6 @@ class TechnicalCredentialController extends Controller
         if ($missing) {
             throw ValidationException::withMessages(['document' => 'Complete os dados antes da emissão: '.implode(', ', $missing).'.']);
         }
-        if ($kind === 'diploma' && blank($enrollment->student->schoolPhotoIdentification())) {
-            throw ValidationException::withMessages(['student' => 'Confira a CIN ou outro documento oficial com foto na ficha do estudante antes de registrar o diploma.']);
-        }
         $school = $course->academicYear->school;
         $rules = SchoolRecordPdf::registryRules($school) + [
             'sistec_code' => ['required', 'string', 'max:100', 'not_regex:/[<>\r\n]/'], 'course_id' => ['required', 'integer'], 'kind' => ['required', Rule::in(['certificate', 'diploma'])],

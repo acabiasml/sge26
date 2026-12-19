@@ -183,6 +183,7 @@ class TechnicalCredentialsTest extends TestCase
     public function test_final_diploma_requires_all_modules_and_high_school_completion_and_keeps_a_snapshot(): void
     {
         $s = $this->scenario();
+        $s['student']->update(['school_cin_confirmed' => false, 'school_voter_registration' => null]);
         $this->completeHighSchool($s);
         $book = $this->diplomaBook($s);
         $this->actingAs($s['user'])->post($this->storeUrl($s), $this->diplomaFields($s, $book->id))->assertRedirectContains('/livro-digital/registros/');
@@ -771,6 +772,8 @@ class TechnicalCredentialsTest extends TestCase
         unset($fields['history_pdf'], $fields['high_school_certificate']);
         $this->postJson($diploma, $fields)->assertUnprocessable();
         $registry->storeFile($historyBook, $document->registration, $s['user'], 'physical_signed', "%PDF-1.4\nVia assinada de teste");
+        $s['student']->update(['school_cin_confirmed' => false, 'school_voter_registration' => null]);
+        $this->get($url)->assertOk()->assertSee('Pronto para diploma')->assertDontSee('Título eleitoral')->assertDontSee('Identidade com foto');
         $this->get($url.'?etapa=diplomas')->assertOk()->assertSee('Código SISTEC')->assertSee('Registrar diplomas selecionados')
             ->assertDontSee('name="high_school_certificate"', false);
         $this->postJson($diploma, $fields)->assertOk()->assertJsonStructure(['entry']);
