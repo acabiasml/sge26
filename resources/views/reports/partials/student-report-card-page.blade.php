@@ -316,9 +316,9 @@
                             @endforeach
                         </li>
                     @endforeach
-                    @if($pendingFinalResult['missing_attendance'])
-                        <li>{{ __('Frequência anual: dados insuficientes para apuração.') }}</li>
-                    @endif
+                    @foreach($pendingFinalResult['attendance_messages'] as $message)
+                        <li>{{ $message }}</li>
+                    @endforeach
                     @if($pendingFinalResult['missing_dependency_limit'])
                         <li>{{ __('O limite de componentes em dependência ainda não foi configurado pela escola.') }}</li>
                     @endif

@@ -149,10 +149,14 @@ class TeacherDiaryTest extends TestCase
         }
         $build = fn () => app(StudentReportCardBuilder::class)->build($enrollment->fresh());
         $this->assertSame(12, $build()['annualAttendance']['absent']);
+        $calculator = app(StudentFinalResultCalculator::class);
+        $this->assertContains('1º Bimestre · Matemática (9 da origem + 3 do diário = 12).',
+            $calculator->reportCardPendingDetails($build(), '2026-12-18')['attendance_messages']);
         $this->actingAs($manager)->patch(route('enrollments.entry-date', $enrollment), ['entry_date' => '2026-03-12'])
             ->assertSessionHasNoErrors();
         $report = $build();
         $this->assertSame(1, $report['annualAttendance']['absent']);
+        $this->assertSame([], $calculator->reportCardPendingDetails($report, '2026-12-18')['attendance_messages']);
         $this->assertSame(1, $report['annualAttendance']['lessons']);
         $this->assertSame(7.0, $report['periodReports']->first()['components']->first()['average']['value']);
         $this->assertSame(9, $enrollment->periodConvalidations()->sole()->attendance_absences);
@@ -1698,6 +1702,55 @@ class TeacherDiaryTest extends TestCase
         $this->assertSame(5.0, ComponentApprovalCriteria::finalAverage($build()['annualComponents']->sole()));
     }
 
+    public function test_pending_explanation_identifies_origin_lesson_totals_and_diary_absences_in_each_report(): void
+    {
+        $this->travelTo(now()->parse('2026-12-18 12:00'));
+        [, $year, $class, $component, $first, $enrollment] = $this->diaryScenario();
+        $component->update(['name' => 'Língua Portuguesa']);
+        $second = $year->periods()->create(['name' => '2º Bimestre', 'position' => 2, 'starts_at' => '2026-04-11', 'ends_at' => '2026-06-30']);
+        foreach ([[$first, 9], [$second, 0]] as [$period, $absences]) {
+            $enrollment->periodConvalidations()->create([
+                'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
+                'score' => 7, 'source_school' => 'Escola anterior', 'attendance_absences' => $absences,
+            ]);
+        }
+        foreach (range(1, 31) as $day) {
+            $record = DiaryAttendanceRecord::create([
+                'academic_period_id' => $first->id, 'curriculum_component_id' => $component->id,
+                'school_class_id' => $class->id, 'class_date' => sprintf('2026-03-%02d', $day), 'lesson_count' => 1,
+            ]);
+            $record->entries()->create(['student_enrollment_id' => $enrollment->id, 'status' => 'falta', 'attended_lessons' => 0]);
+        }
+
+        $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $messages = app(StudentFinalResultCalculator::class)->reportCardPendingDetails($report, '2026-12-18')['attendance_messages'];
+        $this->assertContains('1º Bimestre · Língua Portuguesa (9 da origem + 31 do diário = 40).', $messages);
+        $this->assertContains('2º Bimestre · Língua Portuguesa (0 da origem).', $messages);
+        $this->assertStringContainsString('01/02/2026', implode(' ', $messages));
+        $this->assertStringContainsString('preencha “Aulas”', implode(' ', $messages));
+
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'boletim@ctjj.org');
+        $this->actingAs($manager)->get(route('enrollments.report-card.show', $enrollment))
+            ->assertOk()->assertSeeInOrder($messages)->assertSee(route('enrollments.origin-sheet', $enrollment));
+        $document = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'PENDENTE']);
+        $document->setRelation('issuedBy', null);
+        $data = [
+            'scoreView' => 'numeros', 'issuedDocument' => $document,
+            'verificationUrl' => route('documents.verify', 'PENDENTE'),
+            'letterhead' => PdfLetterhead::make($year->school),
+        ];
+        foreach ([
+            'reports.student-report-card' => ['report' => $report],
+            'reports.class-report-cards' => ['reports' => collect([$report])],
+        ] as $view => $payload) {
+            $html = View::make($view, $data + $payload)->render();
+            foreach ($messages as $message) {
+                $this->assertStringContainsString($message, $html);
+            }
+            $this->assertStringStartsWith('%PDF-', Pdf::loadHTML($html)->setPaper('a4', 'portrait')->output());
+        }
+    }
+
     public function test_pending_explanation_includes_missing_attendance_and_unconfigured_dependency_limit(): void
     {
         [, $year, , $component, $period, $enrollment] = $this->diaryScenario();
@@ -1708,6 +1761,8 @@ class TeacherDiaryTest extends TestCase
         $incompleteReport = $builder->build($enrollment);
         $incomplete = $calculator->reportCardPendingDetails($incompleteReport, '2026-12-03');
         $this->assertTrue($incomplete['missing_attendance']);
+        $this->assertStringContainsString('Nenhuma aula com frequência registrada', $incomplete['attendance_messages'][0]);
+        $this->assertStringContainsString('chamadas do estudante', $incomplete['attendance_messages'][1]);
         $this->assertSame(0, $incomplete['groups'][0]['periods'][0]['total_assessments']);
         $document = new IssuedDocument([
             'issued_at' => now()->parse('2026-12-03 12:00'),

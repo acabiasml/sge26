@@ -30,13 +30,13 @@ class StudentFinalResultCalculator
 
     /**
      * @param  array<string, mixed>  $report
-     * @return array{groups: list<array{components: list<string>, periods: list<array{period: string, completed_assessments: int, total_assessments: int}>}>, missing_attendance: bool, missing_dependency_limit: bool}
+     * @return array{groups: list<array{components: list<string>, periods: list<array{period: string, completed_assessments: int, total_assessments: int}>}>, missing_attendance: bool, attendance_messages: list<string>, missing_dependency_limit: bool}
      */
     public function reportCardPendingDetails(array $report, string $issuedDate): array
     {
         $result = $this->reportCardResult($report, $issuedDate);
         if ($result === null || $result['status'] !== StudentEnrollment::FINAL_PENDING) {
-            return ['groups' => [], 'missing_attendance' => false, 'missing_dependency_limit' => false];
+            return ['groups' => [], 'missing_attendance' => false, 'attendance_messages' => [], 'missing_dependency_limit' => false];
         }
 
         $details = $result['details'];
@@ -69,10 +69,57 @@ class StudentFinalResultCalculator
         return [
             'groups' => $pendingGroups->all(),
             'missing_attendance' => (bool) ($details['missing_attendance'] ?? false),
+            'attendance_messages' => ! empty($details['missing_attendance']) ? $this->attendanceMessages($report) : [],
             'missing_dependency_limit' => array_key_exists('dependency_component_limit', $details)
                 && $details['dependency_component_limit'] === null
                 && ! empty($details['failed_components']),
         ];
+    }
+
+    /** @return list<string> */
+    private function attendanceMessages(array $report): array
+    {
+        $entry = $report['enrollment']->enrolled_at?->format('d/m/Y');
+        $checkEntry = $entry
+            ? __('Confira a data de ingresso registrada (:date).', ['date' => $entry])
+            : __('A data de ingresso não foi informada. Confira a matrícula.');
+
+        $components = $report['annualComponents']->concat($report['attendanceCreditComponents'] ?? [])
+            ->reject(fn (array $row): bool => $row['component']->isReligiousEducation());
+        if ($components->isEmpty()) {
+            return [__('Frequência anual sem cálculo. Nenhum componente da matrícula participa da frequência. Confira a matriz curricular e a turma.')];
+        }
+
+        // A presença da chave, mesmo com zero faltas, impede o cálculo do percentual.
+        $missing = $components->flatMap(fn (array $row) => $row['periods'])
+            ->filter(fn (array $item): bool => array_key_exists('unbased_absences', $item['attendance']))
+            ->sortBy('period.starts_at')
+            ->groupBy('period.id');
+
+        if ($missing->isEmpty()) {
+            return [
+                __('Frequência anual sem cálculo. Nenhuma aula com frequência registrada foi contabilizada no período da matrícula.'),
+                $checkEntry.' '.__('Confira as chamadas do estudante no diário da turma.'),
+            ];
+        }
+
+        $messages = [__('Frequência anual sem cálculo. Faltou informar o total de aulas na ficha da escola de origem para os registros de faltas abaixo.')];
+        foreach ($missing as $items) {
+            $counts = $items->map(function (array $item): string {
+                $attendance = $item['attendance'];
+                $origin = (int) $attendance['unbased_absences'];
+                $total = (int) $attendance['absent'];
+                $breakdown = $total > $origin
+                    ? __(':origin da origem + :diary do diário = :total', ['origin' => $origin, 'diary' => $total - $origin, 'total' => $total])
+                    : __(':origin da origem', ['origin' => $origin]);
+
+                return $item['component']->name.' ('.$breakdown.')';
+            });
+            $messages[] = $items->first()['period']->name.' · '.$counts->implode(', ').'.';
+        }
+        $messages[] = $checkEntry.' '.__('Se estiver correta, preencha “Aulas” conforme a ficha de origem em cada item indicado, mesmo quando houver zero faltas.');
+
+        return $messages;
     }
 
     /**

@@ -190,13 +190,19 @@
                         @endforeach
                     </li>
                 @endforeach
-                @if($pendingFinalResult['missing_attendance'])
-                    <li>{{ __('Frequência anual: dados insuficientes para apuração.') }}</li>
-                @endif
+                @foreach($pendingFinalResult['attendance_messages'] as $message)
+                    <li>{{ $message }}</li>
+                @endforeach
                 @if($pendingFinalResult['missing_dependency_limit'])
                     <li>{{ __('O limite de componentes em dependência ainda não foi configurado pela escola.') }}</li>
                 @endif
             </ul>
+            @if($pendingFinalResult['missing_attendance'] && auth()->user()->canManageSchool($academicYear->school_id))
+                <a href="{{ route('classes.enrollments.index', $enrollment->school_class_id) }}">{{ __('Conferir data de ingresso') }}</a>
+                @if(array_key_exists('unbased_absences', $report['annualAttendance']))
+                    · <a href="{{ route('enrollments.origin-sheet', $enrollment) }}">{{ __('Conferir ficha da escola de origem') }}</a>
+                @endif
+            @endif
         </section>
     @endif
 
