@@ -8,6 +8,10 @@
 @php
     $indexed = $records->keyBy(fn ($record) => $record->academic_period_id.'_'.$record->curriculum_component_id);
     $latest = $sourceRecords->sortByDesc('updated_at')->first();
+    $fields = ['score' => __('Média'), 'attendance_absences' => __('Faltas'), 'attendance_justified_absences' => __('Faltas justificadas')];
+    if ($sourceRecords->whereNotNull('attendance_lessons')->isNotEmpty()) {
+        $fields['attendance_lessons'] = __('Aulas já informadas (opcional)');
+    }
     $readOnly = $academicYear->isReadOnly();
 @endphp
 <div class="card shadow mb-4"><div class="card-body">
@@ -38,7 +42,7 @@
             <div class="form-group col-md-4"><label for="source-date">{{ __('Data do registro') }}</label><input id="source-date" type="date" name="convalidated_at" class="form-control" value="{{ old('convalidated_at', $latest?->convalidated_at?->toDateString() ?? now('America/Cuiaba')->toDateString()) }}"></div>
             <div class="form-group col-12 mb-0"><label for="source-notes">{{ __('Observações da ficha') }}</label><textarea id="source-notes" name="notes" rows="2" maxlength="5000" class="form-control">{{ old('notes', $latest?->notes) }}</textarea></div>
         </div></div></div>
-        <p>{{ __('Preencha somente os dados da ficha recebida. É possível registrar faltas sem o total de aulas. Informe a média de 0 a 10 quando constar na ficha.') }}</p>
+        <p>{{ __('Preencha somente os dados da ficha recebida. Informe as faltas sem converter. O sistema usa as aulas do diário da turma de destino, por período e componente. Informe a média de 0 a 10 quando constar na ficha.') }}</p>
         @foreach($periods as $period)
         <details class="card shadow mb-3" open>
             <summary class="card-header font-weight-bold">{{ $period->name }}</summary>
@@ -46,7 +50,7 @@
                 <x-livewire-table>
                 <table class="table table-sm table-bordered mb-0">
                     <caption class="sr-only">{{ $period->name }} — {{ __('Resultados da escola de origem') }}</caption>
-                    <thead><tr><th scope="col">{{ __('Componente') }}</th><th scope="col">{{ __('Média') }}</th><th scope="col">{{ __('Aulas') }}</th><th scope="col">{{ __('Faltas') }}</th><th scope="col">{{ __('Faltas justificadas') }}</th></tr></thead>
+                    <thead><tr><th scope="col">{{ __('Componente') }}</th>@foreach($fields as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead>
                     <tbody>
                     @foreach($components as $component)
                         @php
@@ -57,9 +61,9 @@
                         <tr>
                             <th scope="row" style="min-width:180px">{{ $component->name }}<small class="d-block text-muted">{{ $component->course?->name }}</small></th>
                             @if($otherSource)
-                                <td colspan="4">{{ __('Resultado cadastrado em outra ficha') }}: <a href="{{ route('enrollments.origin-sheet', ['enrollment' => $enrollment, 'source_school' => $record->source_school ?? '']) }}">{{ $record->source_school ?: __('Escola não informada') }}</a></td>
+                                <td colspan="{{ count($fields) }}">{{ __('Resultado cadastrado em outra ficha') }}: <a href="{{ route('enrollments.origin-sheet', ['enrollment' => $enrollment, 'source_school' => $record->source_school ?? '']) }}">{{ $record->source_school ?: __('Escola não informada') }}</a></td>
                             @else
-                                @foreach(['score' => __('Média'), 'attendance_lessons' => __('Aulas'), 'attendance_absences' => __('Faltas'), 'attendance_justified_absences' => __('Faltas justificadas')] as $field => $label)
+                                @foreach($fields as $field => $label)
                                     @php($errorKey = 'rows.'.$key.'.'.$field)
                                     <td style="min-width:100px">
                                         <label class="sr-only" for="field-{{ $key }}-{{ $field }}">{{ $period->name }} — {{ $component->name }} — {{ $label }}</label>

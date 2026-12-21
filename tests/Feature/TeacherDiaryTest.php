@@ -148,16 +148,22 @@ class TeacherDiaryTest extends TestCase
             $record->entries()->create(['student_enrollment_id' => $enrollment->id, 'status' => 'falta', 'attended_lessons' => 0]);
         }
         $build = fn () => app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        DiaryAttendanceRecord::create($keys + ['school_class_id' => $class->id, 'class_date' => '2026-03-10', 'lesson_count' => 17]);
         $this->assertSame(12, $build()['annualAttendance']['absent']);
+        $this->assertSame(20, $build()['annualAttendance']['lessons']);
+        $this->assertSame(40.0, $build()['annualAttendance']['percentage']);
         $calculator = app(StudentFinalResultCalculator::class);
-        $this->assertContains('1º Bimestre · Matemática (9 da origem + 3 do diário = 12).',
-            $calculator->reportCardPendingDetails($build(), '2026-12-18')['attendance_messages']);
+
         $this->actingAs($manager)->patch(route('enrollments.entry-date', $enrollment), ['entry_date' => '2026-03-12'])
             ->assertSessionHasNoErrors();
         $report = $build();
-        $this->assertSame(1, $report['annualAttendance']['absent']);
+        $this->assertSame(10, $report['annualAttendance']['absent']);
         $this->assertSame([], $calculator->reportCardPendingDetails($report, '2026-12-18')['attendance_messages']);
-        $this->assertSame(1, $report['annualAttendance']['lessons']);
+        $this->assertSame(20, $report['annualAttendance']['lessons']);
+        $this->assertSame(50.0, $report['annualAttendance']['percentage']);
+        $certificate = app(StudentAttendanceCertificateBuilder::class)->build($enrollment->fresh(), $year->starts_at, $year->ends_at);
+        $this->assertSame(10, $certificate['attendance']['absent']);
+        $this->assertSame(20, $certificate['attendance']['lessons']);
         $this->assertSame(7.0, $report['periodReports']->first()['components']->first()['average']['value']);
         $this->assertSame(9, $enrollment->periodConvalidations()->sole()->attendance_absences);
     }
@@ -1702,7 +1708,7 @@ class TeacherDiaryTest extends TestCase
         $this->assertSame(5.0, ComponentApprovalCriteria::finalAverage($build()['annualComponents']->sole()));
     }
 
-    public function test_pending_explanation_identifies_origin_lesson_totals_and_diary_absences_in_each_report(): void
+    public function test_pending_explanation_identifies_more_absences_than_destination_lessons_in_each_report(): void
     {
         $this->travelTo(now()->parse('2026-12-18 12:00'));
         [, $year, $class, $component, $first, $enrollment] = $this->diaryScenario();
@@ -1724,10 +1730,10 @@ class TeacherDiaryTest extends TestCase
 
         $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
         $messages = app(StudentFinalResultCalculator::class)->reportCardPendingDetails($report, '2026-12-18')['attendance_messages'];
-        $this->assertContains('1º Bimestre · Língua Portuguesa (9 da origem + 31 do diário = 40).', $messages);
-        $this->assertContains('2º Bimestre · Língua Portuguesa (0 da origem).', $messages);
+        $this->assertContains('1º Bimestre · Língua Portuguesa (9 da origem + 31 do diário = 40 faltas, 31 aulas registradas).', $messages);
+        $this->assertStringNotContainsString('2º Bimestre', implode(' ', $messages));
         $this->assertStringContainsString('01/02/2026', implode(' ', $messages));
-        $this->assertStringContainsString('preencha “Aulas”', implode(' ', $messages));
+        $this->assertStringNotContainsString('preencha “Aulas”', implode(' ', $messages));
 
         $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'boletim@ctjj.org');
         $this->actingAs($manager)->get(route('enrollments.report-card.show', $enrollment))
@@ -1749,6 +1755,16 @@ class TeacherDiaryTest extends TestCase
             }
             $this->assertStringStartsWith('%PDF-', Pdf::loadHTML($html)->setPaper('a4', 'portrait')->output());
         }
+
+        // A ficha anterior permanece. As chamadas locais anteriores ao ingresso deixam de contar.
+        $enrollment->update(['enrolled_at' => '2026-04-11']);
+        DiaryAttendanceRecord::create(['academic_period_id' => $second->id, 'curriculum_component_id' => $component->id,
+            'school_class_id' => $class->id, 'class_date' => '2026-04-15', 'lesson_count' => 9]);
+        $corrected = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $this->assertSame(9, $corrected['annualAttendance']['absent']);
+        $this->assertSame(40, $corrected['annualAttendance']['lessons']);
+        $this->assertSame(77.5, $corrected['annualAttendance']['percentage']);
+        $this->assertSame([], app(StudentFinalResultCalculator::class)->reportCardPendingDetails($corrected, '2026-12-18')['attendance_messages']);
     }
 
     public function test_pending_explanation_includes_missing_attendance_and_unconfigured_dependency_limit(): void
@@ -4214,7 +4230,7 @@ class TeacherDiaryTest extends TestCase
 
     public function test_origin_sheet_accepts_absences_without_grade_or_total_lessons(): void
     {
-        [, $year, , $component, $period, $enrollment] = $this->diaryScenario();
+        [, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();
         $enrollment->update(['enrolled_at' => '2026-07-01']);
         $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'ficha-faltas@ctjj.org');
         $this->actingAs($manager)->post(route('enrollments.origin-sheet.store', $enrollment), [
@@ -4227,9 +4243,19 @@ class TeacherDiaryTest extends TestCase
         $this->assertNull($record->attendance_lessons);
         $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
         $this->assertNull($report['annualAttendance']['percentage']);
-        $this->assertSame(0, $report['annualAttendance']['absent']);
-        $this->assertSame(0, $report['annualAttendance']['justified']);
+        $this->assertSame(2, $report['annualAttendance']['absent']);
+        $this->assertSame(1, $report['annualAttendance']['justified']);
         $this->assertDatabaseCount('diary_attendance_records', 0);
+        $this->get(route('enrollments.origin-sheet', $enrollment))->assertOk()->assertDontSee('[attendance_lessons]', false);
+        DiaryAttendanceRecord::create(['academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
+            'school_class_id' => $class->id, 'class_date' => '2026-03-11', 'lesson_count' => 10]);
+        $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $this->assertSame(10, $report['annualAttendance']['lessons']);
+        $this->assertSame(2, $report['annualAttendance']['absent']);
+        $this->assertSame(1, $report['annualAttendance']['justified']);
+        $this->assertSame(90.0, $report['annualAttendance']['percentage']);
+        $this->assertNull($record->fresh()->attendance_lessons);
+        $this->assertDatabaseCount('diary_attendance_entries', 0);
     }
 
     public function test_teacher_can_issue_only_own_person_record_in_teacher_view(): void

@@ -17,6 +17,7 @@ final class StudentAttendanceCertificateBuilder
     public function __construct(
         private readonly AttendanceSummaryCalculator $attendanceCalculator,
         private readonly StudentEnrollmentContinuity $continuity,
+        private readonly OriginAttendance $originAttendance,
     ) {}
 
     /**
@@ -131,7 +132,8 @@ final class StudentAttendanceCertificateBuilder
             ->with('period')
             ->where('student_enrollment_id', $enrollment->id)
             ->whereIn('curriculum_component_id', $componentIds)
-            ->whereNotNull('attendance_lessons')
+            ->where(fn ($query) => $query->whereNotNull('attendance_lessons')
+                ->orWhereNotNull('attendance_absences')->orWhereNotNull('attendance_justified_absences'))
             ->when(
                 $period,
                 fn ($query) => $query->where('academic_period_id', $period->id),
@@ -148,28 +150,39 @@ final class StudentAttendanceCertificateBuilder
             ))->values();
         }
 
-        $matrices = $courses->map(function (AcademicCourse $course) use ($records, $justifications, $convalidations): array {
+        $destinationLessons = $this->originAttendance->destinationLessons($enrollment, $convalidations);
+        $recordsByPeriod = $records->groupBy(fn ($row) => $row->academic_period_id.'-'.$row->curriculum_component_id);
+        $summaries = collect();
+        foreach ($convalidations as $credit) {
+            if (! $destinationLessons->has($credit->id)) {
+                continue;
+            }
+            // Retira as chamadas já incluídas no total da turma para não duplicar as aulas.
+            $key = $credit->academic_period_id.'-'.$credit->curriculum_component_id;
+            $diary = $this->attendanceCalculator->summarize($recordsByPeriod->pull($key, collect()), $justifications);
+            $summaries->push([
+                'component_id' => $credit->curriculum_component_id,
+                'attendance' => $this->originAttendance->combine($diary, $credit, $destinationLessons->get($credit->id)),
+            ]);
+        }
+        $credits = $convalidations->reject(fn ($credit) => $destinationLessons->has($credit->id) || ! $credit->attendance_lessons);
+        $remaining = $recordsByPeriod->flatten(1);
+        $matrices = $courses->map(function (AcademicCourse $course) use ($remaining, $justifications, $credits, $summaries): array {
             $componentIds = $course->components->where('active', true)->pluck('id');
-            $attendance = $this->attendanceCalculator->summarize(
-                $records->whereIn('curriculum_component_id', $componentIds)->values(),
-                $justifications,
-            );
 
             return [
                 'course' => $course,
                 'stage' => $course->stageLabel(),
-                'attendance' => $this->attendanceCalculator->aggregate(collect([
-                    $attendance,
-                    $this->externalAttendance($convalidations->whereIn('curriculum_component_id', $componentIds)->values()),
-                ])),
+                'attendance' => $this->attendanceCalculator->aggregate($summaries->whereIn('component_id', $componentIds)
+                    ->pluck('attendance')->push(
+                        $this->attendanceCalculator->summarize($remaining->whereIn('curriculum_component_id', $componentIds), $justifications),
+                        $this->externalAttendance($credits->whereIn('curriculum_component_id', $componentIds)),
+                    )),
             ];
         })->values();
 
         return [
-            'attendance' => $this->attendanceCalculator->aggregate(collect([
-                $this->attendanceCalculator->summarize($records, $justifications),
-                $this->externalAttendance($convalidations),
-            ])),
+            'attendance' => $this->attendanceCalculator->aggregate($matrices->pluck('attendance')),
             'matrices' => $matrices,
         ];
     }

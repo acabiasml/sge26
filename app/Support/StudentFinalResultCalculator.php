@@ -90,7 +90,7 @@ class StudentFinalResultCalculator
             return [__('Frequência anual sem cálculo. Nenhum componente da matrícula participa da frequência. Confira a matriz curricular e a turma.')];
         }
 
-        // A presença da chave, mesmo com zero faltas, impede o cálculo do percentual.
+        // O total da turma está ausente ou é inferior à soma das faltas.
         $missing = $components->flatMap(fn (array $row) => $row['periods'])
             ->filter(fn (array $item): bool => array_key_exists('unbased_absences', $item['attendance']))
             ->sortBy('period.starts_at')
@@ -103,7 +103,7 @@ class StudentFinalResultCalculator
             ];
         }
 
-        $messages = [__('Frequência anual sem cálculo. Faltou informar o total de aulas na ficha da escola de origem para os registros de faltas abaixo.')];
+        $messages = [__('Frequência anual sem cálculo. O total de faltas supera o número de aulas registradas no diário da turma de destino.')];
         foreach ($missing as $items) {
             $counts = $items->map(function (array $item): string {
                 $attendance = $item['attendance'];
@@ -111,13 +111,20 @@ class StudentFinalResultCalculator
                 $total = (int) $attendance['absent'];
                 $breakdown = $total > $origin
                     ? __(':origin da origem + :diary do diário = :total', ['origin' => $origin, 'diary' => $total - $origin, 'total' => $total])
-                    : __(':origin da origem', ['origin' => $origin]);
+                    : (string) $origin;
 
-                return $item['component']->name.' ('.$breakdown.')';
+                $lessons = $attendance['destination_lessons'] ?? $attendance['lessons'];
+                $base = match ($lessons) {
+                    0 => __('nenhuma aula registrada'),
+                    1 => __('1 aula registrada'),
+                    default => __(':count aulas registradas', ['count' => $lessons]),
+                };
+
+                return $item['component']->name.' ('.$breakdown.' '.($total === 1 ? __('falta') : __('faltas')).($total === $origin ? __(' da origem') : '').', '.$base.')';
             });
             $messages[] = $items->first()['period']->name.' · '.$counts->implode(', ').'.';
         }
-        $messages[] = $checkEntry.' '.__('Se estiver correta, preencha “Aulas” conforme a ficha de origem em cada item indicado, mesmo quando houver zero faltas.');
+        $messages[] = $checkEntry.' '.__('Confira as aulas e as chamadas no diário da turma e as faltas na ficha de origem. Cada falta da origem conta uma vez.');
 
         return $messages;
     }

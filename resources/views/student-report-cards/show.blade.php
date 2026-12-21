@@ -317,7 +317,7 @@
             <div class="sge-panel-header">
                 <div>
                     <h2 id="convalidation-title">{{ __('Notas e faltas da escola de origem') }}</h2>
-                    <p>{{ __('A gestão registra os períodos cursados na escola de origem, sem alterar o diário do professor. Informe o total de aulas para calcular a frequência com as faltas recebidas.') }}</p>
+                    <p>{{ __('A gestão registra os períodos cursados na escola de origem, sem alterar o diário do professor. Cada falta da origem conta uma vez. O total de aulas vem do diário da turma de destino, por período e componente.') }}</p>
                 </div>
                 <span class="badge badge-light">{{ $convalidations->count() }} {{ __('registro(s)') }}</span>
             </div>

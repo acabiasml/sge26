@@ -31,6 +31,7 @@ class StudentReportCardBuilder
         private readonly DiaryGradeCalculator $gradeCalculator,
         private readonly AttendanceSummaryCalculator $attendanceCalculator,
         private readonly StudentEnrollmentContinuity $continuity,
+        private readonly OriginAttendance $originAttendance,
     ) {}
 
     /**
@@ -120,7 +121,7 @@ class StudentReportCardBuilder
                         $componentReport['assessments'] = $prior['assessments'];
                         $componentReport['convalidation'] = $prior['convalidation'];
                     }
-                    $hasReceivingSchoolConvalidationAttendance = $origin
+                    $hasReceivingSchoolConvalidationAttendance = ($componentReport['uses_destination_lessons'] ?? false) || $origin
                         && ! $this->isOriginAttendanceBeforeEnrollment($origin, $componentReport['period'], $report['enrollment'])
                         && ($origin->attendance_lessons !== null
                             || $origin->attendance_absences !== null
@@ -232,7 +233,8 @@ class StudentReportCardBuilder
             ->whereIn('curriculum_component_id', $componentIds)
             ->keyBy(fn (StudentPeriodConvalidation $convalidation): string => $convalidation->academic_period_id.'-'.$convalidation->curriculum_component_id);
 
-        $periodReports = $periods->map(function (AcademicPeriod $period) use ($components, $assessments, $attendance, $justifications, $enrollment, $behaviorGrades, $assignments, $convalidations, $schoolClass, $courses): array {
+        $destinationLessons = $this->originAttendance->destinationLessons($enrollment, $convalidations);
+        $periodReports = $periods->map(function (AcademicPeriod $period) use ($components, $assessments, $attendance, $justifications, $enrollment, $behaviorGrades, $assignments, $convalidations, $destinationLessons, $schoolClass, $courses): array {
             $componentReports = $components
                 ->filter(function (CurriculumComponent $component) use ($period, $schoolClass, $courses): bool {
                     $course = $courses->firstWhere('id', $component->academic_course_id);
@@ -241,7 +243,7 @@ class StudentReportCardBuilder
                         && $period->position >= max($schoolClass->startsPeriod?->position ?? 0, $course?->startsPeriod?->position ?? 0)
                         && $period->position <= min($schoolClass->endsPeriod?->position ?? PHP_INT_MAX, $course?->endsPeriod?->position ?? PHP_INT_MAX);
                 })
-                ->map(function (CurriculumComponent $component) use ($period, $assessments, $attendance, $justifications, $enrollment, $assignments, $convalidations): array {
+                ->map(function (CurriculumComponent $component) use ($period, $assessments, $attendance, $justifications, $enrollment, $assignments, $convalidations, $destinationLessons): array {
                     $componentAssessments = $assessments
                         ->where('academic_period_id', $period->id)
                         ->where('curriculum_component_id', $component->id)
@@ -268,7 +270,12 @@ class StudentReportCardBuilder
 
                     $originAttendanceBeforeEnrollment = $this->isOriginAttendanceBeforeEnrollment($convalidation, $period, $enrollment);
                     $hasReceivingSchoolConvalidation = $convalidation && ! $originAttendanceBeforeEnrollment;
-                    if ($hasReceivingSchoolConvalidation && (int) ($convalidation->attendance_lessons ?? 0) > 0) {
+                    $usesDestinationLessons = $convalidation && $destinationLessons->has($convalidation->id);
+                    if ($usesDestinationLessons) {
+                        $attendanceSummary = $this->originAttendance->combine(
+                            $attendanceSummary, $convalidation, $destinationLessons->get($convalidation->id), (int) $component->course?->class_hour_minutes,
+                        );
+                    } elseif ($hasReceivingSchoolConvalidation && (int) ($convalidation->attendance_lessons ?? 0) > 0) {
                         $creditedMinutes = $convalidation->verified_diary_attended_minutes;
                         if ($creditedMinutes === null) {
                             $lessonMinutes = (int) $component->course?->class_hour_minutes;
@@ -288,14 +295,6 @@ class StudentReportCardBuilder
                             $creditedAttendance['diary_attended_minutes'] = (int) $creditedMinutes;
                         }
                         $attendanceSummary = $this->attendanceCalculator->aggregate(collect([$attendanceSummary, $creditedAttendance]));
-                    } elseif ($hasReceivingSchoolConvalidation && ($convalidation->attendance_absences !== null || $convalidation->attendance_justified_absences !== null)) {
-                        $attendanceSummary = $this->attendanceCalculator->aggregate(collect([
-                            $attendanceSummary,
-                            $this->attendanceCalculator->fromAbsencesWithoutLessons(
-                                $convalidation->attendance_absences,
-                                $convalidation->attendance_justified_absences,
-                            ),
-                        ]));
                     }
 
                     return [
@@ -306,6 +305,7 @@ class StudentReportCardBuilder
                         'average' => $average,
                         'convalidation' => $convalidation,
                         'attendance' => $attendanceSummary,
+                        'uses_destination_lessons' => $usesDestinationLessons,
                     ];
                 })
                 ->values();
@@ -505,7 +505,7 @@ class StudentReportCardBuilder
             $attendance = $this->attendanceCalculator->aggregate($periodComponentReports->pluck('attendance'));
             $course = $component->course;
             $lessonMinutes = (int) ($course?->class_hour_minutes ?? 0);
-            $hasReceivingSchoolLessonTotal = $periodComponentReports->contains(fn (array $period): bool => ! $this->isOriginAttendanceBeforeEnrollment(
+            $hasReceivingSchoolLessonTotal = $periodComponentReports->contains(fn (array $period): bool => ! ($period['uses_destination_lessons'] ?? false) && ! $this->isOriginAttendanceBeforeEnrollment(
                 $period['convalidation'],
                 $period['period'],
                 $enrollment,
