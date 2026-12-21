@@ -120,6 +120,11 @@ with tempfile.TemporaryDirectory() as directory:
                 'Aplicar migration da preferência de visão do sistema',
                 'php artisan migrate --path=database/migrations/2026_10_28_000002_add_preferred_role_view_to_users_table.php --force --no-ansi',
             ))
+        if os.environ.get('APPLY_SUMMARY_ASSESSMENT_MIGRATION') == 'true':
+            commands.append((
+                'Aplicar migration da avaliação global do histórico',
+                'php artisan migrate --path=database/migrations/2026_12_21_000001_add_summary_assessment_to_history_years.php --force --no-ansi',
+            ))
         if os.environ.get('APPLY_HISTORY_GRADE_MIGRATION') == 'true':
             commands.append((
                 'Aplicar migration da identificação dos anos do histórico escolar',

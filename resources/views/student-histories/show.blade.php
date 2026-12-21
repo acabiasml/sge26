@@ -147,13 +147,13 @@
                                         @foreach($history->years as $year)
                                             @php($record = $component->records->firstWhere('student_academic_history_year_id', $year->id))
                                             @if($elementary && $formation !== 'Formação Geral Básica' && $year->transcript_mode !== 'detailed')
-                                                <td class="text-center" @if($year->transcript_mode === 'summary') data-summary-component-year="{{ $year->id }}" @endif>{{ $year->transcript_mode === 'summary' && $record ? 'AP' : '-' }}</td>
+                                                <td class="text-center" @if($year->transcript_mode === 'summary') data-summary-component-year="{{ $year->id }}" @endif>{{ $year->transcript_mode === 'summary' && $record ? ($year->summaryComponent((string) $component->formation, (string) $component->name)['score'] ?? 'AP') : '-' }}</td>
                                             @elseif($elementary && $year->transcript_mode !== 'detailed')
                                                 @if($formationRowIndex === 0)
-                                                    <td class="text-center align-middle" rowspan="{{ $formationComponents->count() }}" data-global-year="{{ $year->id }}"><strong>{{ $year->displayedFinalResult() ?: ($transcriptModeLabels[$year->transcript_mode] ?? '-') }}</strong></td>
+                                                    <td class="text-center align-middle" rowspan="{{ $formationComponents->count() }}" data-global-year="{{ $year->id }}"><strong>{{ $year->summary_assessment['score'] ?? $year->displayedFinalResult() ?? ($transcriptModeLabels[$year->transcript_mode] ?? '-') }}</strong></td>
                                                 @endif
                                             @elseif($year->transcript_mode !== 'detailed')
-                                                @if($historyRowIndex === 0)<td rowspan="{{ $history->components->count() }}" class="text-center align-middle" data-global-year="{{ $year->id }}"><strong>{{ $year->displayedFinalResult() ?: ($transcriptModeLabels[$year->transcript_mode] ?? '-') }}</strong>@if($year->transcript_mode === 'summary')<span class="d-block small text-muted"><abbr title="{{ __('Carga horária cursada, em horas') }}">CHC</abbr> {{ $year->displaysCompletedWorkload() && $year->completedWorkloadHours() !== null ? number_format((float) $year->completedWorkloadHours(), 2, ',', '.') : '-' }}</span>@endif</td>@endif
+                                                @if($historyRowIndex === 0)<td rowspan="{{ $history->components->count() }}" class="text-center align-middle" data-global-year="{{ $year->id }}"><strong>{{ $year->summary_assessment['score'] ?? $year->displayedFinalResult() ?? ($transcriptModeLabels[$year->transcript_mode] ?? '-') }}</strong>@if($year->transcript_mode === 'summary')<span class="d-block small text-muted"><abbr title="{{ __('Carga horária cursada, em horas') }}">CHC</abbr> {{ $year->displaysCompletedWorkload() && $year->completedWorkloadHours() !== null ? number_format((float) $year->completedWorkloadHours(), 2, ',', '.') : '-' }}</span>@endif</td>@endif
                                             @else
                                             <td class="text-center">@if($record)<strong>{{ $record->score_label ?: '-' }}</strong><span class="d-block small text-muted"><abbr title="{{ __('Carga horária cursada, em horas') }}">CHC</abbr> {{ $year->displaysCompletedWorkload() && $record->completedWorkloadHours($year) !== null ? number_format((float) $record->completedWorkloadHours($year), 2, ',', '.') : '-' }}</span> @else - @endif</td>
                                             @endif
@@ -190,6 +190,7 @@
                     </x-livewire-table>
                 </div>
                 @endif
+                @include('reports.partials.history-summary-grades', ['onScreen' => true])
                 @if($history->education_stage === 'medio')
                     <div class="table-responsive p-3 border-top">
                         <x-livewire-table>

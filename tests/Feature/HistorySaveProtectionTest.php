@@ -417,6 +417,55 @@ class HistorySaveProtectionTest extends TestCase
         $this->assertSame(['planned' => 120.0, 'completed' => 120.0], $totals['Parte Diversificada']);
     }
 
+    public function test_global_grade_and_separate_component_keep_their_own_hours_on_reopening(): void
+    {
+        $history = $this->history();
+        $year = $history->years()->sole();
+        $global = array_merge($this->year(1), ['id' => $year->id, 'transcript_mode' => 'summary',
+            'formation_workload_hours' => ['Formação Geral Básica' => '804,00'], 'summary_score' => '9,00']);
+        $rows = [$this->yearComponentData('Matemática', 'Matemática'),
+            $this->yearComponentData('Educação Física', 'Linguagens') + ['separate_score' => '8,50', 'separate_hours' => '80,40']];
+        $payload = $this->yearlyPayload($history, [$global], [$rows]) + [
+            'formation_totals_present' => 1, 'global_components_present' => 1, 'summary_grades_present' => 1,
+        ];
+        $incomplete = $payload;
+        unset($incomplete['year_components'][0][1]['separate_hours']);
+        $this->put($this->url($history), $incomplete)->assertSessionHasErrors('year_components.0.1');
+        $this->assertNull($year->fresh()->summary_assessment);
+        $this->put($this->url($history), $payload)->assertSessionHasNoErrors();
+        $year->refresh();
+        $this->assertSame('9,00', $year->summary_assessment['score']);
+        $this->assertSame('Aprovado', $year->final_result);
+        $this->assertSame('884.40', $year->workload_hours);
+        $this->assertSame(884.4, $history->fresh()->formationWorkloadTotals()['Formação Geral Básica']['completed']);
+        $this->assertSame('8,50', $year->summaryComponent('Formação Geral Básica', 'Educação Física')['score']);
+        $this->assertSame('8,0', $year->records->firstWhere('component.name', 'Matemática')->score_label);
+        $this->get(route('people.histories.edit', [$history->person_id, $history]))->assertOk()
+            ->assertSee('value="9,00"', false)->assertSee('value="804"', false)
+            ->assertSee('value="8,50"', false)->assertSee('value="80,40"', false);
+        $history->refresh();
+        $matrix = view('reports.partials.basic-history-matrix', compact('history'))->render();
+        $this->assertStringContainsString('Síntese Global - 9,00', $matrix);
+        $details = view('reports.partials.history-summary-grades', compact('history'))->render();
+        foreach (['9,00', '804,00 h', 'Educação Física', '8,50', '80,40 h'] as $text) {
+            $this->assertStringContainsString($text, $details);
+        }
+        $payload['history_version'] = $this->version($history);
+        $this->put($this->url($history), $payload)->assertSessionHasNoErrors();
+        $this->assertSame('884.40', $year->fresh()->workload_hours);
+        $payload['history_version'] = $this->version($history);
+        $payload['years'][0]['summary_score'] = '0';
+        array_pop($payload['year_components'][0]);
+        $this->put($this->url($history), $payload)->assertSessionHasNoErrors();
+        $this->assertSame('804.00', $year->fresh()->workload_hours);
+        $this->assertSame('0', $year->fresh()->summary_assessment['score']);
+        $payload['history_version'] = $this->version($history);
+        $payload['years'][0]['summary_score'] = '';
+        $this->put($this->url($history), $payload)->assertSessionHasNoErrors();
+        $this->assertNull($year->fresh()->summary_assessment);
+        $this->assertSame('804.00', $year->fresh()->workload_hours);
+    }
+
     public function test_global_totals_accept_missing_hours_and_do_not_multiply_component_hours(): void
     {
         $history = $this->history();

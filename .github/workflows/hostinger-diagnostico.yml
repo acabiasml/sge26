@@ -5,6 +5,10 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      apply_summary_assessment_migration:
+        description: Aplicar somente a coluna de avaliação global no histórico
+        type: boolean
+        default: false
       verify_liceu_2027_pdfs:
         description: Conferir os PDFs do calendário e das matrizes de 2027 do Liceu
         type: boolean
@@ -110,6 +114,7 @@ jobs:
           APPLY_SOCIAL_NAME_CLEANUP: ${{ inputs.apply_social_name_cleanup }}
           APPLY_ATTENDANCE_JUSTIFICATION_MIGRATION: ${{ inputs.apply_attendance_justification_migration }}
           APPLY_ROLE_VIEW_MIGRATION: ${{ inputs.apply_role_view_migration }}
+          APPLY_SUMMARY_ASSESSMENT_MIGRATION: ${{ inputs.apply_summary_assessment_migration }}
           APPLY_HISTORY_GRADE_MIGRATION: ${{ inputs.apply_history_grade_migration }}
           APPLY_TECHNICAL_PROGRAM_DETAILS_MIGRATION: ${{ inputs.apply_technical_program_details_migration }}
           INVALIDATE_ALL_SESSIONS: ${{ inputs.invalidate_all_sessions }}

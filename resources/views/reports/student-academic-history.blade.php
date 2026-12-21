@@ -159,6 +159,8 @@
 @endif
 @endif
 
+@include('reports.partials.history-summary-grades')
+
 @if($history->notes)
     <p class="notes"><span class="label">Observações:</span> {{ $history->notes }}</p>
 @endif

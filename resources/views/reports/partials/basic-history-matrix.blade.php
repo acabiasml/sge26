@@ -127,10 +127,10 @@
             @foreach($history->years as $year)
                 @php($record = $component->records->firstWhere('student_academic_history_year_id', $year->id))
                 @if($elementary && $component->formation !== $baseFormation && $year->transcript_mode !== 'detailed')
-                    <td class="center" @if($year->transcript_mode === 'summary') data-summary-component-year="{{ $year->id }}" @endif>{{ $year->transcript_mode === 'summary' && $record ? 'AP' : '-' }}</td>
+                    <td class="center" @if($year->transcript_mode === 'summary') data-summary-component-year="{{ $year->id }}" @endif>{{ $year->transcript_mode === 'summary' && $record ? ($year->summaryComponent((string) $component->formation, (string) $component->name)['score'] ?? 'AP') : '-' }}</td>
                 @elseif($year->transcript_mode !== 'detailed')
                     @if($firstMatrixRow)<td rowspan="{{ $matrixComponents->count() }}" class="center global-year" style="width:{{ $unitWidth }}%" data-global-year="{{ $year->id }}">
-                        @if($year->transcript_mode === 'summary')<div class="vertical-result"><strong>Síntese Global - {{ $year->displayedFinalResult() ?: '-' }}</strong></div>
+                        @if($year->transcript_mode === 'summary')<div class="vertical-result"><strong>Síntese Global - {{ $year->summary_assessment['score'] ?? $year->displayedFinalResult() ?? '-' }}</strong></div>
                         @else<div class="vertical-result"><strong>{{ $year->displayedFinalResult() ?: 'Sem transcrição' }}</strong></div>@endif
                     </td>@endif
                 @else

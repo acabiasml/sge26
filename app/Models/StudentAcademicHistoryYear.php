@@ -51,6 +51,7 @@ class StudentAcademicHistoryYear extends Model
         'final_result',
         'workload_hours',
         'formation_workload_hours',
+        'summary_assessment',
         'school_days',
         'attendance_label',
         'minimum_attendance_percentage',
@@ -64,6 +65,7 @@ class StudentAcademicHistoryYear extends Model
             'grade_number' => 'integer',
             'workload_hours' => 'decimal:2',
             'formation_workload_hours' => 'array',
+            'summary_assessment' => 'array',
             'school_days' => 'integer',
             'minimum_attendance_percentage' => 'decimal:2',
         ];
@@ -86,6 +88,17 @@ class StudentAcademicHistoryYear extends Model
     public function getSchoolNameAttribute(?string $value): ?string
     {
         return TextNormalizer::schoolAcronym($value);
+    }
+
+    public function summaryComponent(string $formation, string $name): ?array
+    {
+        if ($this->transcript_mode !== 'summary') {
+            return null;
+        }
+
+        return collect($this->summary_assessment['components'] ?? [])->first(fn (array $item) =>
+            $item['formation'] === $formation && mb_strtolower($item['name']) === mb_strtolower($name)
+        );
     }
 
     public function displayedFinalResult(): ?string

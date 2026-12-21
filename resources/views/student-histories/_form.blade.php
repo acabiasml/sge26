@@ -51,7 +51,8 @@
             'transcript_mode' => $year->transcript_mode,
             'final_result' => $year->final_result,
             'workload_hours' => $year->workload_hours,
-            'formation_workload_hours' => \App\Support\HistoryFormationWorkloads::yearHours($history, $year),
+            'summary_score' => $year->summary_assessment['score'] ?? null,
+            'formation_workload_hours' => $year->summary_assessment['block_hours'] ?? \App\Support\HistoryFormationWorkloads::yearHours($history, $year),
             'school_days' => $year->school_days,
             'attendance_label' => $year->attendance_label,
             'minimum_attendance_percentage' => $year->minimum_attendance_percentage,
@@ -61,13 +62,17 @@
 
     $yearComponentsInput = [];
     foreach ($yearsInput as $yearIndex => $yearInput) {
-        $yearComponentsInput[$yearIndex] = collect($history->components)->map(function ($component) use ($yearInput) {
+        $savedYear = $editableYears->firstWhere('id', $yearInput['id'] ?? null);
+        $yearComponentsInput[$yearIndex] = collect($history->components)->map(function ($component) use ($yearInput, $savedYear) {
             $record = $component->records->firstWhere('student_academic_history_year_id', $yearInput['id'] ?? null);
             if (! $record) return null;
+            $separate = $savedYear?->summaryComponent((string) $component->formation, (string) $component->name);
 
             return [
                 'formation' => $component->formation, 'knowledge_area' => $component->knowledge_area,
                 'name' => $component->name, 'module_label' => $component->module_label, 'regulatory_reference' => $component->regulatory_reference,
+                'separate_score' => $separate['score'] ?? null,
+                'separate_hours' => isset($separate['hours']) ? number_format($separate['hours'], 2, ',', '') : null,
                 'record' => $record->only(['score_label', 'score_numeric', 'workload_hours', 'completed_workload_hours', 'frequency_label', 'frequency_percentage', 'absences', 'result']),
             ];
         })->filter()->values()->all();
@@ -111,6 +116,7 @@
     <input type="hidden" name="history_draft_revision" value="{{ $draft?->revision }}">
     <input type="hidden" name="formation_totals_present" value="1">
     <input type="hidden" name="year_components_present" value="1">
+    <input type="hidden" name="summary_grades_present" value="1">
     <input type="hidden" name="global_components_present" value="1">
     <input type="hidden" name="is_unified" value="{{ old('is_unified', $history->is_unified) ? 1 : 0 }}">
     @if($curriculumOnly)
@@ -214,7 +220,7 @@
                                     @php $transcriptMode = $year['transcript_mode'] ?? 'detailed'; @endphp
                                     <select name="years[{{ $yearIndex }}][transcript_mode]" class="form-control" required>
                                         <option value="detailed" @selected($transcriptMode === 'detailed')>{{ __('Detalhada por componente curricular') }}</option>
-                                        <option value="summary" @selected($transcriptMode === 'summary')>{{ __('Global/AP ou síntese sem notas individuais') }}</option>
+                                        <option value="summary" @selected($transcriptMode === 'summary')>{{ __('Global/AP com ou sem nota global') }}</option>
                                         <option value="no_transcription" @selected($transcriptMode === 'no_transcription')>{{ __('Etapa sem transcrição no documento recebido') }}</option>
                                     </select>
                                 </div>
@@ -288,11 +294,19 @@
                                     ...\App\Support\HistoryCurriculumCatalog::formations($componentStage),
                                     ...collect($yearComponentsInput[$yearIndex] ?? [])->pluck('formation')->filter()->all(),
                                 ]));
-                                $globalHours = $year['formation_workload_hours'] ?? [$globalFormations[0] => $year['workload_hours'] ?? ''];
+                                $globalHours = $year['summary_assessment']['block_hours'] ?? $year['formation_workload_hours'] ?? [$globalFormations[0] => $year['workload_hours'] ?? ''];
                                 $summaryMode = ($year['transcript_mode'] ?? 'detailed') === 'summary';
                             @endphp
                             <fieldset class="sge-history-year-fields sge-history-global-totals" data-history-formation-totals @unless($summaryMode) hidden disabled @endunless>
-                                <legend>{{ __('Totais por formação (h)') }}</legend>
+                                <legend>{{ __('Avaliação global') }}</legend>
+                                <div class="form-row align-items-center">
+                                    <div class="form-group col-md-4">
+                                        <label>{{ __('Nota ou conceito global') }}</label>
+                                        <input name="years[{{ $yearIndex }}][summary_score]" class="form-control" maxlength="20" placeholder="{{ __('Opcional') }}" value="{{ $year['summary_score'] ?? '' }}">
+                                    </div>
+                                    <p class="col-md-8 small text-muted">{{ __('Informe as horas de cada bloco sem incluir os componentes avaliados separadamente. Se a ficha trouxer apenas o resultado, deixe a nota global em branco.') }}</p>
+                                </div>
+                                <strong>{{ __('Horas de cada bloco (h)') }}</strong>
                                 <div class="form-row">
                                 @foreach($globalFormations as $formationIndex => $formation)
                                     @php $formationEnabled = $formationIndex === 0 || (isset($year['enabled_formations']) ? in_array($formation, $year['enabled_formations'], true) : array_key_exists($formation, $globalHours)); @endphp
@@ -305,7 +319,7 @@
                                     </div>
                                 @endforeach
                                 </div>
-                                <p class="small text-muted mb-0">{{ __('Indique os componentes de cada formação. As horas são informadas somente nos totais acima, sem notas individuais.') }}</p>
+                                <p class="small text-muted mb-0">{{ __('Para lançar Educação Física ou outro componente separado, adicione o componente e preencha a nota e as horas dele na tabela abaixo. O sistema soma essas horas às do bloco uma única vez.') }}</p>
                             </fieldset>
                             <fieldset class="sge-history-year-fields sge-history-year-components" data-history-components @if(($year['transcript_mode'] ?? 'detailed') === 'no_transcription') hidden disabled @endif>
                                 <legend data-history-components-title>{{ $summaryMode ? __('Componentes do global') : __('Notas e componentes') }}</legend>
@@ -314,12 +328,12 @@
                                 </div>
                                 <div class="table-responsive" role="region" tabindex="0" aria-label="{{ __('Notas e componentes') }}" x-data="sgeTable($wire, $el, 10)">
                                     <table class="table table-bordered table-sm sge-history-year-table" id="history-components-{{ $yearIndex }}" aria-label="{{ __('Notas e componentes') }} — {{ $year['grade_phase'] ?? '' }}">
-                                        <thead><tr><th scope="col">{{ __('Formação') }}</th><th scope="col">{{ __('Área') }}</th><th scope="col">{{ __('Componente') }}</th><th scope="col" data-history-record-fields @if($summaryMode) hidden @endif>{{ __('Nota/conceito') }}</th><th scope="col">{{ __('Ações') }}</th></tr></thead>
+                                        <thead><tr><th scope="col">{{ __('Formação') }}</th><th scope="col">{{ __('Área') }}</th><th scope="col">{{ __('Componente') }}</th><th scope="col" data-history-record-fields @if($summaryMode) hidden @endif>{{ __('Nota/conceito') }}</th><th scope="col" data-summary-fields @unless($summaryMode) hidden @endunless>{{ __('Nota e horas separadas (opcional)') }}</th><th scope="col">{{ __('Ações') }}</th></tr></thead>
                                         <tbody>
                                             @forelse($yearComponentsInput[$yearIndex] ?? [] as $componentIndex => $component)
                                                 @include('student-histories._year-component-row')
                                             @empty
-                                                <tr data-history-empty><td colspan="{{ $summaryMode ? 4 : 5 }}" class="text-muted">{{ __('Nenhum componente cadastrado neste ano.') }}</td></tr>
+                                                <tr data-history-empty><td colspan="5" class="text-muted">{{ __('Nenhum componente cadastrado neste ano.') }}</td></tr>
                                             @endforelse
                                         </tbody>
                                     </table>

@@ -50,5 +50,15 @@
             </details>
         </div>
     </td>
+    <td data-summary-fields @unless($summaryMode) hidden @endunless>
+        <div class="form-row">
+            <label class="col mb-0"><small>{{ __('Nota/conceito') }}</small>
+                <input class="form-control form-control-sm" name="{{ $prefix }}[separate_score]" maxlength="20" data-separate-score value="{{ $component['separate_score'] ?? '' }}" @disabled(! $summaryMode)>
+            </label>
+            <label class="col mb-0"><small>{{ __('Horas') }}</small>
+                <input class="form-control form-control-sm" name="{{ $prefix }}[separate_hours]" inputmode="decimal" data-mask="decimal" data-separate-hours value="{{ $component['separate_hours'] ?? '' }}" @disabled(! $summaryMode)>
+            </label>
+        </div>
+    </td>
     <td class="text-right"><button class="btn btn-sm btn-outline-danger sge-icon-action" type="button" data-remove-history-row aria-label="{{ __('Remover componente deste ano') }}" title="{{ __('Remover componente deste ano') }}"><i class="fas fa-trash" aria-hidden="true"></i></button></td>
 </tr>

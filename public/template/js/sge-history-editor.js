@@ -73,7 +73,7 @@
             components.querySelector('[role="region"]').setAttribute('aria-label', title);
             components.querySelector('table').setAttribute('aria-label', title + ' — ' + label);
             components.querySelectorAll('[data-history-detailed-only],[data-history-record-fields]').forEach(element => { element.hidden = summary; });
-            components.querySelector('[data-history-empty] td')?.setAttribute('colspan', summary ? '4' : '5');
+            components.querySelectorAll('[data-summary-fields]').forEach(element => { element.hidden = !summary; });
             const totals = card.querySelector('[data-history-formation-totals]');
             totals.hidden = mode !== 'summary';
             totals.disabled = mode !== 'summary';
@@ -98,8 +98,19 @@
                 const inactive = summary && !enabledFormations.includes(formation.value);
                 row.querySelector('[data-history-formation-inactive]').hidden = !inactive;
                 row.querySelectorAll('input,select,textarea').forEach(field => {
-                    field.disabled = inactive || (summary && field.name.includes('[record]'));
+                    field.disabled = inactive || (summary && field.name.includes('[record]')) || (!summary && !!field.closest('[data-summary-fields]'));
                 });
+                const score = row.querySelector('[data-separate-score]');
+                const hours = row.querySelector('[data-separate-hours]');
+                if (score && hours) {
+                    score.required = summary && !inactive && hours.value.trim() !== '';
+                    hours.required = summary && !inactive && score.value.trim() !== '';
+                    if (summary && !inactive && hours.value.trim() !== '') {
+                        const value = Number(hours.value.trim().replace(',', '.'));
+                        if (!Number.isFinite(value) || value < 0) complete = false;
+                        else total += value;
+                    }
+                }
                 Array.from(formation.options).forEach(option => { option.disabled = summary && !enabledFormations.includes(option.value); });
             });
             const annualTotal = card.querySelector('[data-history-total-hours]');

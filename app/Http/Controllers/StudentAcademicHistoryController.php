@@ -817,6 +817,11 @@ class StudentAcademicHistoryController extends Controller
      */
     private function validatedData(Request $request, bool $creating = false): array
     {
+        // O campo persistido é montado somente a partir dos campos validados da ficha.
+        if (is_array($request->input('years'))) {
+            $request->merge(['years' => array_map(fn ($year) => is_array($year)
+                ? array_diff_key($year, ['summary_assessment' => true]) : $year, $request->input('years'))]);
+        }
         if ($request->boolean('formation_totals_present')) {
             $this->prepareGlobalYears($request);
         }
@@ -875,6 +880,9 @@ class StudentAcademicHistoryController extends Controller
             'years.*.enabled_formations' => ['nullable', 'array'],
             'years.*.enabled_formations.*' => ['string'],
             'years.*.formation_workload_hours' => ['nullable', 'array'],
+            'years.*.summary_score' => ['nullable', 'string', 'max:20'],
+            'year_components.*.*.separate_score' => ['nullable', 'string', 'max:20'],
+            'year_components.*.*.separate_hours' => ['nullable', 'regex:/^\d{1,6}([,.]\d{1,2})?$/D'],
             'year_components' => ['nullable', 'array'],
             'year_components.*' => ['array'],
             'year_components.*.*' => ['array'],
@@ -912,11 +920,51 @@ class StudentAcademicHistoryController extends Controller
                     }
                     $totals[$formation] = filled($value) ? round((float) $value, 2) : null;
                 }
+                if ($request->boolean('summary_grades_present')) {
+                    $score = $year['summary_score'] ?? null;
+                    $blockHours = $totals;
+                    $items = [];
+                    foreach ($groups[$index] ?? [] as $rowIndex => $row) {
+                        $itemScore = $row['separate_score'] ?? null;
+                        $itemHours = $this->number($row['separate_hours'] ?? null);
+                        if (blank($itemScore) && blank($itemHours)) {
+                            continue;
+                        }
+                        $formation = $row['formation'] ?? '';
+                        $key = "year_components.{$index}.{$rowIndex}";
+                        $name = trim($row['name'] ?? '');
+                        $context = ($year['grade_phase'] ?? '').' · '.$name.' — ';
+                        if (blank($itemScore) || blank($itemHours)) {
+                            throw ValidationException::withMessages([$key => $context.__('Informe a nota e as horas do componente separado ou deixe os dois campos em branco.')]);
+                        }
+                        if (! isset($totals[$formation])) {
+                            throw ValidationException::withMessages([$key => $context.__('Informe as horas do bloco sem incluir o componente separado. Use zero se não houver outras horas.')]);
+                        }
+                        $itemKey = $formation.'|'.mb_strtolower($name);
+                        if (isset($items[$itemKey])) {
+                            throw ValidationException::withMessages([$key => $context.__('Este componente já tem nota e horas separadas nesta formação.')]);
+                        }
+                        $items[$itemKey] = ['formation' => $formation, 'name' => $name, 'score' => $itemScore, 'hours' => (float) $itemHours];
+                        $totals[$formation] = round($totals[$formation] + (float) $itemHours, 2);
+                    }
+                    if (count($totals) === 1 && $blockHours[$base] === null && filled($year['workload_hours'] ?? null)) {
+                        $annual = $this->number($year['workload_hours']);
+                        if (is_numeric($annual)) {
+                            $blockHours[$base] = round((float) $annual, 2);
+                        }
+                    }
+                    // Guarde os valores da ficha separados dos subtotais calculados para reedição.
+                    $year['summary_assessment'] = filled($score) || $items
+                        ? ['score' => $score, 'block_hours' => $blockHours, 'components' => array_values($items)] : null;
+                }
                 $year['formation_workload_hours'] = $totals;
                 if (! in_array(null, $totals, true)) {
                     $year['workload_hours'] = round(array_sum($totals), 2);
                 }
             } else {
+                if ($request->boolean('summary_grades_present')) {
+                    $year['summary_assessment'] = null;
+                }
                 unset($year['formation_workload_hours']);
             }
             if (in_array($mode, ['summary', 'no_transcription'], true)) {
@@ -1054,6 +1102,7 @@ class StudentAcademicHistoryController extends Controller
             'years.*.final_result' => ['nullable', 'string', 'max:255'],
             'years.*.workload_hours' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
             'years.*.formation_workload_hours' => ['nullable', 'array'],
+            'years.*.summary_assessment' => ['nullable', 'array'],
             'years.*.formation_workload_hours.*' => ['nullable', 'numeric', 'min:0'],
             'years.*.school_days' => ['nullable', 'integer', 'min:0', 'max:400'],
             'years.*.attendance_label' => ['nullable', 'string', 'max:255'],
