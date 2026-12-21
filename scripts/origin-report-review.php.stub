@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\DiaryAssessmentResult;
+use App\Models\DiaryAttendanceEntry;
 use App\Models\DiaryAttendanceRecord;
 use App\Models\StudentEnrollment;
 use App\Support\StudentFinalResultCalculator;
@@ -33,6 +35,54 @@ try {
         }
         $class = Str::of($e->schoolClass->name)->ascii()->lower()->replaceMatches('/[^a-z0-9]/', '')->value();
         if ($index === 0 && ! preg_match('/7(?:o)?(?:ano|serie)?a/', $class) && ! $e->periodConvalidations()->exists()) {
+            continue;
+        }
+        if (isset($config['attendance_trace'])) {
+            if (! hash_equals($config['attendance_trace'], hash('sha256', $config['salt'].'/'.$e->id))) {
+                continue;
+            }
+            $time = fn ($date) => $date?->copy()->setTimezone('America/Cuiaba')->format('Y-m-d H:i:s');
+            $logs = static function ($model, $ids) use ($time) {
+                $keys = ['enrolled_at', 'status', 'school_class_id', 'attended_lessons', 'lesson_count', 'class_date', 'legacy_source'];
+                return AuditLog::where('auditable_type', (new $model)->getMorphClass())->whereIn('auditable_id', $ids)
+                    ->orderBy('id')->get()->map(fn ($a) => [
+                        'id' => $a->auditable_id, 'at' => $time($a->created_at), 'action' => $a->action,
+                        'role' => $a->actor_role, 'user' => $a->actor_user_id !== null,
+                        'before' => array_intersect_key($a->old_values ?? [], array_flip($keys)),
+                        'after' => array_intersect_key($a->new_values ?? [], array_flip($keys)),
+                        'source' => collect($a->metadata)->only(['source','operation','origin','reason_code']),
+                    ]);
+            };
+            $records = DiaryAttendanceRecord::where('school_class_id', $e->school_class_id)
+                ->whereHas('entries', fn ($q) => $q->where('student_enrollment_id', $e->id))
+                ->with(['entries' => fn ($q) => $q->where('student_enrollment_id', $e->id), 'component', 'period'])
+                ->orderBy('class_date')->get();
+            $firstRecords = $records->filter(fn ($r) => $r->period?->position == 1);
+            $output[] = [
+                'start' => $e->enrolled_at?->toDateString(), 'created' => $time($e->created_at),
+                'legacy' => $e->legacy_source, 'keys' => array_keys($e->legacy_metadata ?? []),
+                'dates' => collect($e->legacy_metadata)->only(['enrolled_at','enrollment_date','source','data_matricula','started_at']),
+                'enrollment_log' => $logs(StudentEnrollment::class, [$e->id]),
+                'record_log' => $logs(DiaryAttendanceRecord::class, $firstRecords->pluck('id')),
+                'entry_log' => $logs(DiaryAttendanceEntry::class, $firstRecords->flatMap->entries->pluck('id')),
+                'prior' => $rows->where('person_id', $e->person_id)->where('id', '!=', $e->id)->map(fn ($old) => $old->only(['enrolled_at', 'status', 'transferred_at'])),
+                'first_attended' => $records->first(fn ($r) => $r->entries->sum('attended_lessons') > 0)?->class_date?->toDateString(),
+                'by_period' => $records->groupBy('academic_period_id')->map(fn ($rs) => [$rs->sum('lesson_count'), $rs->sum(fn ($r) => $r->entries->sum('attended_lessons'))]),
+                'first' => $firstRecords->map(function ($r) use ($time, $e) {
+                    $entry = $r->entries->first();
+                    return [
+                        'record' => $r->id, 'entry' => $entry->id, 'component' => $r->component->name,
+                        'date' => $r->class_date->toDateString(), 'count' => $r->lesson_count,
+                        'status' => $entry->status, 'attended' => $entry->attended_lessons,
+                        'created' => $time($entry->created_at), 'updated' => $time($entry->updated_at),
+                        'record_created' => $time($r->created_at), 'record_updated' => $time($r->updated_at),
+                        'source' => $r->legacy_source, 'teacher_assigned' => (bool) $r->teacher_person_id,
+                        'metadata' => collect($r->legacy_metadata)->only(['source','operation','mode','imported_at','origin','batch','source_type']),
+                        'keys' => array_keys($r->legacy_metadata ?? []),
+                        'unrecorded' => in_array($e->id, $r->legacy_metadata['unrecorded_enrollment_ids'] ?? []),
+                    ];
+                })->values(),
+            ];
             continue;
         }
         $e->load('periodConvalidations.component', 'periodConvalidations.period', 'courses', 'schoolClass.academicYear.school');
