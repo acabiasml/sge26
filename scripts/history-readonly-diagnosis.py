@@ -40,7 +40,8 @@ def main():
     if requested_scope in ('class-approval-audit', 'student-document-layout', 'final-result-rounding-review', 'academic-year-edit-access'):
         key_pem = base64.b64decode(os.environ['APPROVAL_REPORT_KEY'], validate=True)
     public = serialization.load_pem_public_key(key_pem)
-    sources = {'technical-credential-verification': 'scripts/technical-credential-query.php.stub',
+    sources = {'origin-report-review': 'scripts/origin-report-review.php.stub',
+               'technical-credential-verification': 'scripts/technical-credential-query.php.stub',
                'student-identification-layout': 'scripts/student-identification-layout-query.php.stub',
                'student-document-layout': 'scripts/student-identification-layout-query.php.stub',
                'person-record-web-verification': 'scripts/person-record-web-verification.php.stub',

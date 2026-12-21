@@ -1,0 +1,77 @@
+<?php
+
+use App\Models\DiaryAssessmentResult;
+use App\Models\DiaryAttendanceRecord;
+use App\Models\StudentEnrollment;
+use App\Support\StudentFinalResultCalculator;
+use App\Support\StudentReportCardBuilder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+$config = json_decode(file_get_contents('scripts/history-query.json'), true, flags: JSON_THROW_ON_ERROR);
+$selectors = $config['selectors'];
+if (count($selectors) !== 2 || ! preg_match('/^[a-f0-9]{32}$/D', $config['salt'])) {
+    throw new RuntimeException('Seletores inválidos.');
+}
+DB::statement('SET TRANSACTION READ ONLY');
+DB::beginTransaction();
+try {
+    $today = now('America/Cuiaba')->toDateString();
+    $output = [];
+    $calculator = app(StudentFinalResultCalculator::class);
+    $rows = StudentEnrollment::whereHas('schoolClass.academicYear', fn ($q) => $q->where('reference_year', 2026))
+        ->with(['student:id,full_name', 'schoolClass:id,name,academic_year_id'])->get();
+    foreach ($rows as $e) {
+        $first = Str::of($e->student?->full_name ?? '')->ascii()->lower()->squish()->before(' ')->value();
+        $index = array_search(hash('sha256', $config['salt'].'/'.$first), $selectors, true);
+        if ($index === false) {
+            continue;
+        }
+        $class = Str::of($e->schoolClass->name)->ascii()->lower()->replaceMatches('/[^a-z0-9]/', '')->value();
+        if ($index === 0 && ! preg_match('/7(?:o)?(?:ano|serie)?a/', $class) && ! $e->periodConvalidations()->exists()) {
+            continue;
+        }
+        $e->load('periodConvalidations.component', 'periodConvalidations.period', 'courses', 'schoolClass.academicYear.school');
+        $report = app(StudentReportCardBuilder::class)->build($e);
+        $pending = $calculator->reportCardPendingDetails($report, $today);
+        if (! $e->periodConvalidations->count() && ! $pending['groups'] && ! $pending['missing_attendance']) {
+            continue;
+        }
+        $firstPeriod = $report['periodReports']->first(fn ($p) => $p['period']->position == 1);
+        $periodId = $firstPeriod['period']->id ?? 0;
+        $output[] = [
+            'selector' => $index, 'enrollment' => $e->id, 'status' => $e->status,
+            'class' => $e->schoolClass->name, 'school' => $e->schoolClass->academicYear->school->name,
+            'courses' => $e->courses->pluck('name', 'id'), 'start' => $e->enrolled_at?->toDateString(),
+            'stored' => $e->final_result_status, 'label' => $calculator->reportCardLabel($report, $today),
+            'pending' => $pending, 'attendance' => $report['annualAttendance'],
+            'period' => $firstPeriod ? $firstPeriod['period']->only(['id', 'name', 'starts_at', 'ends_at']) : null,
+            'origin' => $e->periodConvalidations->map(fn ($c) => [
+                $c->period?->position, $c->academic_period_id, $c->curriculum_component_id, $c->component?->name,
+                $c->score, $c->attendance_lessons, $c->attendance_absences, $c->attendance_justified_absences,
+                filled($c->source_school), $c->updated_at?->toDateString(),
+            ]),
+            'report' => $firstPeriod ? $firstPeriod['components']->map(fn ($c) => [
+                $c['component']->id, $c['component']->name, $c['average'], $c['attendance'], $c['convalidation']?->id,
+            ]) : [],
+            'diary' => DiaryAttendanceRecord::where('school_class_id', $e->school_class_id)
+                ->where('academic_period_id', $periodId)
+                ->whereHas('entries', fn ($q) => $q->where('student_enrollment_id', $e->id))
+                ->with(['entries' => fn ($q) => $q->where('student_enrollment_id', $e->id)])->get()
+                ->groupBy('curriculum_component_id')->map(fn ($group) => [
+                    $group->sum('lesson_count'), $group->sum(fn ($r) => $r->entries->sum('attended_lessons')),
+                    $group->min('class_date')?->toDateString(), $group->max('class_date')?->toDateString(),
+                ]),
+            'scores' => DiaryAssessmentResult::where('student_enrollment_id', $e->id)
+                ->whereHas('assessment', fn ($q) => $q->where('academic_period_id', $periodId))
+                ->with('assessment')->get()->groupBy('assessment.curriculum_component_id')->map(fn ($group) => $group->pluck('score')),
+        ];
+    }
+    echo json_encode(['date' => $today, 'rows' => $output], JSON_THROW_ON_ERROR);
+} finally {
+    DB::rollBack();
+}
