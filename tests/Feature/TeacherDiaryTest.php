@@ -124,12 +124,38 @@ class TeacherDiaryTest extends TestCase
         $record->forceFill(['created_at' => $enrollment->created_at->copy()->subDay()])->save();
         $this->actingAs($teacher)->get(route('teacher-diaries.attendance', [$class, $component, 'period' => $period->id]))
             ->assertOk()->assertSee('Sem lançamento');
+        $student = User::where('person_id', $enrollment->person_id)->firstOrFail();
+        $this->actingAs($student)->get(route('student-diaries.show', [$enrollment, $component]))
+            ->assertOk()->assertViewHas('attendance', fn ($rows) => $rows->isEmpty());
+        $this->actingAs($teacher);
         $data = ['academic_period_id' => $period->id, 'scheduled_dates' => ['2026-03-11'], 'lesson_counts' => ['2026-03-11' => 2]];
         $this->put(route('teacher-diaries.attendance.batch-update', [$class, $component]), $data)->assertSessionHasNoErrors();
         $this->assertSame(0, $record->entries()->count());
         $data['resolve_unrecorded'] = ['2026-03-11' => [$enrollment->id => '1']];
         $this->put(route('teacher-diaries.attendance.batch-update', [$class, $component]), $data)->assertSessionHasNoErrors();
         $this->assertSame('falta', $record->entries()->sole()->status);
+    }
+
+    public function test_entry_date_keeps_origin_grades_and_separates_absences_from_the_current_school(): void
+    {
+        [, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'gestao-origem@ctjj.org');
+        $keys = ['academic_period_id' => $period->id, 'curriculum_component_id' => $component->id];
+        $enrollment->periodConvalidations()->create($keys + ['score' => 7, 'source_school' => 'Escola anterior',
+            'attendance_absences' => 9, 'convalidated_at' => '2026-05-01']);
+        foreach (['2026-03-11' => 2, '2026-03-12' => 1] as $date => $lessons) {
+            $record = DiaryAttendanceRecord::create($keys + ['school_class_id' => $class->id, 'class_date' => $date, 'lesson_count' => $lessons]);
+            $record->entries()->create(['student_enrollment_id' => $enrollment->id, 'status' => 'falta', 'attended_lessons' => 0]);
+        }
+        $build = fn () => app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $this->assertSame(12, $build()['annualAttendance']['absent']);
+        $this->actingAs($manager)->patch(route('enrollments.entry-date', $enrollment), ['entry_date' => '2026-03-12'])
+            ->assertSessionHasNoErrors();
+        $report = $build();
+        $this->assertSame(1, $report['annualAttendance']['absent']);
+        $this->assertSame(1, $report['annualAttendance']['lessons']);
+        $this->assertSame(7.0, $report['periodReports']->first()['components']->first()['average']['value']);
+        $this->assertSame(9, $enrollment->periodConvalidations()->sole()->attendance_absences);
     }
 
     public function test_every_component_rejects_attendance_before_the_receiving_enrollment_starts(): void

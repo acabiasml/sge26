@@ -89,7 +89,7 @@
                                                 @if($unrecorded)
                                                     <span class="d-block small text-muted">{{ __('Sem lançamento') }}</span>
                                                     @unless($enrollmentLocked)
-                                                        <label class="small"><input type="checkbox" name="resolve_unrecorded[{{ $date }}][{{ $enrollment->id }}]" value="1"> {{ __('Registrar frequência deste dia') }}</label>
+                                                        <label class="small"><input type="checkbox" data-confirm-attendance name="resolve_unrecorded[{{ $date }}][{{ $enrollment->id }}]" value="1" @checked(old('resolve_unrecorded.'.$date.'.'.$enrollment->id))> {{ __('Registrar frequência deste dia') }}</label>
                                                     @endunless
                                                 @endif
                                                 <div class="sge-attendance-checks" role="group" aria-label="{{ __('Presenças de') }} {{ $enrollment->student?->full_name }} {{ __('em') }} {{ $day->date->format('d/m/Y') }}">
@@ -136,15 +136,19 @@
             const syncDate = (date) => {
                 const lessonCount = Number(form.querySelector(`[data-lesson-count][data-date="${date}"]`).value);
                 form.querySelectorAll(`[data-attendance-cell][data-date="${date}"]`).forEach((cell) => {
+                    const confirmation = cell.querySelector('[data-confirm-attendance]');
                     cell.querySelectorAll('[data-lesson-checkbox]').forEach((lesson) => {
                         const visible = Number(lesson.dataset.lessonCheckbox) <= lessonCount;
                         lesson.hidden = !visible;
                         const input = lesson.querySelector('input');
-                        input.disabled = !visible || input.dataset.locked === '1';
+                        input.disabled = !visible || input.dataset.locked === '1' || (confirmation && !confirmation.checked);
                     });
                 });
                 allPresentButton.disabled = availableChecks().length === 0;
             };
+            form.querySelectorAll('[data-confirm-attendance]').forEach((field) => {
+                field.addEventListener('change', () => syncDate(field.closest('[data-attendance-cell]').dataset.date));
+            });
             form.querySelectorAll('[data-lesson-count]').forEach((field) => {
                 field.addEventListener('change', () => syncDate(field.dataset.date));
                 syncDate(field.dataset.date);

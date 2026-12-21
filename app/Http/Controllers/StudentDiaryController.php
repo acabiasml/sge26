@@ -46,6 +46,7 @@ class StudentDiaryController extends Controller
         $attendance = DiaryAttendanceRecord::query()->with(['entries' => fn ($query) => $query->where('student_enrollment_id', $enrollment->id)])
             ->where('school_class_id', $enrollment->school_class_id)
             ->where('curriculum_component_id', $component->id)
+            ->whereHas('entries', fn ($query) => $query->where('student_enrollment_id', $enrollment->id))
             ->when($enrollment->enrolled_at, fn ($query) => $query->whereDate('class_date', '>=', $enrollment->enrolled_at->toDateString()))
             ->when($enrollment->attendanceEndsAt(), fn ($query, $endsAt) => $query->whereDate('class_date', '<=', $endsAt))
             ->orderBy('class_date')
