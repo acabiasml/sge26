@@ -74,6 +74,13 @@ class DiaryAttendanceRecord extends Model
         return $this->belongsTo(Person::class, 'updated_by_person_id');
     }
 
+    // Uma chamada anterior ao cadastro pode não ter marcação para quem entrou depois.
+    public function needsAttendanceConfirmation(StudentEnrollment $enrollment): bool
+    {
+        return in_array($enrollment->id, $this->legacy_metadata['unrecorded_enrollment_ids'] ?? [], true)
+            || ($this->created_at && $enrollment->created_at && $this->created_at->lt($enrollment->created_at));
+    }
+
     public function entries(): HasMany
     {
         return $this->hasMany(DiaryAttendanceEntry::class);

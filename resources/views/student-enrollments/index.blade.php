@@ -39,7 +39,7 @@
     @unless($canManageEnrollments)
         <div class="alert alert-info" role="status">{{ __('Consulta de matrículas de turma ou ano letivo encerrado/inativo. Novas matrículas e movimentações não estão disponíveis.') }}</div>
     @endunless
-    <nav class="sge-section-nav sge-academic-tabs mb-4" aria-label="{{ __('Áreas das matrículas') }}" role="tablist" data-section-tabs data-default-tab="{{ $canManageEnrollments && $errors->any() ? 'nova' : 'matriculas' }}">
+    <nav class="sge-section-nav sge-academic-tabs mb-4" aria-label="{{ __('Áreas das matrículas') }}" role="tablist" data-section-tabs data-default-tab="{{ $canManageEnrollments && $errors->any() && !$errors->has('entry_date') ? 'nova' : 'matriculas' }}">
         <a href="#section-contexto" class="sge-section-nav-item" data-academic-tab="contexto" role="tab"><i class="fas fa-info-circle"></i><span>{{ __('Contexto') }}</span></a>
         @if($canManageEnrollments)<a href="#section-nova" class="sge-section-nav-item" data-academic-tab="nova" role="tab"><i class="fas fa-user-plus"></i><span>{{ __('Nova matrícula') }}</span></a>@endif
         <a href="#section-matriculas" class="sge-section-nav-item" data-academic-tab="matriculas" role="tab"><i class="fas fa-user-graduate"></i><span>{{ __('Matrículas') }}</span><small>{{ $class->enrollments->count() }} {{ __('estudantes') }}</small></a>
@@ -163,6 +163,19 @@
                             </button>
                         </div>
                         <div class="modal-body">
+                            @if ($enrollment->isActive() && !$enrollment->reclassified_from_enrollment_id && !$enrollment->reclassification_registration_id)
+                                <form method="POST" action="{{ route('enrollments.entry-date', $enrollment) }}" class="mb-3">
+                                    @csrf
+                                    @method('PATCH')
+                                    <label for="entry-date-{{ $enrollment->id }}">{{ __('Data de ingresso') }}</label>
+                                    <div class="input-group">
+                                        <input type="date" name="entry_date" id="entry-date-{{ $enrollment->id }}" class="form-control"
+                                            value="{{ $enrollment->enrolled_at?->toDateString() }}" min="{{ $enrollmentStartsAt }}" max="{{ $enrollmentEndsAt }}" required>
+                                        <button class="btn btn-primary" type="submit">{{ __('Salvar data') }}</button>
+                                    </div>
+                                    <small class="form-text text-muted">{{ __('O diário considera o aluno a partir dessa data. A ficha da escola de origem permanece disponível.') }}</small>
+                                </form>
+                            @endif
                             @if ($enrollment->isActive() && $enrollment->offersReligiousEducation())
                                 <form method="POST" action="{{ route('enrollments.religious-education', $enrollment) }}" class="mb-3">
                                     @csrf

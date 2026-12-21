@@ -199,7 +199,7 @@
                             @endif
                         </td>
                         @foreach($report['assessments'] as $assessment)
-                            @php($result = $assessment->results->firstWhere('student_enrollment_id', $enrollment->id))
+                            @php($result = $enrollment->includesAssessment($assessment, $period) ? $assessment->results->firstWhere('student_enrollment_id', $enrollment->id) : null)
                             <td class="center score-column">{{ $scoreLabel($result?->score, $period->ends_at ?? $period->starts_at) }}</td>
                         @endforeach
                         @php($average = $report['averages'][$enrollment->id] ?? [])

@@ -39,7 +39,7 @@ class DiaryListSummary
         $contents = $this->forDiaries(DiaryContent::query(), $assignments)->get()->groupBy(fn ($record) => $this->key($record));
         $assessments = $this->forDiaries(DiaryAssessment::query(), $assignments)
             ->whereNotNull('school_assessment_rule_id')->where('is_recovery', false)
-            ->with('results:id,diary_assessment_id,student_enrollment_id,score')
+            ->with(['period', 'results:id,diary_assessment_id,student_enrollment_id,score'])
             ->get()->groupBy(fn ($record) => $this->key($record));
         $originGrades = StudentPeriodConvalidation::query()
             ->whereIn('student_enrollment_id', $assignments->pluck('schoolClass.enrollments')->flatten()->pluck('id')->unique())

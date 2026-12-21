@@ -39,7 +39,7 @@ class DiaryPeriodStatus
             ->get()
             ->filter(fn ($enrollment) => $enrollment->attendsComponent($assignment->component));
         $assessments = DiaryAssessment::query()
-            ->with('results')
+            ->with(['results', 'period'])
             ->where('school_class_id', $assignment->school_class_id)
             ->where('curriculum_component_id', $assignment->curriculum_component_id)
             ->where('academic_period_id', $period->id)
@@ -100,7 +100,9 @@ class DiaryPeriodStatus
                         return 0;
                     }
 
-                    return DiaryGradeCalculator::regularForStudent($group, $enrollment->id)
+                    $eligible = $group->filter(fn ($item) => $enrollment->includesAssessment($item));
+
+                    return DiaryGradeCalculator::regularForStudent($eligible, $enrollment->id)
                         ->filter(fn ($item) => $item->results->firstWhere('student_enrollment_id', $enrollment->id)?->score === null)
                         ->count();
                 });

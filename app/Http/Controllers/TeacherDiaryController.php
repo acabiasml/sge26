@@ -293,7 +293,7 @@ class TeacherDiaryController extends Controller
         }
 
         $assessments = DiaryAssessment::query()
-            ->with('results.updatedBy')
+            ->with(['results.updatedBy', 'period'])
             ->where('school_class_id', $schoolClass->id)
             ->where('curriculum_component_id', $component->id)
             ->where('academic_period_id', $period?->id)
@@ -399,7 +399,7 @@ class TeacherDiaryController extends Controller
             $this->ensureRecoveryAssessment($schoolClass, $component, $period, $assignment);
 
             $assessments = DiaryAssessment::query()
-                ->with('results')
+                ->with(['results', 'period'])
                 ->where('school_class_id', $schoolClass->id)
                 ->where('curriculum_component_id', $component->id)
                 ->where('academic_period_id', $period->id)
@@ -636,7 +636,6 @@ class TeacherDiaryController extends Controller
         $this->ensurePeriodOpen($request, $schoolClass, $component, $period);
         $assignment = SchoolClassComponent::query()->where('school_class_id', $schoolClass->id)->where('curriculum_component_id', $component->id)->firstOrFail();
         $enrollmentIds = $this->activeEnrollments($schoolClass, $component)->pluck('id')->all();
-        $attendanceEnrollments = StudentEnrollment::whereIn('id', $enrollmentIds)->get()->keyBy('id');
 
         $data = $request->validate([
             'academic_period_id' => ['required', Rule::in([$period->id])],
@@ -683,7 +682,9 @@ class TeacherDiaryController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($days, $data, $schoolClass, $component, $assignment, $period, $enrollmentIds, $attendanceEnrollments, $request): void {
+        DB::transaction(function () use ($days, $data, $schoolClass, $component, $assignment, $period, $enrollmentIds, $request): void {
+            $attendanceEnrollments = StudentEnrollment::whereIn('id', $enrollmentIds)
+                ->where('status', StudentEnrollment::STATUS_ENROLLED)->lockForUpdate()->get()->keyBy('id');
             SchoolClassComponent::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
             $excludedDates = $this->excludedDiaryDates($assignment, $period);
             foreach ($days as $day) {
@@ -723,12 +724,13 @@ class TeacherDiaryController extends Controller
                 ]);
                 $record->save();
 
-                foreach ($enrollmentIds as $enrollmentId) {
-                    if (! $attendanceEnrollments[$enrollmentId]->includesAttendanceDate($day->date)) {
+                $existing = $record->entries()->pluck('student_enrollment_id');
+                foreach ($attendanceEnrollments as $enrollmentId => $enrollment) {
+                    if (! $enrollment->includesAttendanceDate($day->date)) {
                         continue;
                     }
-                    $unrecorded = in_array($enrollmentId, $record->legacy_metadata['unrecorded_enrollment_ids'] ?? [], true)
-                        && ! $record->entries()->where('student_enrollment_id', $enrollmentId)->exists();
+                    $unrecorded = ! $existing->contains($enrollmentId) && ! $record->wasRecentlyCreated
+                        && $record->needsAttendanceConfirmation($enrollment);
                     if ($unrecorded && empty($data['resolve_unrecorded'][$date][$enrollmentId])) {
                         continue;
                     }
@@ -974,7 +976,7 @@ class TeacherDiaryController extends Controller
             ->firstOrFail();
         $this->ensureRecoveryAssessment($schoolClass, $component, $period, $assignment);
 
-        $enrollmentIds = $this->activeEnrollments($schoolClass, $component)->pluck('id')->all();
+        $gradeEnrollments = $this->activeEnrollments($schoolClass, $component)->keyBy('id');
         $assessments = DiaryAssessment::query()
             ->where('school_class_id', $schoolClass->id)
             ->where('curriculum_component_id', $component->id)
@@ -1005,7 +1007,7 @@ class TeacherDiaryController extends Controller
             }
 
             foreach ($scores as $enrollmentId => $score) {
-                if (! in_array((int) $enrollmentId, $enrollmentIds, true)) {
+                if (! $gradeEnrollments->get((int) $enrollmentId)?->includesAssessment($assessment, $period)) {
                     continue;
                 }
 
@@ -1055,7 +1057,7 @@ class TeacherDiaryController extends Controller
         }
 
         $enrollments = $this->enrollments($schoolClass, $component);
-        $assessments = DiaryAssessment::query()->with('results')->where('school_class_id', $schoolClass->id)
+        $assessments = DiaryAssessment::query()->with(['results', 'period'])->where('school_class_id', $schoolClass->id)
             ->where('curriculum_component_id', $component->id)->where('academic_period_id', $period->id)
             ->where(fn (Builder $query) => $query->whereNotNull('school_assessment_rule_id')->orWhere('is_recovery', true))->get();
         $attendance = DiaryAttendanceRecord::query()->where('school_class_id', $schoolClass->id)
@@ -1597,7 +1599,12 @@ class TeacherDiaryController extends Controller
 
     private function averages(Collection $enrollments, Collection $assessments): array
     {
-        return app(DiaryGradeCalculator::class)->averages($enrollments, $assessments);
+        $calculator = app(DiaryGradeCalculator::class);
+
+        return $enrollments->mapWithKeys(fn (StudentEnrollment $enrollment) => $calculator->averages(
+            collect([$enrollment]),
+            $assessments->filter(fn ($assessment) => $enrollment->includesAssessment($assessment)),
+        ))->all();
     }
 
     /** @param Collection<int, SchoolAssessmentRule> $rules */

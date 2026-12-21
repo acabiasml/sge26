@@ -169,6 +169,47 @@ class StudentEnrollmentController extends Controller
             ->with('status', __('Matrícula cadastrada com sucesso.'));
     }
 
+    public function entryDate(Request $request, StudentEnrollment $enrollment, StudentFinalResultCalculator $calculator): RedirectResponse
+    {
+        $class = $enrollment->schoolClass;
+        $year = $class->academicYear;
+        abort_unless($request->user()->canManageSchool($year->school_id), 403);
+        $this->ensureAcademicYearIsOpen($year);
+        abort_unless(($class->active && $year->active) || $year->allowsAdministrativeChanges(), 422);
+        $window = $this->enrollmentWindow($year, $class);
+        $date = $request->validate([
+            'entry_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$window['starts_at'], 'before_or_equal:'.$window['ends_at']],
+        ], [], ['entry_date' => __('data de ingresso')])['entry_date'];
+
+        DB::transaction(function () use ($enrollment, $class, $year, $date, $calculator, $request): void {
+            $current = $class->enrollments()->lockForUpdate()->findOrFail($enrollment->id);
+            $this->ensureActiveEnrollment($current);
+            if ($current->enrolled_at?->toDateString() === $date) {
+                return;
+            }
+            if ($current->reclassified_from_enrollment_id || $current->reclassification_registration_id) {
+                throw ValidationException::withMessages(['entry_date' => __('A data de ingresso está vinculada ao processo de reclassificação.')]);
+            }
+            $previous = StudentEnrollment::where('person_id', $current->person_id)->whereKeyNot($current->id)
+                ->whereHas('schoolClass', fn ($q) => $q->where('academic_year_id', $year->id))->get();
+            if ($previous->contains(fn ($other) => $other->attendanceEndsAt() && $other->attendanceEndsAt() >= $date)) {
+                throw ValidationException::withMessages(['entry_date' => __('A data se sobrepõe à matrícula anterior neste ano letivo.')]);
+            }
+            $current->update(['enrolled_at' => $date]);
+            $this->syncStudentRole($current->student, $year->school_id);
+            if ($current->final_result_calculated_at || $current->final_result_status) {
+                $result = $calculator->calculate($current);
+                $current->update([
+                    'final_result_status' => $result['status'], 'final_result_details' => $result['details'],
+                    'final_result_calculated_at' => now(), 'final_result_calculated_by_person_id' => $request->user()->person_id,
+                ]);
+            }
+        });
+
+        return redirect()->route('classes.enrollments.index', $class)
+            ->with('status', __('Data de ingresso atualizada. Os lançamentos fora do vínculo foram preservados e ficam fora da apuração.'));
+    }
+
     public function religiousEducation(Request $request, StudentEnrollment $enrollment): RedirectResponse
     {
         $class = $enrollment->schoolClass;

@@ -39,9 +39,10 @@ class StudentDiaryController extends Controller
         abort_unless($enrollment->schoolClass->courses->contains('id', $component->academic_course_id), 404);
 
         $academicYear = $enrollment->schoolClass->academicYear;
-        $periods = $academicYear->periods()->orderBy('position')->get();
+        $periods = $academicYear->periods()->orderBy('position')->get()->filter(fn ($period) => $enrollment->overlapsPeriod($period))->values();
         $assessments = DiaryAssessment::query()->with(['results' => fn ($query) => $query->where('student_enrollment_id', $enrollment->id)])
-            ->where('school_class_id', $enrollment->school_class_id)->where('curriculum_component_id', $component->id)->orderBy('assessment_date')->get();
+            ->where('school_class_id', $enrollment->school_class_id)->where('curriculum_component_id', $component->id)->whereIn('academic_period_id', $periods->pluck('id'))
+            ->with('period')->orderBy('assessment_date')->get()->filter(fn ($assessment) => $enrollment->includesAssessment($assessment))->values();
         $attendance = DiaryAttendanceRecord::query()->with(['entries' => fn ($query) => $query->where('student_enrollment_id', $enrollment->id)])
             ->where('school_class_id', $enrollment->school_class_id)
             ->where('curriculum_component_id', $component->id)
@@ -49,7 +50,8 @@ class StudentDiaryController extends Controller
             ->when($enrollment->attendanceEndsAt(), fn ($query, $endsAt) => $query->whereDate('class_date', '<=', $endsAt))
             ->orderBy('class_date')
             ->get();
-        $contents = DiaryContent::query()->where('school_class_id', $enrollment->school_class_id)->where('curriculum_component_id', $component->id)->orderBy('class_date')->get();
+        $contents = DiaryContent::query()->where('school_class_id', $enrollment->school_class_id)->where('curriculum_component_id', $component->id)->orderBy('class_date')->get()
+            ->filter(fn ($content) => $enrollment->includesAttendanceDate($content->class_date))->values();
         $behaviorGrades = StudentBehaviorGrade::query()
             ->where('student_enrollment_id', $enrollment->id)
             ->whereIn('academic_period_id', $periods->pluck('id'))

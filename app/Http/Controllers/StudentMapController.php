@@ -49,6 +49,7 @@ class StudentMapController extends Controller
             ->whereIn('student_enrollment_id', $enrollmentIds)
             ->whereNotNull('score')
             ->get()
+            ->filter(fn ($result) => $result->assessment && $result->enrollment?->includesAssessment($result->assessment))
             ->sortBy([
                 ['assessment.assessment_date', 'desc'],
                 ['assessment.title', 'asc'],
@@ -72,6 +73,7 @@ class StudentMapController extends Controller
             ->with(['academicPeriod', 'enrollment.schoolClass.academicYear.school.concepts'])
             ->whereIn('student_enrollment_id', $enrollmentIds)
             ->get()
+            ->filter(fn ($grade) => $grade->academicPeriod && $grade->enrollment?->overlapsPeriod($grade->academicPeriod))
             ->sortBy([
                 ['academicPeriod.starts_at', 'desc'],
                 ['academicPeriod.position', 'desc'],

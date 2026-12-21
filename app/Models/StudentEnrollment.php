@@ -168,6 +168,28 @@ class StudentEnrollment extends Model
             && (! $endsAt || $classDate <= $endsAt);
     }
 
+    public function overlapsPeriod(AcademicPeriod $period): bool
+    {
+        $end = $this->attendanceEndsAt();
+
+        return (! $this->enrolled_at || $period->ends_at?->toDateString() >= $this->enrolled_at->toDateString())
+            && (! $end || $period->starts_at?->toDateString() <= $end);
+    }
+
+    public function includesAssessment(DiaryAssessment $assessment, ?AcademicPeriod $period = null): bool
+    {
+        $period ??= $assessment->period;
+        if ($period && ! $this->overlapsPeriod($period)) {
+            // A reclassificação pode trazer notas já reconhecidas de períodos anteriores.
+            return $this->reclassified_from_enrollment_id && $this->enrolled_at && $period->ends_at?->lt($this->enrolled_at);
+        }
+
+        // Avaliações da regra usam a data automática de fim do período, não a data da prova.
+        return ! $assessment->assessment_date
+            || (! $assessment->is_recovery && $assessment->school_assessment_rule_id !== null)
+            || $this->includesAttendanceDate($assessment->assessment_date);
+    }
+
     public function schoolClass(): BelongsTo
     {
         return $this->belongsTo(SchoolClass::class);

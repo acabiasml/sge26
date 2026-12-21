@@ -78,6 +78,60 @@ class TeacherDiaryTest extends TestCase
         }
     }
 
+    public function test_entry_date_change_excludes_old_records_without_erasing_them_and_refreshes_the_result(): void
+    {
+        [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'gestao-ingresso@ctjj.org');
+        $url = route('enrollments.entry-date', $enrollment);
+        $this->actingAs($teacher)->patch($url, ['entry_date' => '2026-03-12'])->assertForbidden();
+        $this->actingAs($manager)->get(route('classes.enrollments.index', $class))->assertOk()->assertSee('Salvar data');
+        $this->patch($url, ['entry_date' => '2025-12-31'])->assertSessionHasErrors('entry_date');
+        $keys = ['school_class_id' => $class->id, 'curriculum_component_id' => $component->id, 'academic_period_id' => $period->id];
+        foreach (['2026-03-11' => 0, '2026-03-12' => 2] as $date => $present) {
+            $record = DiaryAttendanceRecord::create($keys + ['class_date' => $date, 'lesson_count' => 2]);
+            $record->entries()->create(['student_enrollment_id' => $enrollment->id, 'status' => $present ? 'presente' : 'falta',
+                'attended_lessons' => $present, 'lesson_presence' => [(bool) $present, (bool) $present]]);
+            $assessment = DiaryAssessment::create($keys + ['title' => 'Prova '.$date, 'assessment_date' => $date]);
+            $assessment->results()->create(['student_enrollment_id' => $enrollment->id, 'score' => $present ? 8 : 2]);
+        }
+        $enrollment->update(['final_result_status' => StudentEnrollment::FINAL_PENDING]);
+        $this->patch($url, ['entry_date' => '2026-03-12'])->assertRedirect()->assertSessionHasNoErrors();
+        $enrollment->refresh();
+        $this->assertSame('2026-03-12', $enrollment->enrolled_at->toDateString());
+        $this->assertNotNull($enrollment->final_result_calculated_at);
+        $build = fn () => app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $report = $build();
+        $this->assertSame(2, $report['annualAttendance']['lessons']);
+        $this->assertSame(0, $report['annualAttendance']['absent']);
+        $this->assertSame(8.0, $report['periodReports']->first()['components']->first()['average']['value']);
+        $this->actingAs($teacher)->get(route('teacher-diaries.attendance', [$class, $component, 'period' => $period->id]))
+            ->assertOk()->assertSee('Fora do período da matrícula')->assertDontSee('attendance_2026-03-11_'.$enrollment->id.'_1');
+        $this->put(route('teacher-diaries.attendance.batch-update', [$class, $component]), [
+            'academic_period_id' => $period->id, 'scheduled_dates' => ['2026-03-11'], 'lesson_counts' => ['2026-03-11' => 2],
+            'attendance' => ['2026-03-11' => [$enrollment->id => [1 => '1', 2 => '1']]],
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($manager)->patch($url, ['entry_date' => '2026-03-11'])->assertSessionHasNoErrors();
+        $this->assertSame(2, $build()['annualAttendance']['absent']);
+        $this->assertSame(2, $enrollment->attendanceEntries()->count());
+        $this->assertCount(2, $build()['periodReports']->first()['components']->first()['assessments']);
+    }
+
+    public function test_entry_date_prevents_an_old_call_from_creating_an_implicit_absence_for_a_late_registration(): void
+    {
+        [$teacher, , $class, $component, $period, $enrollment] = $this->diaryScenario();
+        $record = DiaryAttendanceRecord::create(['school_class_id' => $class->id, 'curriculum_component_id' => $component->id,
+            'academic_period_id' => $period->id, 'class_date' => '2026-03-11', 'lesson_count' => 2]);
+        $record->forceFill(['created_at' => $enrollment->created_at->copy()->subDay()])->save();
+        $this->actingAs($teacher)->get(route('teacher-diaries.attendance', [$class, $component, 'period' => $period->id]))
+            ->assertOk()->assertSee('Sem lançamento');
+        $data = ['academic_period_id' => $period->id, 'scheduled_dates' => ['2026-03-11'], 'lesson_counts' => ['2026-03-11' => 2]];
+        $this->put(route('teacher-diaries.attendance.batch-update', [$class, $component]), $data)->assertSessionHasNoErrors();
+        $this->assertSame(0, $record->entries()->count());
+        $data['resolve_unrecorded'] = ['2026-03-11' => [$enrollment->id => '1']];
+        $this->put(route('teacher-diaries.attendance.batch-update', [$class, $component]), $data)->assertSessionHasNoErrors();
+        $this->assertSame('falta', $record->entries()->sole()->status);
+    }
+
     public function test_every_component_rejects_attendance_before_the_receiving_enrollment_starts(): void
     {
         [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();

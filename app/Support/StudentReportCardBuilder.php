@@ -233,10 +233,6 @@ class StudentReportCardBuilder
             ->keyBy(fn (StudentPeriodConvalidation $convalidation): string => $convalidation->academic_period_id.'-'.$convalidation->curriculum_component_id);
 
         $periodReports = $periods->map(function (AcademicPeriod $period) use ($components, $assessments, $attendance, $justifications, $enrollment, $behaviorGrades, $assignments, $convalidations, $schoolClass, $courses): array {
-            $enrolledAt = $enrollment->enrolled_at?->toDateString();
-            $endsAt = $enrollment->attendanceEndsAt();
-            $periodWithinEnrollment = (! $enrolledAt || $period->ends_at?->toDateString() >= $enrolledAt)
-                && (! $endsAt || $period->starts_at?->toDateString() <= $endsAt);
             $componentReports = $components
                 ->filter(function (CurriculumComponent $component) use ($period, $schoolClass, $courses): bool {
                     $course = $courses->firstWhere('id', $component->academic_course_id);
@@ -245,19 +241,11 @@ class StudentReportCardBuilder
                         && $period->position >= max($schoolClass->startsPeriod?->position ?? 0, $course?->startsPeriod?->position ?? 0)
                         && $period->position <= min($schoolClass->endsPeriod?->position ?? PHP_INT_MAX, $course?->endsPeriod?->position ?? PHP_INT_MAX);
                 })
-                ->map(function (CurriculumComponent $component) use ($period, $assessments, $attendance, $justifications, $enrollment, $assignments, $convalidations, $periodWithinEnrollment, $endsAt): array {
+                ->map(function (CurriculumComponent $component) use ($period, $assessments, $attendance, $justifications, $enrollment, $assignments, $convalidations): array {
                     $componentAssessments = $assessments
                         ->where('academic_period_id', $period->id)
                         ->where('curriculum_component_id', $component->id)
-                        // A data das avaliações vinculadas às regras é preenchida
-                        // automaticamente com o fim do bimestre. Ela não indica
-                        // quando o estudante realizou a avaliação e não pode
-                        // ocultar a nota de um período que ele frequentou.
-                        ->filter(fn (DiaryAssessment $assessment): bool => ($periodWithinEnrollment
-                            || ($enrollment->reclassified_from_enrollment_id && $enrollment->enrolled_at && $period->ends_at?->lt($enrollment->enrolled_at)))
-                            && (! $endsAt || ! $assessment->assessment_date
-                                || (! $assessment->is_recovery && $assessment->school_assessment_rule_id !== null)
-                                || $assessment->assessment_date->toDateString() <= $endsAt))
+                        ->filter(fn (DiaryAssessment $assessment): bool => $enrollment->includesAssessment($assessment, $period))
                         ->values();
                     $average = $this->gradeCalculator->averages(collect([$enrollment]), $componentAssessments)[$enrollment->id];
                     $convalidation = $convalidations->get($period->id.'-'.$component->id);
@@ -324,7 +312,7 @@ class StudentReportCardBuilder
 
             return [
                 'period' => $period,
-                'behavior' => $behaviorGrades->get($period->id),
+                'behavior' => $enrollment->overlapsPeriod($period) ? $behaviorGrades->get($period->id) : null,
                 'components' => $componentReports,
             ];
         })->values();

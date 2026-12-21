@@ -221,6 +221,10 @@
                                                 @endif
                                             </td>
                                             @foreach ($assessments as $assessment)
+                                                @unless ($enrollment->includesAssessment($assessment, $period))
+                                                    <td class="text-center text-muted" title="{{ __('Fora do período da matrícula') }}">—</td>
+                                                    @continue
+                                                @endunless
                                                 @php($result = $assessment->results->firstWhere('student_enrollment_id', $enrollment->id))
                                                 <td><label class="sr-only" for="score_{{ $assessment->id }}_{{ $enrollment->id }}">{{ __('Nota de') }} {{ $enrollment->student?->full_name }} {{ __('em') }} {{ $assessment->title }}</label><input id="score_{{ $assessment->id }}_{{ $enrollment->id }}" name="scores[{{ $assessment->id }}][{{ $enrollment->id }}]" data-mask="decimal" inputmode="decimal" class="form-control form-control-sm" value="{{ $result?->score }}" @disabled($enrollmentLocked)> @if($result?->updatedBy && $result->updated_by_person_id !== $assignment->teacher_person_id)<span class="d-block small text-warning mt-1" title="{{ __('Lançamento alterado por') }} {{ $result->updatedBy->full_name }}"><i class="fas fa-user-shield" aria-hidden="true"></i><span class="sr-only">{{ __('Alterado por') }} {{ $result->updatedBy->full_name }}</span></span>@endif</td>
                                             @endforeach
