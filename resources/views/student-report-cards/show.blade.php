@@ -61,7 +61,8 @@
         ->values();
     $finalResultCalculator = app(\App\Support\StudentFinalResultCalculator::class);
     $resultIssuedDate = now('America/Cuiaba')->toDateString();
-    $finalResultLabel = $finalResultCalculator->reportCardLabel($report, $resultIssuedDate);
+    $outcome = $finalResultCalculator->reportCardOutcome($report, $resultIssuedDate);
+    $finalResultLabel = $outcome['label'];
     $pendingFinalResult = $finalResultCalculator->reportCardPendingDetails($report, $resultIssuedDate);
 @endphp
 
@@ -135,7 +136,6 @@
             <span class="sge-metric-note">{{ __('no boletim') }}</span>
         </article>
         <article class="sge-metric-card sge-metric-green">
-            <div class="sge-metric-icon"><i class="fas fa-calendar-check" aria-hidden="true"></i></div>
             <span class="sge-metric-label">{{ __('Frequência geral') }}</span>
             <strong>{{ $attendanceLabel($report['annualAttendance']['percentage']) }}</strong>
             <span class="sge-metric-note">{{ $report['annualAttendance']['absent'] }} {{ __('falta(s),') }} {{ $report['annualAttendance']['justified'] }} {{ __('justificada(s)') }}</span>
@@ -156,13 +156,17 @@
             <div class="sge-metric-icon"><i class="fas fa-user-graduate" aria-hidden="true"></i></div>
             <span class="sge-metric-label">{{ __('Matrícula') }}</span>
             <strong>{{ __($enrollment->statusLabel()) }}</strong>
-            <span class="sge-metric-note">{{ __('desde') }} {{ $enrollment->enrolled_at?->format('d/m/Y') ?? __('data não informada') }}</span>
+            <span class="sge-metric-note">{{ __('Data da matrícula') }}: {{ $enrollment->enrolled_at?->format('d/m/Y') ?? __('data não informada') }}</span>
         </article>
         <article class="sge-metric-card sge-metric-green">
             <div class="sge-metric-icon"><i class="fas fa-award" aria-hidden="true"></i></div>
             <span class="sge-metric-label">{{ __('Resultado final') }}</span>
-            <strong>{{ __($finalResultLabel ?? 'Cursando') }}</strong>
-            <span class="sge-metric-note">{{ __('situação na data da consulta') }}</span>
+            <span class="h5 font-weight-bold text-break mb-0">{{ __($finalResultLabel ?? 'Cursando') }}</span>
+            @if($outcome['dependencies'])
+                <span class="sge-metric-note">{{ __('Componentes em dependência') }}: {{ implode(', ', $outcome['dependencies']) }}</span>
+            @else
+                <span class="sge-metric-note">{{ __('situação na data da consulta') }}</span>
+            @endif
         </article>
     </section>
 

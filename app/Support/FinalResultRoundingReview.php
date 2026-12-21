@@ -129,7 +129,10 @@ class FinalResultRoundingReview
 
     private function saveCorrection(StudentEnrollment $enrollment, array $result, string $hash): void
     {
-        $oldLabel = mb_strtolower($enrollment->finalResultLabel());
+        $oldLabels = array_map('mb_strtolower', array_filter([
+            $enrollment->finalResultLabel(),
+            StudentEnrollment::PREVIOUS_RESULT_LABELS[$enrollment->final_result_status] ?? null,
+        ]));
         $values = [
             'final_result_status' => $result['status'],
             'final_result_details' => $result['details'],
@@ -142,10 +145,10 @@ class FinalResultRoundingReview
 
         $historyYears = StudentAcademicHistoryYear::query()->where('source', 'system')
             ->where('student_enrollment_id', $enrollment->id)
-            ->whereRaw('lower(final_result) = ?', [$oldLabel])->get();
+            ->whereIn(DB::raw('lower(final_result)'), $oldLabels)->get();
         foreach ($historyYears as $historyYear) {
             $historyYear->update(['final_result' => $newLabel]);
-            $historyYear->records()->whereRaw('lower(result) = ?', [$oldLabel])->update(['result' => $newLabel]);
+            $historyYear->records()->whereIn(DB::raw('lower(result)'), $oldLabels)->update(['result' => $newLabel]);
         }
 
         AuditLog::query()->create([

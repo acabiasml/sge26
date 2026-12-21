@@ -52,6 +52,10 @@ Inclui:
 
 Observação: o estudante visualiza conceitos, não notas numéricas, conforme regra definida no sistema.
 
+O boletim individual e o da turma exibem a data da matrícula do vínculo consultado. A ata de resultados e o relatório de acompanhamento usam a mesma data. A data de emissão continua separada.
+
+A [LDB, art. 24, III](https://www.planalto.gov.br/ccivil_03/leis/L9394.htm) e a [Lei Complementar nº 49/1998 de Mato Grosso, art. 59, III](https://github.com/Licitei/leis/blob/586323e843c8bef967a59341b1ff57f2bd77989b/estaduais/MT/br-mt-lei-complementar-5fc1d9aa762b88eb042567c1006acee8.md) admitem a progressão parcial conforme o regimento escolar. O sistema adota “Aprovado com progressão parcial” para esse resultado e identifica os componentes em dependência no boletim. Essa redação é uma escolha de apresentação. A reprovação indica rendimento ou frequência insuficiente. Os critérios da escola e as transcrições de documentos de outras instituições permanecem inalterados.
+
 Quando o resultado estiver “EM APURAÇÃO”, o boletim detalha os componentes e períodos incompletos, os lançamentos registrados e as demais causas aplicáveis, como dados insuficientes de frequência ou falta de configuração do limite de dependência. Em listas extensas, o PDF compacta componentes repetidos e referencia as linhas da própria tabela para preservar a paginação.
 
 ## Ficha individual

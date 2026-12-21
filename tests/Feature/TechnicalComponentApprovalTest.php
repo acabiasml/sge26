@@ -202,7 +202,7 @@ class TechnicalComponentApprovalTest extends TestCase
         $this->travelTo(now()->parse('2025-12-04 00:00'));
         $this->assertSame('Aprovado', $label());
         $result->update(['score' => 4]);
-        $this->assertSame('Retido por pontos', $label());
+        $this->assertSame('Reprovado por rendimento insuficiente', $label());
         $result->delete();
         $this->assertSame('EM APURAÇÃO', $label());
         $this->assertNull($enrollment->fresh()->final_result_calculated_at);
@@ -227,7 +227,7 @@ class TechnicalComponentApprovalTest extends TestCase
                 'reports.class-report-cards' => ['reports' => collect([$report])],
             ] as $view => $payload) {
                 $html = View::make($view, $data + $payload)->render();
-                $this->assertStringContainsString('Motivo da retenção', $html);
+                $this->assertStringContainsString('Motivo da reprovação', $html);
                 $this->assertStringContainsString('<strong>'.$expectedReason.'</strong>', $html);
                 $this->assertSame($byPoints, str_contains($html, 'Nota abaixo do mínimo em: Desenho Técnico I.'));
                 $this->assertSame($byAttendance, str_contains($html, 'Frequência anual:'));

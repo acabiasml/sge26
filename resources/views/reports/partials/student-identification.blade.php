@@ -54,7 +54,10 @@
         @endfor
     </colgroup>
     <tr>
-        <td colspan="9"><strong>Estudante:</strong> {{ $identityStudent->full_name }}</td>
+        <td colspan="{{ $bulletinIdentity ? 6 : 9 }}"><strong>Estudante:</strong> {{ $identityStudent->full_name }}</td>
+        @if($bulletinIdentity)
+            <td colspan="3"><strong>Data da matrícula:</strong> {{ $enrollmentDate ?? '—' }}</td>
+        @endif
         <td colspan="3" class="identity-inep"><strong>INEP:</strong> {{ $identityStudent->student_inep ?: '-' }}</td>
     </tr>
     @if($identityStudent->social_name)

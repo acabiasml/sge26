@@ -150,10 +150,10 @@
                                                 <td class="text-center" @if($year->transcript_mode === 'summary') data-summary-component-year="{{ $year->id }}" @endif>{{ $year->transcript_mode === 'summary' && $record ? 'AP' : '-' }}</td>
                                             @elseif($elementary && $year->transcript_mode !== 'detailed')
                                                 @if($formationRowIndex === 0)
-                                                    <td class="text-center align-middle" rowspan="{{ $formationComponents->count() }}" data-global-year="{{ $year->id }}"><strong>{{ $year->final_result ?: ($transcriptModeLabels[$year->transcript_mode] ?? '-') }}</strong></td>
+                                                    <td class="text-center align-middle" rowspan="{{ $formationComponents->count() }}" data-global-year="{{ $year->id }}"><strong>{{ $year->displayedFinalResult() ?: ($transcriptModeLabels[$year->transcript_mode] ?? '-') }}</strong></td>
                                                 @endif
                                             @elseif($year->transcript_mode !== 'detailed')
-                                                @if($historyRowIndex === 0)<td rowspan="{{ $history->components->count() }}" class="text-center align-middle" data-global-year="{{ $year->id }}"><strong>{{ $year->final_result ?: ($transcriptModeLabels[$year->transcript_mode] ?? '-') }}</strong>@if($year->transcript_mode === 'summary')<span class="d-block small text-muted"><abbr title="{{ __('Carga horária cursada, em horas') }}">CHC</abbr> {{ $year->displaysCompletedWorkload() && $year->completedWorkloadHours() !== null ? number_format((float) $year->completedWorkloadHours(), 2, ',', '.') : '-' }}</span>@endif</td>@endif
+                                                @if($historyRowIndex === 0)<td rowspan="{{ $history->components->count() }}" class="text-center align-middle" data-global-year="{{ $year->id }}"><strong>{{ $year->displayedFinalResult() ?: ($transcriptModeLabels[$year->transcript_mode] ?? '-') }}</strong>@if($year->transcript_mode === 'summary')<span class="d-block small text-muted"><abbr title="{{ __('Carga horária cursada, em horas') }}">CHC</abbr> {{ $year->displaysCompletedWorkload() && $year->completedWorkloadHours() !== null ? number_format((float) $year->completedWorkloadHours(), 2, ',', '.') : '-' }}</span>@endif</td>@endif
                                             @else
                                             <td class="text-center">@if($record)<strong>{{ $record->score_label ?: '-' }}</strong><span class="d-block small text-muted"><abbr title="{{ __('Carga horária cursada, em horas') }}">CHC</abbr> {{ $year->displaysCompletedWorkload() && $record->completedWorkloadHours($year) !== null ? number_format((float) $record->completedWorkloadHours($year), 2, ',', '.') : '-' }}</span> @else - @endif</td>
                                             @endif
@@ -266,8 +266,8 @@
                                         ])->filter()->join(' · ') }}
                                     </small>
                                 @endif
-                                @if($year->final_result)
-                                    <span class="badge badge-light mt-2">{{ $year->final_result }}</span>
+                                @if($year->displayedFinalResult())
+                                    <span class="badge badge-light mt-2">{{ $year->displayedFinalResult() }}</span>
                                 @endif
                                 @if($year->notes)
                                     <small>{{ $year->notes }}</small>

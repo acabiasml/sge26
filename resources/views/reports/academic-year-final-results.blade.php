@@ -112,7 +112,7 @@
                     <td class="center">{{ $loop->iteration }}</td>
                     <td>{{ $enrollment->student?->full_name ?? '-' }}</td>
                     <td>{{ $enrollment->courses->pluck('name')->join(' + ') ?: '-' }}</td>
-                    <td>{{ $enrollment->statusLabel() }}</td>
+                    <td>{{ $enrollment->statusLabel() }}<br><span class="muted">Data da matrícula: {{ $enrollment->enrolled_at?->format('d/m/Y') ?? '—' }}</span></td>
                     <td>{{ $enrollment->finalResultLabel() }}</td>
                     <td>
                         @if($enrollment->final_result_calculated_at)

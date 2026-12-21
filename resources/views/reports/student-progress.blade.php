@@ -24,7 +24,7 @@ table.components { width: 100%; margin: 9px 0; table-layout: fixed; }
 @endphp
 <p class="context"><strong>Estudante:</strong> {{ $report['student']->full_name }}<br>
 <strong>Escola:</strong> {{ $report['academicYear']->school?->name }} · <strong>Turma:</strong> {{ $report['schoolClass']->name }} · <strong>Ano letivo:</strong> {{ $report['academicYear']->referenceYearsLabel() }}<br>
-<strong>Matrícula:</strong> {{ $report['enrollment']->id }} · <strong>Situação registrada:</strong> {{ $report['finalResult']['label'] ?? $report['enrollment']->statusLabel() }}</p>
+<strong>Matrícula:</strong> {{ $report['enrollment']->id }} · <strong>Data da matrícula:</strong> {{ $report['enrollment']->enrolled_at?->format('d/m/Y') ?? '—' }} · <strong>Situação registrada:</strong> {{ $report['finalResult']['label'] ?? $report['enrollment']->statusLabel() }}</p>
 <table class="summary">
 <tr><td class="label">Critérios de aprovação</td><td>Soma dos pontos conforme o critério da escola. Ensino regular: {{ $formatPoints($progress['passing_points']) }} pontos anuais por componente. No técnico, a meta considera os períodos previstos para cada componente: um período exige 6,0 pontos. Frequência mínima geral de {{ $progress['minimum_attendance'] }}%.</td></tr>
 <tr><td class="label">Frequência lançada</td><td>{{ $annualAttendance['percentage'] === null ? 'Sem lançamento' : number_format((float) $annualAttendance['percentage'], 1, ',', '.').'%' }} · {{ $annualAttendance['effective_attended'] }}/{{ $annualAttendance['lessons'] }} aulas com presença efetiva (inclui ausências justificadas)</td></tr>

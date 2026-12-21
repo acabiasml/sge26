@@ -88,6 +88,22 @@ class StudentAcademicHistoryYear extends Model
         return TextNormalizer::schoolAcronym($value);
     }
 
+    public function displayedFinalResult(): ?string
+    {
+        if ($this->source !== 'system' || blank($this->final_result)) {
+            return $this->final_result;
+        }
+
+        $stored = mb_strtolower(trim($this->final_result));
+        foreach (StudentEnrollment::FINAL_RESULT_LABELS as $status => $label) {
+            if ($stored === mb_strtolower($label) || $stored === mb_strtolower(StudentEnrollment::PREVIOUS_RESULT_LABELS[$status] ?? '')) {
+                return $label;
+            }
+        }
+
+        return $this->final_result;
+    }
+
     public function displaysCompletedWorkload(): bool
     {
         return $this->transcript_mode !== 'no_transcription'

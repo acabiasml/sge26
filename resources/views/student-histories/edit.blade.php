@@ -76,7 +76,7 @@
             <div class="card-body">
                 @foreach($history->years->where('source', 'system')->sortBy('position') as $year)
                     <h3 class="h5">{{ $year->grade_phase }} · {{ $year->year }} · {{ $year->school_name }}</h3>
-                    <p>{{ __('Resultado:') }} {{ $year->final_result ?: '-' }} · {{ __('Frequência:') }} {{ $year->attendance_label ?: '-' }}</p>
+                    <p>{{ __('Resultado:') }} {{ $year->displayedFinalResult() ?: '-' }} · {{ __('Frequência:') }} {{ $year->attendance_label ?: '-' }}</p>
                     @if($year->transcript_mode === 'detailed')
                         <div class="table-responsive mb-3">
                             <x-livewire-table>

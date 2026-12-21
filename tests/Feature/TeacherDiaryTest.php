@@ -1522,7 +1522,7 @@ class TeacherDiaryTest extends TestCase
         ] as [$template, $reportData]) {
             $html = View::make($template, $data + $reportData)->render();
 
-            $this->assertMatchesRegularExpression('/<td colspan="9"><strong>Estudante:<\/strong>[^<]+<\/td>/u', $html);
+            $this->assertMatchesRegularExpression('/<td colspan="6"><strong>Estudante:<\/strong>[^<]+<\/td>/u', $html);
             $this->assertStringContainsString('<strong>Nascimento:</strong>', $html);
             $this->assertStringContainsString('Helena Albuquerque', $html);
             $this->assertStringContainsString('Beatriz Ferreira', $html);
@@ -1531,6 +1531,54 @@ class TeacherDiaryTest extends TestCase
             $this->assertStringNotContainsString('Carolina Ribeiro', $html);
             $this->assertStringNotContainsString('Coordenação escolar', $html);
         }
+    }
+
+    public function test_report_cards_show_enrollment_date_and_only_components_in_partial_progression(): void
+    {
+        $this->travelTo(now()->parse('2026-12-18 12:00'));
+        [, $year, , $math, $period, $enrollment] = $this->diaryScenario();
+        $year->update(['passing_points' => 6]);
+        $year->school->update(['dependency_component_limit' => 2]);
+        foreach (['Matemática' => 5, 'História' => 4, 'Geografia' => 8] as $name => $score) {
+            $component = $name === $math->name ? $math : $math->course->components()->create([
+                'name' => $name, 'weekly_lessons' => 2, 'active' => true,
+            ]);
+            $enrollment->periodConvalidations()->create([
+                'academic_period_id' => $period->id, 'curriculum_component_id' => $component->id,
+                'score' => $score, 'attendance_lessons' => 20, 'attendance_absences' => 1,
+            ]);
+        }
+        $report = app(StudentReportCardBuilder::class)->build($enrollment->fresh());
+        $calculator = app(StudentFinalResultCalculator::class);
+        $this->assertSame(['label' => null, 'dependencies' => []], $calculator->reportCardOutcome($report, '2026-11-30'));
+        $this->assertSame(['label' => 'Aprovado com progressão parcial', 'dependencies' => ['História', 'Matemática']],
+            $calculator->reportCardOutcome($report, '2026-12-18'));
+
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'progressao@ctjj.org');
+        $this->actingAs($manager)->get(route('enrollments.report-card.show', $enrollment))->assertOk()
+            ->assertSee('Data da matrícula: 01/02/2026')->assertSee('Aprovado com progressão parcial')
+            ->assertSee('Componentes em dependência: História, Matemática');
+        $document = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'TESTE']);
+        $document->setRelation('issuedBy', null);
+        $data = ['scoreView' => 'numeros', 'issuedDocument' => $document,
+            'verificationUrl' => route('documents.verify', 'TESTE'), 'letterhead' => PdfLetterhead::make($year->school)];
+        foreach ([
+            'reports.student-report-card' => ['report' => $report],
+            'reports.class-report-cards' => ['reports' => collect([$report])],
+        ] as $view => $payload) {
+            $html = View::make($view, $data + $payload)->render();
+            $this->assertStringContainsString('Data da matrícula:</strong> 01/02/2026', $html);
+            $this->assertStringContainsString('Aprovado com progressão parcial', $html);
+            $this->assertStringContainsString('Componentes em dependência', $html);
+            $this->assertStringContainsString('>História, Matemática</td>', $html);
+            $this->assertStringNotContainsString('Motivo da reprovação', $html);
+            $pdf = Pdf::loadHTML($html)->setPaper('a4', 'portrait');
+            $pdf->render();
+            $this->assertSame(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+        }
+        $report['annualAttendance']['percentage'] = 40;
+        $this->assertSame(['label' => 'Reprovado por frequência insuficiente', 'dependencies' => []],
+            $calculator->reportCardOutcome($report, '2026-12-18'));
     }
 
     public function test_confirmed_year_criteria_recalculate_saved_results_without_reopening_the_year(): void

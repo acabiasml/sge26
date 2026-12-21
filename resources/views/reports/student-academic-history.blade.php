@@ -40,7 +40,7 @@
         .vertical-heading-multiline { height: 76px; }
         .vertical-heading-multiline span { white-space: normal; margin-top: -12px; line-height: 1.12; }
         .vertical-result { height: 128px; position: relative; }
-        .vertical-result strong { position: absolute; width: 150px; left: 50%; top: 50%; margin-left: -75px; margin-top: -6px; transform: rotate(-90deg); white-space: nowrap; text-align: center; }
+        .vertical-result strong { position: absolute; width: 124px; left: 50%; top: 50%; margin-left: -62px; margin-top: -10px; transform: rotate(-90deg); white-space: normal; line-height: 1.1; text-align: center; }
         .basic-history-matrix .global-year { background: #faf8f6; }
         .basic-history-matrix .formation-subtotal td { background: #f1ede9; }
         .center { text-align: center; }
@@ -99,7 +99,7 @@
                 'school' => $year->school_name,
                 'location' => collect([$year->city, mb_strtoupper($year->state ?? '', 'UTF-8'), $year->country])->filter()->join(' / '),
                 'modality' => $year->modality,
-                'result' => $year->final_result,
+                'result' => $year->displayedFinalResult(),
             ];
         });
     if ($studyRows->isEmpty()) {

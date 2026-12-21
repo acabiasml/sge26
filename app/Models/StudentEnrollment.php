@@ -63,13 +63,20 @@ class StudentEnrollment extends Model
     public const FINAL_RESULT_LABELS = [
         self::FINAL_PENDING => 'Pendente',
         self::FINAL_APPROVED => 'Aprovado',
-        self::FINAL_DEPENDENCY => 'Em dependência',
-        self::FINAL_RETAINED_POINTS => 'Retido por pontos',
-        self::FINAL_RETAINED_ATTENDANCE => 'Retido por frequência',
+        self::FINAL_DEPENDENCY => 'Aprovado com progressão parcial',
+        self::FINAL_RETAINED_POINTS => 'Reprovado por rendimento insuficiente',
+        self::FINAL_RETAINED_ATTENDANCE => 'Reprovado por frequência insuficiente',
         self::FINAL_TRANSFERRED => 'Transferido',
         self::FINAL_RECLASSIFIED => 'Reclassificado',
         self::FINAL_CANCELLED => 'Cancelado',
         self::FINAL_NOT_RENEWED => 'Não renovada',
+    ];
+
+    // Nomes anteriores presentes nos históricos gerados pelo sistema.
+    public const PREVIOUS_RESULT_LABELS = [
+        self::FINAL_DEPENDENCY => 'Em dependência',
+        self::FINAL_RETAINED_POINTS => 'Retido por pontos',
+        self::FINAL_RETAINED_ATTENDANCE => 'Retido por frequência',
     ];
 
     protected $fillable = [

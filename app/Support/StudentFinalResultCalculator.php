@@ -18,14 +18,23 @@ class StudentFinalResultCalculator
 
     public function reportCardLabel(array $report, string $issuedDate): ?string
     {
-        $result = $this->reportCardResult($report, $issuedDate);
-        if ($result === null) {
-            return null;
-        }
+        return $this->reportCardOutcome($report, $issuedDate)['label'];
+    }
 
-        return $result['status'] === StudentEnrollment::FINAL_PENDING
-            ? 'EM APURAÇÃO'
-            : StudentEnrollment::FINAL_RESULT_LABELS[$result['status']];
+    /** @return array{label: ?string, dependencies: list<string>} */
+    public function reportCardOutcome(array $report, string $issuedDate): array
+    {
+        $result = $this->reportCardResult($report, $issuedDate);
+        $status = $result['status'] ?? null;
+
+        return [
+            'label' => $status === StudentEnrollment::FINAL_PENDING
+                ? 'EM APURAÇÃO'
+                : (StudentEnrollment::FINAL_RESULT_LABELS[$status] ?? null),
+            'dependencies' => $status === StudentEnrollment::FINAL_DEPENDENCY
+                ? array_column($result['details']['failed_components'], 'name')
+                : [],
+        ];
     }
 
     /**

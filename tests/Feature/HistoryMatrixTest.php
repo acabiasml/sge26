@@ -23,6 +23,16 @@ class HistoryMatrixTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_only_system_history_uses_the_current_partial_progression_label(): void
+    {
+        $year = new StudentAcademicHistoryYear(['source' => 'system', 'final_result' => 'Em dependência']);
+        $original = $year->final_result;
+        $this->assertSame('Aprovado com progressão parcial', $year->displayedFinalResult());
+        $this->assertSame($original, $year->final_result);
+        $year->source = 'manual';
+        $this->assertSame($original, $year->displayedFinalResult());
+    }
+
     public function test_history_screen_merges_base_formation_and_shows_global_optional_components_by_year(): void
     {
         $this->actingAs(User::factory()->create());

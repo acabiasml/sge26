@@ -122,7 +122,8 @@
         && $issuedDate <= $period->ends_at->toDateString()
     );
     $finalResultCalculator = app(\App\Support\StudentFinalResultCalculator::class);
-    $resultLabel = $finalResultCalculator->reportCardLabel($report, $issuedDate);
+    $outcome = $finalResultCalculator->reportCardOutcome($report, $issuedDate);
+    $resultLabel = $outcome['label'];
     $pendingFinalResult = $finalResultCalculator->reportCardPendingDetails($report, $issuedDate);
     $retentionDetails = $finalResultCalculator->reportCardRetentionDetails($report, $issuedDate);
 @endphp
@@ -139,6 +140,7 @@
 @include('reports.partials.student-identification', [
     'student' => $student,
     'mode' => 'bulletin',
+    'enrollmentDate' => $enrollment->enrolled_at?->format('d/m/Y'),
     'academicYear' => $academicYear,
     'schoolClass' => $schoolClass,
     'courses' => $courses,
@@ -272,9 +274,15 @@
             <td colspan="2"></td>
         @endif
     </tr>
+    @if($outcome['dependencies'])
+        <tr>
+            <td class="summary-label">{{ __('Componentes em dependência') }}</td>
+            <td colspan="3">{{ implode(', ', $outcome['dependencies']) }}</td>
+        </tr>
+    @endif
     @if($retentionDetails)
         <tr class="retention-result-details">
-            <td class="summary-label">Motivo da retenção</td>
+            <td class="summary-label">Motivo da reprovação</td>
             <td colspan="3">
                 <strong>{{ $retentionDetails['label'] }}</strong>
                 <ul class="mb-0">
