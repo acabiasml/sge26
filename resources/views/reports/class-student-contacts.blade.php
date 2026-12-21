@@ -21,11 +21,11 @@
     </style>
 </head>
 <body>
-@include('reports.partials.letterhead', ['title' => 'Alunos e responsáveis da turma', 'showTechnicalRegulation' => false])
+@include('reports.partials.letterhead', ['title' => 'Estudantes e responsáveis da turma', 'showTechnicalRegulation' => false])
 <div class="context">
     <strong>{{ $academicYear->school?->name }}</strong><br>
     Turma: {{ \App\Support\AcademicContextLabel::classWithStages($schoolClass->name, $schoolClass->courses) }} · Ano letivo: {{ $academicYear->referenceYearsLabel() }}<br>
-    <span class="muted">{{ $rows->count() }} aluno(s) com matrícula ativa · Idades em {{ $referenceDate->format('d/m/Y') }}</span>
+    <span class="muted">{{ $rows->count() }} estudante(s) com matrícula ativa · Idades em {{ $referenceDate->format('d/m/Y') }}</span>
 </div>
 <table class="students"><tbody>
 @forelse($rows as $student)
@@ -54,7 +54,7 @@
         </table>
     </td></tr>
 @empty
-    <tr><td>Nenhum aluno com matrícula ativa nesta turma.</td></tr>
+    <tr><td>Nenhum estudante com matrícula ativa nesta turma.</td></tr>
 @endforelse
 </tbody></table>
 @include('reports.partials.document-footer')

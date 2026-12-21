@@ -25,7 +25,7 @@
             <div>
                 <div class="sge-page-kicker">{{ __('Critérios próprios') }}</div>
                 <h2 id="concepts-school-title" class="h4 mb-1">{{ $school->name }}</h2>
-                <p class="mb-0 text-gray-600">{{ __('Configure conceitos exibidos aos estudantes, regras de dependência e faixas de desempenho da escola.') }}</p>
+                <p class="mb-0 text-gray-600">{{ __('Configure conceitos exibidos aos estudantes, regras de progressão parcial e faixas de desempenho da escola.') }}</p>
             </div>
         </div>
 
@@ -36,7 +36,7 @@
             </div>
             <div class="sge-concept-stat">
                 <span>{{ $currentLimit ?? '-' }}</span>
-                <small>{{ __('dependência permitida') }}</small>
+                <small>{{ __('limite para progressão parcial') }}</small>
             </div>
             <div class="sge-concept-stat">
                 <span>{{ $school->concepts->count() }}</span>
@@ -49,7 +49,7 @@
         $conceptTabs = [
             'conceitos' => ['label' => __('Tabela de conceitos'), 'icon' => 'fa-list', 'count' => $school->concepts->count()],
             'edicao' => ['label' => $editingConcept ? __('Editar conceito') : __('Novo conceito'), 'icon' => 'fa-pen'],
-            'dependencia' => ['label' => __('Dependência e padrão sugerido'), 'icon' => 'fa-sliders-h'],
+            'dependencia' => ['label' => __('Progressão parcial e padrão sugerido'), 'icon' => 'fa-sliders-h'],
         ];
         $defaultConceptTab = old('criteria_form') === 'dependencia' ? 'dependencia' : ($editingConcept || $errors->any() ? 'edicao' : 'conceitos');
     @endphp
@@ -142,9 +142,9 @@
         </div>
         <div id="section-dependencia" data-academic-panel="dependencia" role="tabpanel">
             <div class="card shadow mb-4">
-                <div class="card-header font-weight-bold">{{ __('Dependência') }}</div>
+                <div class="card-header font-weight-bold">{{ __('Progressão parcial') }}</div>
                 <div class="card-body">
-                    <p class="text-gray-600">{{ __('Defina quantos componentes curriculares o estudante pode ficar abaixo da pontuação mínima sem retenção automática.') }}</p>
+                    <p class="text-gray-600">{{ __('Informe o número máximo de componentes com rendimento insuficiente para os quais o regimento escolar admite progressão parcial.') }}</p>
                     <form method="POST" action="{{ route('schools.academic-criteria.update', $school) }}">
                         @csrf
                         <input type="hidden" name="criteria_form" value="dependencia">
@@ -164,7 +164,7 @@
                         </div>
 
                         <div class="form-group">
-                            <label for="dependency_component_limit">{{ __('Componentes permitidos em dependência') }}</label>
+                            <label for="dependency_component_limit">{{ __('Limite de componentes curriculares para progressão parcial') }}</label>
                             <input
                                 id="dependency_component_limit"
                                 name="dependency_component_limit"
@@ -177,7 +177,7 @@
                                 value="{{ old('dependency_component_limit', $school->dependencyComponentLimitForDate()) }}"
                             >
                             @error('dependency_component_limit') <div class="invalid-feedback">{{ __($message) }}</div> @enderror
-                            <small id="dependency-limit-help" class="form-text text-muted">{{ __('Informe 0 quando não houver dependência permitida. Em branco significa critério ainda não informado, e não zero.') }}</small>
+                            <small id="dependency-limit-help" class="form-text text-muted">{{ __('Informe 0 se o regimento escolar não admitir progressão parcial. Deixe em branco se o limite ainda não foi definido.') }}</small>
                         </div>
 
                         <button class="btn btn-primary" type="submit">

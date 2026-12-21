@@ -1995,7 +1995,7 @@ class AcademicCalendarTest extends TestCase
         $this->get(route('academic-years.classes.show', [$year, $schoolClass]))->assertOk()
             ->assertDontSee($student->person->full_name);
         $this->get(route('people.show', $student->person))->assertOk()
-            ->assertSee('Cancelado')->assertSee('10/03/2026')
+            ->assertSee('Matrícula cancelada')->assertSee('10/03/2026')
             ->assertSee(route('enrollments.restore-cancellation', $enrollment), false);
         $this->assertDatabaseHas('academic_course_student_enrollment', [
             'student_enrollment_id' => $enrollment->id, 'academic_course_id' => $course->id,

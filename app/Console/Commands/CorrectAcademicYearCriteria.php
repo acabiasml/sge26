@@ -11,7 +11,7 @@ class CorrectAcademicYearCriteria extends Command
 {
     protected $signature = 'academic-years:correct-criteria {enrollment : Matrícula que identifica o ano e a escola}
         {--passing-points= : Pontuação mínima anual confirmada}
-        {--dependency-limit= : Limite confirmado de componentes em dependência}
+        {--dependency-limit= : Limite confirmado de componentes para progressão parcial}
         {--apply : Gravar os critérios e recalcular os resultados já registrados}';
 
     protected $description = 'Corrige critérios confirmados e resultados do ano sem reabrir nem alterar notas ou frequência.';
@@ -22,7 +22,7 @@ class CorrectAcademicYearCriteria extends Command
         $limit = $this->option('dependency-limit');
         if (! is_numeric($points) || $points < 0 || $points > 100 || fmod((float) $points * 2, 1) !== 0.0
             || ! is_string($limit) || ! ctype_digit($limit) || (int) $limit > 30) {
-            $this->error('Informe a pontuação em incrementos de 0,5 e o limite inteiro de dependências entre 0 e 30.');
+            $this->error('Informe a pontuação em incrementos de 0,5 e o limite inteiro de componentes para progressão parcial entre 0 e 30.');
 
             return self::FAILURE;
         }
@@ -34,7 +34,7 @@ class CorrectAcademicYearCriteria extends Command
             ->whereHas('schoolClass', fn ($query) => $query->where('academic_year_id', $year->id))
             ->where('status', StudentEnrollment::STATUS_ENROLLED)
             ->whereNotNull('final_result_calculated_at');
-        $this->info("Ano letivo #{$year->id}: {$points} pontos; {$limit} dependências. Resultados a conferir: {$query->count()}.");
+        $this->info("Ano letivo #{$year->id}: {$points} pontos; {$limit} componentes para progressão parcial. Resultados a conferir: {$query->count()}.");
         if (! $this->option('apply')) {
             $this->info('Conferência somente. Use --apply para registrar a correção confirmada.');
 

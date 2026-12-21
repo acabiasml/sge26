@@ -47,11 +47,9 @@
                                 <span class="badge badge-{{ $finalTone }}">{{ __($enrollment->finalResultLabel()) }}</span>
                                 @if ($enrollment->final_result_calculated_at)
                                     <span class="d-block small text-muted">{{ $enrollment->final_result_calculated_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</span>
-                                @elseif(! $enrollment->isActive())
-                                    <span class="d-block small text-muted">{{ __('Ainda não calculado') }}</span>
                                 @endif
                                 @if (($enrollment->final_result_details['reason'] ?? null))
-                                    <span class="d-block small text-muted">{{ $enrollment->final_result_details['reason'] }}</span>
+                                    <span class="d-block small text-muted">{{ __(\App\Models\StudentEnrollment::resultReason($enrollment->final_result_details['reason'] ?? null)) }}</span>
                                 @endif
                             </td>
                             <td class="text-right sge-actions-cell">

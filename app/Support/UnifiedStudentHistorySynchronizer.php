@@ -452,11 +452,11 @@ class UnifiedStudentHistorySynchronizer
     private function historicalResult(StudentEnrollment $enrollment, bool $hasLaterEnrollment): string
     {
         if ($enrollment->status === StudentEnrollment::STATUS_RECLASSIFIED) {
-            return 'Reclassificado';
+            return StudentEnrollment::FINAL_RESULT_LABELS[StudentEnrollment::FINAL_RECLASSIFIED];
         }
 
         if ($enrollment->status === StudentEnrollment::STATUS_TRANSFERRED) {
-            return 'Transferido';
+            return StudentEnrollment::FINAL_RESULT_LABELS[StudentEnrollment::FINAL_TRANSFERRED];
         }
 
         if (filled($enrollment->final_result_status) && $enrollment->final_result_status !== StudentEnrollment::FINAL_PENDING) {
@@ -464,12 +464,10 @@ class UnifiedStudentHistorySynchronizer
         }
 
         if ($hasLaterEnrollment) {
-            return 'Aprovado';
+            return StudentEnrollment::FINAL_RESULT_LABELS[StudentEnrollment::FINAL_APPROVED];
         }
 
-        return $enrollment->isActive()
-            ? $enrollment->finalResultLabel()
-            : 'Pendente';
+        return $enrollment->finalResultLabel();
     }
 
     private function historicalWorkloadHours(CurriculumComponent $component): float

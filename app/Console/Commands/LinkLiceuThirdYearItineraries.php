@@ -14,7 +14,7 @@ class LinkLiceuThirdYearItineraries extends Command
 {
     protected $signature = 'itineraries:link-liceu-third-year {--apply} {--expected= : Hash da consulta protegida conferida}';
 
-    protected $description = 'Regulariza somente o itinerário por módulos dos alunos do 3º ano do Liceu de 2026 e seu 2º ano de 2025.';
+    protected $description = 'Regulariza somente o itinerário por módulos dos estudantes do 3º ano do Liceu de 2026 e seu 2º ano de 2025.';
 
     public function handle(LegacyLiceuItineraryLinks $legacy): int
     {

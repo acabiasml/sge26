@@ -55,6 +55,22 @@ class StudentAcademicCalculationsTest extends TestCase
         $this->assertSame(2.33, $calculator->completedWorkloadHours($summary));
     }
 
+    public function test_previous_automatic_explanations_are_updated_without_changing_transcriptions(): void
+    {
+        $old = 'Estudante ficou abaixo da pontuação mínima dentro do limite de dependência da escola.';
+        $this->assertSame(StudentEnrollment::WITHIN_PROGRESSION_LIMIT, StudentEnrollment::resultReason($old));
+        $this->assertSame('Registro da escola de origem.', StudentEnrollment::resultReason('Registro da escola de origem.'));
+        $this->assertNull(StudentEnrollment::resultReason(null));
+
+        foreach (['Não Calculado', 'Pendente', 'Em Apuração'] as $original) {
+            $year = new StudentAcademicHistoryYear(['source' => 'system', 'final_result' => $original]);
+            $this->assertSame('Em apuração', $year->displayedFinalResult());
+            $this->assertFalse($year->displaysCompletedWorkload());
+            $year->source = 'manual';
+            $this->assertSame($original, $year->displayedFinalResult());
+        }
+    }
+
     public function test_closed_enrollment_does_not_display_as_enrolled_or_in_progress(): void
     {
         $year = new AcademicYear(['closed_at' => now()]);
@@ -63,9 +79,12 @@ class StudentAcademicCalculationsTest extends TestCase
         $enrollment = new StudentEnrollment(['status' => StudentEnrollment::STATUS_ENROLLED, 'final_result_status' => StudentEnrollment::FINAL_PENDING]);
         $enrollment->setRelation('schoolClass', $class);
         $this->assertSame('Encerrada', $enrollment->statusLabel());
-        $this->assertSame('Pendente', $enrollment->finalResultLabel());
+        $this->assertSame('Em apuração', $enrollment->finalResultLabel());
         $enrollment->status = StudentEnrollment::STATUS_TRANSFERRED;
         $this->assertSame('Transferido', $enrollment->statusLabel());
+        $this->assertSame('Transferido', $enrollment->finalResultLabel());
+        $enrollment->status = StudentEnrollment::STATUS_CANCELLED;
+        $this->assertSame('Matrícula cancelada', $enrollment->finalResultLabel());
     }
 
     public function test_missing_dependency_rule_is_not_treated_as_zero_and_confirmed_limits_are_respected(): void
@@ -85,7 +104,7 @@ class StudentAcademicCalculationsTest extends TestCase
             $class->setRelation('academicYear', $year);
             $enrollment = new StudentEnrollment(['status' => StudentEnrollment::STATUS_ENROLLED]);
             $enrollment->setRelation('schoolClass', $class);
-            $builder = $this->createMock(StudentReportCardBuilder::class);
+            $builder = $this->createStub(StudentReportCardBuilder::class);
             $builder->method('build')->willReturn([
                 'academicYear' => $year, 'passingPoints' => $passingPoints, 'minimumAttendance' => 75,
                 'annualAttendance' => ['percentage' => 94.3],

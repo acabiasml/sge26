@@ -49,7 +49,7 @@
             'state' => $year->state,
             'country' => $year->country,
             'transcript_mode' => $year->transcript_mode,
-            'final_result' => $year->final_result,
+            'final_result' => $year->displayedFinalResult(),
             'workload_hours' => $year->workload_hours,
             'summary_score' => $year->summary_assessment['score'] ?? null,
             'formation_workload_hours' => $year->summary_assessment['block_hours'] ?? \App\Support\HistoryFormationWorkloads::yearHours($history, $year),

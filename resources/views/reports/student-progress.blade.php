@@ -26,7 +26,7 @@ table.components { width: 100%; margin: 9px 0; table-layout: fixed; }
 <strong>Escola:</strong> {{ $report['academicYear']->school?->name }} · <strong>Turma:</strong> {{ $report['schoolClass']->name }} · <strong>Ano letivo:</strong> {{ $report['academicYear']->referenceYearsLabel() }}<br>
 <strong>Matrícula:</strong> {{ $report['enrollment']->id }} · <strong>Data da matrícula:</strong> {{ $report['enrollment']->enrolled_at?->format('d/m/Y') ?? '—' }} · <strong>Situação registrada:</strong> {{ $report['finalResult']['label'] ?? $report['enrollment']->statusLabel() }}</p>
 <table class="summary">
-<tr><td class="label">Critérios de aprovação</td><td>Soma dos pontos conforme o critério da escola. Ensino regular: {{ $formatPoints($progress['passing_points']) }} pontos anuais por componente. No técnico, a meta considera os períodos previstos para cada componente: um período exige 6,0 pontos. Frequência mínima geral de {{ $progress['minimum_attendance'] }}%.</td></tr>
+<tr><td class="label">Critérios de aprovação</td><td>Soma dos pontos conforme o critério da escola. Ensino regular: {{ $formatPoints($progress['passing_points']) }} pontos anuais por componente. No curso técnico, o mínimo considera os períodos previstos para cada componente: um período exige 6,0 pontos. Frequência mínima geral de {{ $progress['minimum_attendance'] }}%.</td></tr>
 <tr><td class="label">Frequência lançada</td><td>{{ $annualAttendance['percentage'] === null ? 'Sem lançamento' : number_format((float) $annualAttendance['percentage'], 1, ',', '.').'%' }} · {{ $annualAttendance['effective_attended'] }}/{{ $annualAttendance['lessons'] }} aulas com presença efetiva (inclui ausências justificadas)</td></tr>
 <tr><td class="label">Carga horária prevista</td><td>{{ $formatMinutes($progress['planned_minutes']) }}</td></tr>
 <tr><td class="label">Faltas lançadas</td><td>{{ $progress['raw_absences'] }} aulas · {{ $formatMinutes($progress['raw_absence_minutes']) }}</td></tr>
@@ -41,7 +41,7 @@ table.components { width: 100%; margin: 9px 0; table-layout: fixed; }
 <tbody>
 @forelse($progress['components'] as $row)
 <tr>
-<td width="35%"><strong>{{ $row['component']->name }}</strong>@if($row['course']?->name)<br><span class="subtle">{{ $row['course']->name }}</span>@endif<br><span class="subtle">Meta do componente: {{ $formatPoints($row['target']) }} pontos</span></td>
+<td width="35%"><strong>{{ $row['component']->name }}</strong>@if($row['course']?->name)<br><span class="subtle">{{ $row['course']->name }}</span>@endif<br><span class="subtle">Mínimo exigido: {{ $formatPoints($row['target']) }} pontos</span></td>
 <td class="number">{{ $row['points'] === null ? '—' : $formatPoints($row['points']) }}</td>
 <td class="number">{{ $row['final_average'] === null ? '—' : $formatPoints($row['final_average']) }}</td>
 <td class="number">{{ $formatPoints($row['missing_points']) }}</td>
@@ -53,6 +53,6 @@ table.components { width: 100%; margin: 9px 0; table-layout: fixed; }
 <tr><td colspan="7">Nenhum componente curricular vinculado à matrícula.</td></tr>
 @endforelse
 </tbody></table>
-<p class="note subtle">A média final é arredondada para o múltiplo de 0,5 mais próximo. Quando a soma ou a média arredondada atinge a meta, faltam zero pontos. Períodos sem notas não contam como nota zero. O resultado pode mudar com novos lançamentos ou recuperação.</p>
+<p class="note subtle">A média final é arredondada para o múltiplo de 0,5 mais próximo. Quando a soma ou a média arredondada atinge o mínimo, faltam zero pontos. Períodos sem notas não contam como nota zero. O resultado pode mudar com novos lançamentos ou recuperação.</p>
 @include('reports.partials.document-footer')
 </body></html>

@@ -23,6 +23,6 @@ O componente aceita somente telas e filtros explicitamente cadastrados. A tela e
 
 Links antigos com parâmetros GET continuam aceitos. Os filtros reativos usam o parâmetro `f` da URL. Listagens na mesma página usam parâmetros de paginação próprios, como `page`, `events_page` e `free_courses_page`.
 
-Tabelas que já recebem todas as linhas da tela, inclusive grades de edição, usam o componente `TableViewport` por meio de `<x-livewire-table>`. A paginação dessas tabelas é local ao componente, com dez linhas por página. Os campos de todas as páginas permanecem disponíveis para envio e validação. A chamada exibe todos os alunos e os quadros com células agrupadas preservam a apresentação conjunta. Formulários e relatórios PDF usam suas rotas, validações e autorizações existentes.
+Tabelas que já recebem todas as linhas da tela, inclusive grades de edição, usam o componente `TableViewport` por meio de `<x-livewire-table>`. A paginação dessas tabelas é local ao componente, com dez linhas por página. Os campos de todas as páginas permanecem disponíveis para envio e validação. A chamada exibe todos os estudantes e os quadros com células agrupadas preservam a apresentação conjunta. Formulários e relatórios PDF usam suas rotas, validações e autorizações existentes.
 
 Ao criar outra listagem interativa, validar a pesquisa além da primeira página, o reinício da paginação, a alteração de filtros dependentes, o resultado vazio, a limpeza e o isolamento entre escolas.

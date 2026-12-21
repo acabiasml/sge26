@@ -182,11 +182,11 @@ class DocumentIssuanceController extends Controller
             'description' => 'Selecione a turma do curso livre. Emita para uma pessoa ou para vários concluintes.', 'target' => 'free_offering', 'icon' => 'fa-certificate',
         ],
         'technical-intermediate-certificate' => [
-            'group' => 'Estudante', 'label' => 'Emissão de Certificado Técnico Intermediário',
-            'description' => 'Preencha os dados do registro. Disponível somente após a conclusão do módulo.', 'target' => 'technical_enrollment', 'icon' => 'fa-award',
+            'group' => 'Estudante', 'label' => 'Emissão de Certificado de Qualificação Profissional Técnica',
+            'description' => 'Registre a qualificação profissional após a conclusão de módulo com terminalidade prevista no plano de curso.', 'target' => 'technical_enrollment', 'icon' => 'fa-award',
         ],
         'technical-course-diploma' => [
-            'group' => 'Estudante', 'label' => 'Emissão de Diploma de Curso Técnico',
+            'group' => 'Estudante', 'label' => 'Emissão de Diploma de Técnico de Nível Médio',
             'description' => 'Prepare o diploma. Antes da conclusão, será identificado como AINDA NÃO FINALIZADO.', 'target' => 'technical_enrollment', 'icon' => 'fa-graduation-cap',
         ],
         'academic-history' => [
@@ -213,14 +213,14 @@ class DocumentIssuanceController extends Controller
         'class-tracking-sheet' => [
             'group' => 'Turma e diário',
             'label' => 'Ficha de Acompanhamento da Turma',
-            'description' => 'Lista os alunos da turma por componente curricular, com seis colunas em branco para anotações.',
+            'description' => 'Lista os estudantes da turma por componente curricular, com seis colunas em branco para anotações.',
             'target' => 'class',
             'icon' => 'fa-clipboard-list',
         ],
         'class-student-contacts' => [
             'group' => 'Turma e diário',
-            'label' => 'Alunos e responsáveis da turma',
-            'description' => 'Lista os alunos com matrícula ativa, nascimento, idade, CPF, filiação e telefones dos responsáveis.',
+            'label' => 'Estudantes e responsáveis da turma',
+            'description' => 'Lista os estudantes com matrícula ativa, nascimento, idade, CPF, filiação e telefones dos responsáveis.',
             'target' => 'class',
             'icon' => 'fa-address-book',
         ],

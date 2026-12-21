@@ -152,15 +152,15 @@
                                 $isCurrent = $enrollment->isActive() && ! $yearClosed;
                                 $hasFinalResult = filled($enrollment->final_result_status)
                                     && $enrollment->final_result_status !== \App\Models\StudentEnrollment::FINAL_PENDING;
-                                $isConcluded = $enrollment->isActive() && $yearClosed && $hasFinalResult;
+                                $hasClosedYearResult = $enrollment->isActive() && $yearClosed && $hasFinalResult;
                                 $displayStatus = $enrollment->isActive() && $yearClosed
-                                    ? ($isConcluded ? __('Concluído') : __('Ano encerrado'))
+                                    ? __('Ano letivo encerrado')
                                     : ($isCurrent && ! $hasFinalResult ? __('Cursando') : __($enrollment->statusLabel()));
                             @endphp
                             <article class="sge-life-card {{ $isCurrent ? 'is-active' : '' }}">
                                 <div class="sge-life-card-status">
                                     <i class="fas fa-graduation-cap" aria-hidden="true"></i>
-                                    <span class="badge badge-{{ $isCurrent ? 'success' : ($isConcluded ? 'info' : 'secondary') }}">{{ $displayStatus }}</span>
+                                    <span class="badge badge-{{ $isCurrent ? 'success' : ($hasClosedYearResult ? 'info' : 'secondary') }}">{{ $displayStatus }}</span>
                                 </div>
                                 <div class="sge-life-card-body">
                                     <div class="d-flex justify-content-between align-items-start flex-wrap">

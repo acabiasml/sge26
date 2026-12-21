@@ -51,8 +51,8 @@ class StudentEnrollment extends Model
         self::STATUS_ENROLLED => 'Matriculado',
         self::STATUS_TRANSFERRED => 'Transferido',
         self::STATUS_RECLASSIFIED => 'Reclassificado',
-        self::STATUS_CANCELLED => 'Cancelado',
-        self::STATUS_NOT_RENEWED => 'Não renovada',
+        self::STATUS_CANCELLED => 'Matrícula cancelada',
+        self::STATUS_NOT_RENEWED => 'Matrícula não renovada',
     ];
 
     public const TYPE_LABELS = [
@@ -61,19 +61,30 @@ class StudentEnrollment extends Model
     ];
 
     public const FINAL_RESULT_LABELS = [
-        self::FINAL_PENDING => 'Pendente',
+        self::FINAL_PENDING => 'Em apuração',
         self::FINAL_APPROVED => 'Aprovado',
         self::FINAL_DEPENDENCY => 'Aprovado com progressão parcial',
         self::FINAL_RETAINED_POINTS => 'Reprovado por rendimento insuficiente',
         self::FINAL_RETAINED_ATTENDANCE => 'Reprovado por frequência insuficiente',
         self::FINAL_TRANSFERRED => 'Transferido',
         self::FINAL_RECLASSIFIED => 'Reclassificado',
-        self::FINAL_CANCELLED => 'Cancelado',
-        self::FINAL_NOT_RENEWED => 'Não renovada',
+        self::FINAL_CANCELLED => self::STATUS_LABELS[self::STATUS_CANCELLED],
+        self::FINAL_NOT_RENEWED => self::STATUS_LABELS[self::STATUS_NOT_RENEWED],
     ];
+
+    public const MISSING_PROGRESSION_LIMIT = 'Informe o limite de componentes curriculares para progressão parcial previsto no regimento escolar.';
+
+    public const WITHIN_PROGRESSION_LIMIT = 'O número de componentes com rendimento insuficiente está dentro do limite para progressão parcial.';
+
+    public const ABOVE_PROGRESSION_LIMIT = 'O número de componentes com rendimento insuficiente excede o limite para progressão parcial.';
+
+    public const INSUFFICIENT_TECHNICAL_SCORE = 'O componente técnico exige no mínimo 6,0 pontos por período previsto na soma anual.';
 
     // Nomes anteriores presentes nos históricos gerados pelo sistema.
     public const PREVIOUS_RESULT_LABELS = [
+        self::FINAL_PENDING => 'Pendente',
+        self::FINAL_CANCELLED => 'Cancelado',
+        self::FINAL_NOT_RENEWED => 'Não renovada',
         self::FINAL_DEPENDENCY => 'Em dependência',
         self::FINAL_RETAINED_POINTS => 'Retido por pontos',
         self::FINAL_RETAINED_ATTENDANCE => 'Retido por frequência',
@@ -297,13 +308,31 @@ class StudentEnrollment extends Model
         return $this->religious_education !== false || ! $component->isReligiousEducation();
     }
 
+    public static function resultReason(?string $reason): ?string
+    {
+        // Apenas as mensagens padronizadas já gravadas pelo sistema.
+        return match ($reason) {
+            'Cadastre o limite de componentes em dependência da escola para concluir o resultado por pontos.' => self::MISSING_PROGRESSION_LIMIT,
+            'Estudante ficou abaixo da pontuação mínima dentro do limite de dependência da escola.' => self::WITHIN_PROGRESSION_LIMIT,
+            'Estudante ficou abaixo da pontuação mínima em componentes acima do limite de dependência da escola.' => self::ABOVE_PROGRESSION_LIMIT,
+            'Soma de pontos inferior à meta do componente técnico: 6,0 pontos por período previsto para esse componente.' => self::INSUFFICIENT_TECHNICAL_SCORE,
+            default => $reason,
+        };
+    }
+
     public function finalResultLabel(): string
     {
-        if ($this->isActive() && ! $this->academicYearIsClosed() && in_array($this->final_result_status, [null, self::FINAL_PENDING], true)) {
-            return 'Cursando';
+        if (in_array($this->final_result_status, [null, self::FINAL_PENDING], true)) {
+            if ($this->isActive() && ! $this->academicYearIsClosed()) {
+                return 'Cursando';
+            }
+
+            if (! $this->isActive() && isset(self::STATUS_LABELS[$this->status])) {
+                return $this->statusLabel();
+            }
         }
 
-        return self::FINAL_RESULT_LABELS[$this->final_result_status] ?? 'Não calculado';
+        return self::FINAL_RESULT_LABELS[$this->final_result_status] ?? self::FINAL_RESULT_LABELS[self::FINAL_PENDING];
     }
 
     public function isActive(): bool

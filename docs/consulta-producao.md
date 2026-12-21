@@ -58,7 +58,7 @@ uma perda nem permite reconstruir automaticamente dados apagados.
 
 O escopo manual `final-result-rounding-review` exige uma chave pública PEM
 temporária em base64 no campo `approval_report_key`. Compara os resultados por
-pontos, em dependência e pendentes já gravados em todas as escolas com os dois
+pontos, com progressão parcial e em apuração já gravados em todas as escolas com os dois
 cálculos feitos a partir dos dados atuais, com e sem arredondamento da média
 final. O relatório criptografado distingue os casos explicados pela regra das
 divergências que já existem no cálculo sem arredondamento. A consulta não grava.
@@ -313,7 +313,7 @@ do relatório criptografado. A consulta não executa correções.
 ## Itinerário por módulos do 3º ano do Liceu de 2026
 
 O escopo `liceu-itinerary` consulta as ofertas e o recorte da regularização
-expressamente autorizada: os alunos do 3º ano de 2026 e as matrículas desses
+expressamente autorizada: os estudantes do 3º ano de 2026 e as matrículas desses
 mesmos estudantes no 2º ano de 2025. O 1º e o 2º ano atuais já integram o técnico
 na própria matrícula e não recebem novas associações nessa regularização.
 O relatório informa as associações nas matrizes e os componentes técnicos incorporados

@@ -1973,9 +1973,9 @@ class AdminScreensTest extends TestCase
             ->assertDontSee('Estudante matriculado');
         $this->assertSame('8,00', $systemYear->records()->firstOrFail()->score_label);
         $this->actingAs($manager)->get(route('people.histories.show', [$student, $history]))
-            ->assertOk()->assertSee('8,00')->assertSee('Não Calculado');
+            ->assertOk()->assertSee('8,00')->assertSee('Em apuração');
         $systemYear = $history->years()->where('student_enrollment_id', $enrollment->id)->firstOrFail();
-        $this->assertSame('Não Calculado', $systemYear->final_result);
+        $this->assertSame('Em Apuração', $systemYear->final_result);
         $this->assertSame('8,00', $systemYear->records()->firstOrFail()->score_label);
         $this->assertNull($enrollment->fresh()->final_result_status);
     }
@@ -2012,7 +2012,7 @@ class AdminScreensTest extends TestCase
         $this->assertSame('2025-12-18', $enrollment->exitDate()?->toDateString());
         $this->actingAs($manager)->get(route('people.student-map.show', $student))
             ->assertOk()
-            ->assertSee('<span class="badge badge-info">Concluído</span>', false)
+            ->assertSee('<span class="badge badge-info">Ano letivo encerrado</span>', false)
             ->assertSeeText('Aprovado')
             ->assertSeeText('18/12/2025')
             ->assertDontSee('Boletim atual');

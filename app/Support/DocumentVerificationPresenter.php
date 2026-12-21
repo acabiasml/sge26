@@ -74,9 +74,9 @@ class DocumentVerificationPresenter
     {
         return match (true) {
             $type === 'free-course-certificate' => __('Certificado de curso livre'),
-            $type === 'technical-intermediate-certificate' => __('Certificado Técnico Intermediário'),
-            $type === 'technical-course-diploma' => __('Diploma de Curso Técnico'),
-            $type === 'technical-course-diploma-preview' => __('Diploma de Curso Técnico — AINDA NÃO FINALIZADO'),
+            $type === 'technical-intermediate-certificate' => __('Certificado de Qualificação Profissional Técnica'),
+            $type === 'technical-course-diploma' => __('Diploma de Técnico de Nível Médio'),
+            $type === 'technical-course-diploma-preview' => __('Diploma de Técnico de Nível Médio — AINDA NÃO FINALIZADO'),
             $type === 'high-school-completion-certificate' => __('Certificado de conclusão do Ensino Médio'),
             $type === 'received-transfer' => __('Transferência recebida'),
             $type === 'school-special-process' => __('Processo especial'),
@@ -94,7 +94,7 @@ class DocumentVerificationPresenter
             $type === 'attendance-sheet' => __('Lista de chamada manual'),
             $type === 'student-report-card' => __('Boletim escolar'),
             $type === 'class-tracking-sheet' => __('Ficha de Acompanhamento da Turma'),
-            $type === 'class-student-contacts' => __('Alunos e responsáveis da turma'),
+            $type === 'class-student-contacts' => __('Estudantes e responsáveis da turma'),
             $type === 'class-report-cards' => __('Boletins escolares da turma'),
             $type === 'class-grade-mirror' => __('Espelho de notas da turma'),
             $type === 'student-individual-record' => __('Ficha individual do estudante'),
@@ -120,8 +120,8 @@ class DocumentVerificationPresenter
         return match (true) {
             $type === 'free-course-certificate' => __('Este código confirma a emissão de um certificado de conclusão de curso livre.'),
             $type === 'technical-course-diploma-preview' => __('Esta é uma prévia de acompanhamento: o curso ainda não foi finalizado. Não comprova a conclusão nem a obtenção do título.'),
-            $type === 'technical-course-diploma' => __('Este código confirma a emissão de um diploma de curso técnico concluído.'),
-            $type === 'technical-intermediate-certificate' => __('Este código confirma a emissão de um certificado de qualificação intermediária após a conclusão do módulo.'),
+            $type === 'technical-course-diploma' => __('Este código confirma a emissão de um diploma de técnico de nível médio.'),
+            $type === 'technical-intermediate-certificate' => __('Este código confirma a emissão de um certificado de qualificação profissional técnica após a conclusão de módulo com terminalidade.'),
             $type === 'person-record' => __('Este código confirma que uma ficha cadastral de pessoa foi emitida pelo Beabá.'),
             $type === 'student-socioeconomic' => __('Este código confirma a emissão de uma ficha socioeconômica pelo Beabá.'),
             $type === 'volunteer-receipt' => __('Este código confirma que um recibo de atividade voluntária foi emitido pelo Beabá.'),

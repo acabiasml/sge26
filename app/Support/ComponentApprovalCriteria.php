@@ -68,8 +68,8 @@ final class ComponentApprovalCriteria
             'status' => match (true) {
                 $complete->count() < $ended->count() => 'Notas pendentes',
                 $complete->isEmpty() || $complete->count() < $summary['total_periods'] => 'Em andamento',
-                $criteria['passed'] => 'Meta atingida',
-                default => 'Abaixo da meta',
+                $criteria['passed'] => 'Rendimento suficiente',
+                default => 'Rendimento insuficiente',
             },
         ];
     }

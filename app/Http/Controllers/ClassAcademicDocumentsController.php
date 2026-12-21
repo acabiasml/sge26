@@ -78,7 +78,7 @@ class ClassAcademicDocumentsController extends Controller
         [$academicYear, $enrollments] = $this->classContext($request, $class);
         $enrollments->load('student.relationships.relatedPerson');
         $issuedDocument = $this->issuedDocument($request, $class, 'class-student-contacts',
-            'Alunos e responsáveis da turma', $enrollments->count(), '');
+            'Estudantes e responsáveis da turma', $enrollments->count(), '');
         $referenceDate = CarbonImmutable::instance($issuedDocument->issued_at)->setTimezone('America/Cuiaba')->startOfDay();
         $rows = $enrollments->map(fn (StudentEnrollment $enrollment): array => ClassStudentContacts::student($enrollment->student, $referenceDate));
 

@@ -59,7 +59,7 @@
     @else
         @if($issuing)
             <h2 class="h5">{{ $labels[$step] }} · Disponíveis para registro ({{ $ready->count() }})</h2>
-            <p>{{ $kind === 'history' ? 'Registre o curso completo. Depois, abra cada registro para arquivar a via assinada.' : 'Após arquivar o histórico assinado, preencha cada ficha. Na matrícula subsequente, a secretaria já conferiu o Ensino Médio.' }}</p>
+            <p>{{ $kind === 'history' ? 'Confira a CIN ou outro documento oficial com foto válido e, para maiores de 18 anos, o título de eleitor. Registre o histórico do curso completo e arquive a via assinada.' : 'Após arquivar o histórico assinado, confira a CIN ou outro documento oficial com foto válido em cada ficha. Na matrícula subsequente, a secretaria já conferiu o Ensino Médio.' }}</p>
             @if($ready->count())
                 @include('technical-credentials.class-options')
             @else

@@ -106,7 +106,7 @@
                         {{ $enrollment->finalResultLabel() }}
                     @endif
                 </td>
-                <td>{{ $enrollment->final_result_details['reason'] ?? '-' }}</td>
+                <td>{{ \App\Models\StudentEnrollment::resultReason($enrollment->final_result_details['reason'] ?? null) ?? '-' }}</td>
             </tr>
         @empty
             <tr>

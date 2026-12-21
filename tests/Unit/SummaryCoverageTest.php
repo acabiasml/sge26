@@ -21,7 +21,7 @@ class SummaryCoverageTest extends TestCase
             'document-issuance/index.blade.php' => ['ano(s) letivo(s)', 'turma(s) acessíveis'],
             'livewire/listings/teacher-diaries-management-index.blade.php' => ['reabertos'],
             'livewire/listings/data-quality-index.blade.php' => ["__('screens.total_under_review')"],
-            'schools/concepts/index.blade.php' => ['conceitos vigentes', 'dependência permitida', 'registros históricos'],
+            'schools/concepts/index.blade.php' => ['conceitos vigentes', 'limite para progressão parcial', 'registros históricos'],
         ];
 
         foreach ($expectedLabels as $relativePath => $labels) {

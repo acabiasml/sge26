@@ -58,7 +58,7 @@
 @if(!$program->exists)<div class="alert alert-info mb-0">Salve os dados do curso técnico para começar a associar módulos e componentes.</div>
 @else
 <input type="hidden" name="modules_submitted" value="1">
-<p>Selecione componentes já cadastrados na área deste curso e informe a carga em horas-relógio. A qualificação intermediária é opcional no módulo de conclusão do diploma.</p>
+<p>Selecione componentes já cadastrados na área deste curso e informe a carga em horas-relógio. Informe a qualificação profissional técnica prevista no plano de curso para cada módulo com terminalidade.</p>
 @if(auth()->user()->isAdministrator())<a id="open-program-catalog" class="btn btn-outline-primary mb-3" href="{{ route('history-curriculum.index',['table-filters'=>['area_id'=>$program->knowledge_area_id,'education_stage'=>'tecnico']]) }}">Abrir cadastro de componentes</a>@endif
 <div class="alert alert-info" id="program-area-notice" @if(old('knowledge_area_id',$program->knowledge_area_id)) hidden @endif>Selecione a área curricular em Dados do curso antes de vincular componentes.</div>
 <div id="program-modules"></div><button type="button" id="add-module" class="btn btn-outline-primary">Adicionar módulo</button>
@@ -87,7 +87,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const n=serial++,base=`modules[${n}]`,section=document.createElement('details');section.className='card sge-panel-card mb-3';section.open=false;
   const summary=document.createElement('summary');summary.className='sge-panel-header sge-history-section-summary';const title=document.createElement('h3');title.className='h6 mb-0';title.textContent=data.name||'Novo módulo';summary.append(title);section.append(summary);
   const body=document.createElement('div');body.className='card-body';section.append(body);input(body,'',base+'[key]',data.key,'hidden');
-  const name=input(body,'Nome do módulo',base+'[name]',data.name);name.addEventListener('input',()=>title.textContent=name.value||'Novo módulo');input(body,'Qualificação intermediária (se houver)',base+'[qualification]',data.qualification);
+  const name=input(body,'Nome do módulo',base+'[name]',data.name);name.addEventListener('input',()=>title.textContent=name.value||'Novo módulo');input(body,'Qualificação profissional técnica (se houver)',base+'[qualification]',data.qualification);
   const list=document.createElement('div');body.append(list);let next=0;
   function component(c={}){
    const row=document.createElement('div');row.className='form-row align-items-end border-bottom mb-3 pb-3';const key=base+`[components][${next++}]`;input(row,'',key+'[key]',c.key,'hidden');

@@ -36,7 +36,7 @@
     <tr><td colspan="2"><strong>{{ __('Ato autorizativo') }}:</strong> {{ $course->technicalProgram->authorizationReference() }}</td></tr>
     <tr>
         <td><strong>{{ __('Data de ingresso') }}:</strong> {{ $enrollment->enrolled_at?->format('d/m/Y') }}</td>
-        <td><strong>{{ __('Forma de oferta') }}:</strong> {{ ucfirst(app(\App\Support\TechnicalEnrollmentOffer::class)->resolve($enrollment, $course) ?? '') }}</td>
+        <td><strong>{{ __('Forma de oferta') }}:</strong> {{ \App\Models\TechnicalProgram::OFFER_MODES[app(\App\Support\TechnicalEnrollmentOffer::class)->resolve($enrollment, $course)] ?? '—' }}</td>
     </tr>
     <tr>
         <td><strong>{{ __('Carga horária') }}:</strong> {{ number_format($modules->sum('hours'), 2, ',', '.') }} h</td>

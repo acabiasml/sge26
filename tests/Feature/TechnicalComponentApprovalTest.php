@@ -117,7 +117,7 @@ class TechnicalComponentApprovalTest extends TestCase
         $this->assertSame([4], $closingDay['provisional_periods']->keys()->all());
         $this->assertSame(28.0, $closingDay['value']);
         $this->assertSame('Em andamento', $closingDay['status']);
-        $this->assertSame('Meta atingida', ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-12-19')['status']);
+        $this->assertSame('Rendimento suficiente', ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-12-19')['status']);
         $summary['component'] = $technical;
         $this->assertSame(24.0, ComponentApprovalCriteria::forOverview($summary, 22.5, '2026-10-01')['target']);
     }
@@ -204,7 +204,7 @@ class TechnicalComponentApprovalTest extends TestCase
         $result->update(['score' => 4]);
         $this->assertSame('Reprovado por rendimento insuficiente', $label());
         $result->delete();
-        $this->assertSame('EM APURAÇÃO', $label());
+        $this->assertSame('Em apuração', $label());
         $this->assertNull($enrollment->fresh()->final_result_calculated_at);
     }
 
@@ -238,8 +238,8 @@ class TechnicalComponentApprovalTest extends TestCase
         $report = $builder->build($enrollment->fresh());
         $retention = $calculator->reportCardRetentionDetails($report, '2025-12-19');
         $this->assertSame(StudentEnrollment::FINAL_RETAINED_POINTS, $calculator->calculateFromReport($report)['status']);
-        $this->assertSame('Nota', $retention['label']);
-        $renderReportCards($report, 'Nota', true, false);
+        $this->assertSame('Rendimento escolar', $retention['label']);
+        $renderReportCards($report, 'Rendimento escolar', true, false);
 
         $result->update(['score' => 6]);
         DiaryAttendanceRecord::query()->where('school_class_id', $enrollment->school_class_id)->get()
@@ -255,8 +255,8 @@ class TechnicalComponentApprovalTest extends TestCase
         $report = $builder->build($enrollment->fresh());
         $retention = $calculator->reportCardRetentionDetails($report, '2025-12-19');
         $this->assertSame(StudentEnrollment::FINAL_RETAINED_ATTENDANCE, $calculator->calculateFromReport($report)['status']);
-        $this->assertSame('Nota e frequência', $retention['label']);
-        $renderReportCards($report, 'Nota e frequência', true, true);
+        $this->assertSame('Rendimento escolar e frequência', $retention['label']);
+        $renderReportCards($report, 'Rendimento escolar e frequência', true, true);
     }
 
     public function test_religious_education_is_optional_and_never_counts_for_approval(): void

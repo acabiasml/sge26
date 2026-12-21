@@ -341,7 +341,7 @@
     @if($finalResultDetails['reason'] ?? null)
         <tr>
             <td class="label">Observação do resultado</td>
-            <td colspan="3">{{ $finalResultDetails['reason'] }}</td>
+            <td colspan="3">{{ \App\Models\StudentEnrollment::resultReason($finalResultDetails['reason'] ?? null) }}</td>
         </tr>
     @endif
 </table>

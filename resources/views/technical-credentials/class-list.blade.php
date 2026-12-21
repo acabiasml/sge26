@@ -27,6 +27,7 @@ p{margin:.5em 0}table{width:100%;border-collapse:collapse}th,td{text-align:left;
         @foreach($group as $row)
             <tr><td>{{ $row['student']->full_name }}
                 @if($row['offer_form'] === 'concomitante')<br><small>Concomitante</small>
+                @elseif($row['offer_form'] === 'integrado')<br><small>Integrada</small>
                 @elseif($row['verified_at_enrollment'])<br><small>Subsequente</small>
                 @elseif($row['offer_form'] === 'subsequente')<br><small>Subsequente sugerida · conferir matrícula</small>
                 @endif
@@ -48,7 +49,7 @@ p{margin:.5em 0}table{width:100%;border-collapse:collapse}th,td{text-align:left;
     </table>
 @endforeach
 <h2>Roteiro da secretaria</h2>
-<p>Para identidade, confirme a CIN com o CPF cadastrado ou informe tipo e número de outro documento oficial com foto. Para o título eleitoral, registre o número ou o motivo da dispensa. Confira a forma de oferta no vínculo da matrícula e a autorização do curso.</p>
+<p>Para o histórico e o diploma, confira a CIN ou outro documento oficial com foto válido. No histórico, confira também o título de eleitor de maiores de 18 anos ou registre o motivo da dispensa, se aplicável (Resolução Normativa nº 018/2025/CEE-MT, arts. 20, III, e 21, IX). Confira a forma de oferta no vínculo da matrícula e a autorização do curso.</p>
 @if($rows->contains(fn ($row) => !empty($row['secondary']['date'])))
 <p>Para a aprovação plena verificada no 3º ano, a data considerada nesta conferência fica 15 dias antes do fim do último período.</p>
 @endif

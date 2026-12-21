@@ -86,7 +86,7 @@
             'school' => $history->school?->name,
             'location' => collect([$history->school?->city, mb_strtoupper($history->school?->state ?? '', 'UTF-8'), 'Brasil'])->filter()->join(' / '),
             'modality' => 'EPT',
-            'result' => $period->ends_at?->copy()->endOfDay()->isPast() ? 'Concluído' : ($period->starts_at?->isFuture() ? 'A cursar' : 'Cursando'),
+            'result' => $period->ends_at?->copy()->endOfDay()->isPast() ? 'Período encerrado' : ($period->starts_at?->isFuture() ? 'A iniciar' : 'Em andamento'),
         ])
         : $history->years->map(function ($year) use ($history) {
             $grade = $year->grade_phase ?: $year->label;
@@ -189,7 +189,7 @@
             <th style="width: 18%;">{{ $history->education_stage === 'tecnico' ? 'Período avaliativo' : 'Ano / Série' }}</th>
             <th style="width: 54%;">Estabelecimento / Local</th>
             <th style="width: 14%;">Modalidade</th>
-            <th style="width: 14%;">Resultado</th>
+            <th style="width: 14%;">{{ $technicalPeriods->isNotEmpty() ? 'Situação do período' : 'Resultado' }}</th>
         </tr>
     </thead>
     <tbody>

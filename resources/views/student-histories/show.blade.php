@@ -240,7 +240,7 @@
                     <div class="sge-history-study-list">
                         @if($history->education_stage === \App\Models\AcademicCourse::STAGE_TECHNICAL && ($technicalPeriodDurations ?? collect())->isNotEmpty())
                         @foreach($technicalPeriodDurations as $period)
-                            @php($moduleResult = $period->ends_at?->copy()->endOfDay()->isPast() ? __('Concluído') : ($period->starts_at?->isFuture() ? __('A cursar') : __('Cursando')))
+                            @php($moduleResult = $period->ends_at?->copy()->endOfDay()->isPast() ? __('Período encerrado') : ($period->starts_at?->isFuture() ? __('A iniciar') : __('Em andamento')))
                             <article>
                                 <strong>{{ $period->name }}</strong>
                                 <span>{{ $period->starts_at?->format('d/m/Y') }} {{ __('a') }} {{ $period->ends_at?->format('d/m/Y') }}</span>

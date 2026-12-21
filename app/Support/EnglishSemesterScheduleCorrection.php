@@ -54,7 +54,7 @@ final class EnglishSemesterScheduleCorrection
             $keep = $candidates->first();
             $remove = $candidates->slice(1);
             $newTotal = $schedule->slots->where('type', 'aula')->count() - $remove->count();
-            $this->check($newTotal === $weeklyTotal, 'O total das outras disciplinas não corresponde à matriz.');
+            $this->check($newTotal === $weeklyTotal, 'O total dos outros componentes curriculares não corresponde à matriz.');
             $course = $source->component->course;
             $protected = $this->protectedState($schedule->school_class_id, $course->id);
             $periods = $course->academicYear->periods->keyBy('id');

@@ -1557,7 +1557,7 @@ class TeacherDiaryTest extends TestCase
         $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $year->school_id, 'progressao@ctjj.org');
         $this->actingAs($manager)->get(route('enrollments.report-card.show', $enrollment))->assertOk()
             ->assertSee('Data da matrícula: 01/02/2026')->assertSee('Aprovado com progressão parcial')
-            ->assertSee('Componentes em dependência: História, Matemática');
+            ->assertSee('Componentes em progressão parcial: História, Matemática');
         $document = new IssuedDocument(['issued_at' => now(), 'verification_code' => 'TESTE']);
         $document->setRelation('issuedBy', null);
         $data = ['scoreView' => 'numeros', 'issuedDocument' => $document,
@@ -1569,7 +1569,7 @@ class TeacherDiaryTest extends TestCase
             $html = View::make($view, $data + $payload)->render();
             $this->assertStringContainsString('Data da matrícula:</strong> 01/02/2026', $html);
             $this->assertStringContainsString('Aprovado com progressão parcial', $html);
-            $this->assertStringContainsString('Componentes em dependência', $html);
+            $this->assertStringContainsString('Componentes em progressão parcial', $html);
             $this->assertStringContainsString('>História, Matemática</td>', $html);
             $this->assertStringNotContainsString('Motivo da reprovação', $html);
             $pdf = Pdf::loadHTML($html)->setPaper('a4', 'portrait');
@@ -1704,7 +1704,7 @@ class TeacherDiaryTest extends TestCase
         }
         $report = $build();
         $this->assertNull(ComponentApprovalCriteria::finalAverage($report['annualComponents']->sole()));
-        $this->assertSame('EM APURAÇÃO', $calculator->reportCardLabel($report, '2026-12-03'));
+        $this->assertSame('Em apuração', $calculator->reportCardLabel($report, '2026-12-03'));
         $pendingDetails = $calculator->reportCardPendingDetails($report, '2026-12-03');
         $this->assertSame([
             [

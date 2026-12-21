@@ -9,7 +9,7 @@ O inventário inclui as 61 telas que usam o layout administrativo, os respectivo
 | Cadastro e edição de pessoas | Cards de dados pessoais, contatos, endereço e ficha socioeconômica. No cadastro, card adicional para o vínculo inicial. |
 | Meu cadastro | Mantida a divisão existente; validação nativa passa a usar o mesmo mecanismo dos demais formulários. |
 | Cadastro e edição de escolas | Cards de dados e contatos, dados para documentos e endereço. O estado ativo continua disponível junto ao salvamento. |
-| Conceitos e critérios | Cards para tabela, cadastro/edição e dependência/padrão sugerido. Links de editar e cancelar apontam explicitamente para a seção correspondente. |
+| Conceitos e critérios | Cards para tabela, cadastro/edição e progressão parcial/padrão sugerido. Links de editar e cancelar apontam explicitamente para a seção correspondente. |
 | Documentos oficiais | Cards de emitidos e novo documento/cópia, com a largura disponível para a listagem e o editor. Para quem consulta documentos, a listagem permanece diretamente acessível. |
 | Emissão de documentos | Mantido o fluxo sequencial de destinatário e opções de emissão. |
 | Boletim | Resumo anual, um card para cada período e escola de origem conforme a permissão existente. |

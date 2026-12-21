@@ -71,7 +71,7 @@
         </tr>
     @endforeach
     @if($showCredentialIdentity ?? false)
-        <tr><td colspan="6"><strong>CIN / documento oficial:</strong> {{ $identityStudent->schoolPhotoIdentification() ?: '—' }}</td>
+        <tr><td colspan="6"><strong>CIN ou documento oficial com foto:</strong> {{ $identityStudent->schoolPhotoIdentification() ?: '—' }}</td>
         <td colspan="6">@if($identityStudent->school_voter_registration)<strong>Título de eleitor:</strong> {{ $identityStudent->school_voter_registration }}@elseif($identityStudent->school_voter_exemption)<strong>{{ __('Título de eleitor — dispensa registrada') }}</strong>@else — @endif</td></tr>
     @endif
     @if(! $bulletinIdentity && ($showStudentEmails ?? true) && ($identityStudent->personal_email || $identityStudent->institutional_email))

@@ -19,7 +19,7 @@ th { background: #eee; }
 </style></head><body>
 @include('reports.partials.letterhead', ['title' => 'Panorama de aprovação da turma', 'showTechnicalRegulation' => false])
 <p class="report-context"><strong>{{ $schoolClass->name }}</strong> · {{ $academicYear->referenceYearsLabel() }} · {{ $academicYear->school?->name }}</p>
-<p class="note">A soma inclui médias completas de períodos encerrados e médias provisórias de períodos em aberto. * indica média incompleta de período encerrado, fora da soma. † indica média provisória, incluída na soma. A média bimestral importada vale quando as demais avaliações estão em branco. A aprovação final também considera a média final arredondada, a frequência anual e, quando aplicável, a regra de dependência da escola.</p>
+<p class="note">A soma inclui médias completas de períodos encerrados e médias provisórias de períodos em aberto. * indica média incompleta de período encerrado, fora da soma. † indica média provisória, incluída na soma. A média bimestral importada vale quando as demais avaliações estão em branco. A aprovação final também considera a média final arredondada, a frequência anual e, quando aplicável, a progressão parcial prevista no regimento escolar.</p>
 @php
     $formatPoints = fn ($points) => number_format($points, abs(round($points, 1) - $points) > 0.0001 ? 2 : 1, ',', '.');
     $visiblePeriods = $reports
@@ -56,7 +56,7 @@ th { background: #eee; }
 @foreach($visiblePeriods as $visiblePeriod)
 <th width="{{ $periodWidth }}%" title="{{ $visiblePeriod->name }}">{{ preg_replace(['/\s+Bimestre$/iu', '/\s+Trimestre$/iu', '/\s+Semestre$/iu'], [' Bim.', ' Trim.', ' Sem.'], $visiblePeriod->name) }}</th>
 @endforeach
-<th width="9%">Pontos apurados / Meta</th><th width="6%">Média final</th><th width="9%">Faltam pontos</th><th width="10%">Períodos consolidados</th><th width="12%">Situação dos pontos</th>
+<th width="9%">Pontos / Mínimo exigido</th><th width="6%">Média final</th><th width="9%">Faltam pontos</th><th width="10%">Períodos consolidados</th><th width="12%">Situação dos pontos</th>
 </tr></thead>
 <tbody>
 @foreach($componentRows as $row)

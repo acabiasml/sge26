@@ -39,7 +39,7 @@ final class SchoolArchiveCatalog
         'authorization' => ['institutional', 'Criação, credenciamento e autorização de cursos', ['portaria' => 'arts. 5º, VI, m, e 9º, I', 'education' => 'art. 73']],
         'diary' => ['institutional', 'Diários de classe', ['portaria' => 'art. 5º, VI, n', 'education' => 'art. 72, parágrafo único']],
         'census-initial' => ['institutional', 'Censo Escolar · matrícula inicial', ['portaria' => 'arts. 5º, VI, r, e 10, parágrafo único']],
-        'census-status' => ['institutional', 'Censo Escolar · situação do aluno', ['portaria' => 'arts. 5º, VI, r, e 10, parágrafo único']],
+        'census-status' => ['institutional', 'Censo Escolar · Situação do Aluno', ['portaria' => 'arts. 5º, VI, r, e 10, parágrafo único']],
         'student-registration' => ['student', 'Identificação e cadastro', ['portaria' => 'arts. 5º, IV, h–j, e 14', 'education' => 'art. 80']],
         'student-enrollment' => ['student', 'Requerimento de matrícula', ['portaria' => 'art. 5º, IV, a', 'education' => 'arts. 74–80']],
         'student-renewal' => ['student', 'Requerimento de rematrícula', ['education' => 'art. 82']],

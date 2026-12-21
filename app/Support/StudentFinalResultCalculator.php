@@ -28,9 +28,7 @@ class StudentFinalResultCalculator
         $status = $result['status'] ?? null;
 
         return [
-            'label' => $status === StudentEnrollment::FINAL_PENDING
-                ? 'EM APURAÇÃO'
-                : (StudentEnrollment::FINAL_RESULT_LABELS[$status] ?? null),
+            'label' => StudentEnrollment::FINAL_RESULT_LABELS[$status] ?? null,
             'dependencies' => $status === StudentEnrollment::FINAL_DEPENDENCY
                 ? array_column($result['details']['failed_components'], 'name')
                 : [],
@@ -158,7 +156,7 @@ class StudentFinalResultCalculator
         }
 
         return [
-            'label' => $byPoints && $byAttendance ? 'Nota e frequência' : ($byPoints ? 'Nota' : 'Frequência'),
+            'label' => $byPoints && $byAttendance ? 'Rendimento escolar e frequência' : ($byPoints ? 'Rendimento escolar' : 'Frequência'),
             'by_points' => $byPoints,
             'by_attendance' => $byAttendance,
             'failed_components' => $failedComponents,
@@ -294,7 +292,7 @@ class StudentFinalResultCalculator
             return [
                 'status' => StudentEnrollment::FINAL_RETAINED_POINTS,
                 'details' => [
-                    'reason' => 'Soma de pontos inferior à meta do componente técnico: 6,0 pontos por período previsto para esse componente.',
+                    'reason' => StudentEnrollment::INSUFFICIENT_TECHNICAL_SCORE,
                     'attendance_percentage' => $attendancePercentage,
                     'failed_components' => $failedByPoints->all(),
                     'technical_passing_points_per_period' => ComponentApprovalCriteria::TECHNICAL_PASSING_POINTS_PER_PERIOD,
@@ -309,7 +307,7 @@ class StudentFinalResultCalculator
             return [
                 'status' => StudentEnrollment::FINAL_PENDING,
                 'details' => [
-                    'reason' => 'Cadastre o limite de componentes em dependência da escola para concluir o resultado por pontos.',
+                    'reason' => StudentEnrollment::MISSING_PROGRESSION_LIMIT,
                     'attendance_percentage' => $attendancePercentage,
                     'failed_components' => $failedByPoints->all(),
                     'passing_points' => $passingPoints,
@@ -323,7 +321,7 @@ class StudentFinalResultCalculator
             return [
                 'status' => StudentEnrollment::FINAL_DEPENDENCY,
                 'details' => [
-                    'reason' => 'Estudante ficou abaixo da pontuação mínima dentro do limite de dependência da escola.',
+                    'reason' => StudentEnrollment::WITHIN_PROGRESSION_LIMIT,
                     'attendance_percentage' => $attendancePercentage,
                     'failed_components' => $failedByPoints->all(),
                     'passing_points' => $passingPoints,
@@ -336,7 +334,7 @@ class StudentFinalResultCalculator
         return [
             'status' => StudentEnrollment::FINAL_RETAINED_POINTS,
             'details' => [
-                'reason' => 'Estudante ficou abaixo da pontuação mínima em componentes acima do limite de dependência da escola.',
+                'reason' => StudentEnrollment::ABOVE_PROGRESSION_LIMIT,
                 'attendance_percentage' => $attendancePercentage,
                 'failed_components' => $failedByPoints->all(),
                 'passing_points' => $passingPoints,

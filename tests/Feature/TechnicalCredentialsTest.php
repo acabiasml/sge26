@@ -37,7 +37,7 @@ class TechnicalCredentialsTest extends TestCase
     {
         $s = $this->scenario();
         $this->actingAs($s['user'])->get(route('document-issuance.index'))->assertOk()
-            ->assertSee('Emissão de Certificado Técnico Intermediário')->assertSee('Emissão de Diploma de Curso Técnico');
+            ->assertSee('Emissão de Certificado de Qualificação Profissional Técnica')->assertSee('Emissão de Diploma de Técnico de Nível Médio');
         $this->getJson(route('document-issuance.targets', ['type' => 'technical-course-diploma', 'q' => 'Estudante']))
             ->assertOk()->assertJsonCount(1, 'targets');
         $this->get(route('document-issuance.issue', ['type' => 'technical-course-diploma', 'target_id' => $s['enrollment']->id]))
@@ -253,7 +253,7 @@ class TechnicalCredentialsTest extends TestCase
         $this->put(route('technical-programs.update', $new), $data)->assertSessionHasNoErrors()->assertRedirect();
         $this->assertEquals(80, $new->fresh()->totalHours());
         $this->assertSame('Redes', $new->fresh()->modules[0]['components'][0]['name']);
-        $this->assertSame('Integrado', $new->fresh()->offer_forms);
+        $this->assertSame('Integrada', $new->fresh()->offer_forms);
         $this->assertDatabaseCount('history_curriculum_components', $catalogCount);
     }
 
@@ -723,8 +723,8 @@ class TechnicalCredentialsTest extends TestCase
         $this->actingAs($foreign)->get($url)->assertForbidden();
         $this->postJson(route('technical-class.issue', [$s['class'], $s['course'], $s['enrollment'], 'history']))->assertForbidden();
         $this->actingAs($s['user']);
-        $this->get($url)->assertOk()->assertSee('Título eleitoral')->assertSee('Conclusão do Ensino Médio')->assertSee('Lista para a secretaria');
-        $this->get($url.'?etapa=lista')->assertOk()->assertSee($s['student']->full_name)->assertSee('Título eleitoral')
+        $this->get($url)->assertOk()->assertSee('Título de eleitor')->assertSee('Conclusão do Ensino Médio')->assertSee('Lista para a secretaria');
+        $this->get($url.'?etapa=lista')->assertOk()->assertSee($s['student']->full_name)->assertSee('Título de eleitor')
             ->assertDontSee($s['student']->cpf)->assertSee('perfil profissional');
         $this->postJson(route('technical-class.issue', [$s['class'], $s['course'], $s['enrollment'], 'history']), ['confirm_batch' => 1])
             ->assertUnprocessable();
@@ -773,7 +773,7 @@ class TechnicalCredentialsTest extends TestCase
         $this->postJson($diploma, $fields)->assertUnprocessable();
         $registry->storeFile($historyBook, $document->registration, $s['user'], 'physical_signed', "%PDF-1.4\nVia assinada de teste");
         $s['student']->update(['school_cin_confirmed' => false, 'school_voter_registration' => null]);
-        $this->get($url)->assertOk()->assertSee('Pronto para diploma')->assertDontSee('Título eleitoral')->assertDontSee('Identidade com foto');
+        $this->get($url)->assertOk()->assertSee('Pronto para diploma')->assertDontSee('Título de eleitor')->assertDontSee('CIN ou documento oficial com foto válido');
         $this->get($url.'?etapa=diplomas')->assertOk()->assertSee('Código SISTEC')->assertSee('Registrar diplomas selecionados')
             ->assertDontSee('name="high_school_certificate"', false);
         $this->postJson($diploma, $fields)->assertOk()->assertJsonStructure(['entry']);

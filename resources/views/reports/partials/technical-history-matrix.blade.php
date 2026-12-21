@@ -7,7 +7,7 @@
 @endphp
 
 <div class="formation-title">Formação Técnica Profissional</div>
-<div class="muted" style="margin:2px 0 3px;">A conclusão de cada período avaliativo assegura sua certificação intermediária; a conclusão de todos os períodos e demais requisitos assegura o diploma técnico.</div>
+<div class="muted" style="margin:2px 0 3px;">A certificação intermediária corresponde à qualificação profissional prevista no plano de curso para o módulo com terminalidade. O diploma exige a conclusão do curso e do Ensino Médio.</div>
 @foreach($technicalComponents->isEmpty() ? collect([collect()]) : $technicalComponents->chunk(14) as $sectionComponents)
 @php($lastTechnicalSection = $loop->last)
 <table class="history-table technical-history-matrix">

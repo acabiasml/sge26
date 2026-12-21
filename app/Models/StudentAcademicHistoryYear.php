@@ -108,6 +108,13 @@ class StudentAcademicHistoryYear extends Model
         }
 
         $stored = mb_strtolower(trim($this->final_result));
+        if (in_array($stored, ['dependência', 'aprovado com dependência'], true)) {
+            return StudentEnrollment::FINAL_RESULT_LABELS[StudentEnrollment::FINAL_DEPENDENCY];
+        }
+        if ($stored === 'não calculado') {
+            return StudentEnrollment::FINAL_RESULT_LABELS[StudentEnrollment::FINAL_PENDING];
+        }
+
         foreach (StudentEnrollment::FINAL_RESULT_LABELS as $status => $label) {
             if ($stored === mb_strtolower($label) || $stored === mb_strtolower(StudentEnrollment::PREVIOUS_RESULT_LABELS[$status] ?? '')) {
                 return $label;
@@ -121,7 +128,7 @@ class StudentAcademicHistoryYear extends Model
     {
         return $this->transcript_mode !== 'no_transcription'
             && ! in_array(mb_strtolower(trim((string) $this->final_result)), [
-                'cursando', 'em andamento', 'em curso', 'matriculado', 'pendente', 'a cursar',
+                'cursando', 'em andamento', 'em curso', 'matriculado', 'pendente', 'em apuração', 'não calculado', 'a cursar',
             ], true);
     }
 

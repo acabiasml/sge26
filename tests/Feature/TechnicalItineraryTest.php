@@ -155,7 +155,7 @@ class TechnicalItineraryTest extends TestCase
         $otherSchool = School::create(['name' => 'Outra escola']);
         $foreign = $this->enrollment($otherSchool, $person, 'Curso de outra escola', 'tecnico', 2026);
         $screen = $this->get(route('academic-years.courses.show', [$matrix->academicYear, $matrix]))->assertOk();
-        $screen->assertSee('Curso técnico já cadastrado')->assertSee('Técnico em Móveis')->assertSee('1 de 1 alunos já matriculados');
+        $screen->assertSee('Curso técnico já cadastrado')->assertSee('Técnico em Móveis')->assertSee('1 de 1 estudantes já matriculados');
         $screen->assertDontSee('Curso fora das datas')->assertDontSee('Curso de outra escola');
         $route = route('academic-years.courses.itinerary.update', [$matrix->academicYear, $matrix]);
         foreach ([$outside, $foreign] as $invalid) {

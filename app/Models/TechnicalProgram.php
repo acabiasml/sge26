@@ -12,7 +12,7 @@ class TechnicalProgram extends Model
 {
     use Auditable;
 
-    public const OFFER_MODES = ['concomitante' => 'Concomitante', 'subsequente' => 'Subsequente', 'integrado' => 'Integrado'];
+    public const OFFER_MODES = ['concomitante' => 'Concomitante', 'subsequente' => 'Subsequente', 'integrado' => 'Integrada'];
 
     protected $guarded = ['id'];
 

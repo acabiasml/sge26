@@ -214,7 +214,7 @@ class TechnicalCredentialController extends Controller
         if ($kind === 'diploma') {
             $programData['graduate_title'] = preg_replace('/^Técnic[oa]\b/ui', $data['title_gender'] === 'feminine' ? 'Técnica' : 'Técnico', $programData['graduate_title']);
         }
-        $payload = ['title' => $kind === 'certificate' ? 'Certificado Técnico Intermediário' : ($final ? 'Diploma de Curso Técnico' : 'Diploma de Curso Técnico — AINDA NÃO FINALIZADO'),
+        $payload = ['title' => $kind === 'certificate' ? 'Certificado de Qualificação Profissional Técnica' : ($final ? 'Diploma de Técnico de Nível Médio' : 'Diploma de Técnico de Nível Médio — AINDA NÃO FINALIZADO'),
             'kind' => $kind, 'is_final' => $final, 'enrollment_id' => $enrollment->id, 'course_id' => $course->id,
             'program_id' => $program->id, 'program' => $programData, 'module' => $module ? collect($module)->except('issues')->all() : null,
             'components' => $rows, 'total_hours' => $module['hours'] ?? $program->totalHours(), 'completed_at' => $final ? $completion : null,
@@ -345,7 +345,7 @@ class TechnicalCredentialController extends Controller
 
             return view('credential-registry.prepare-record', [
                 'school' => $school, 'title' => $title, 'context' => $enrollment->student->full_name,
-                'notice' => 'Esta via acompanha o diploma ou o certificado técnico. O perfil profissional e a prática são reutilizados do cadastro do curso aprovado.',
+                'notice' => 'Esta via acompanha o diploma ou o certificado de qualificação profissional técnica. O perfil profissional e a prática são reutilizados do cadastro do curso aprovado.',
                 'operationAlertTitle' => 'Emissão do histórico técnico bloqueada',
                 'action' => route('technical-credentials.history.register', $parameters),
                 'preview' => route('technical-credentials.history.prepare', $parameters + ['preview' => 1]),

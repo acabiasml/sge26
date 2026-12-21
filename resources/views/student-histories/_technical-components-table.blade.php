@@ -5,7 +5,7 @@
     $technicalArea = $technicalComponents->pluck('knowledge_area')->filter()->first() ?: __('Curso técnico');
     $historyYear = $history->years->first();
 @endphp
-<div class="px-3 pt-3 small text-muted">{{ __('Cada período avaliativo concluído gera sua certificação intermediária. A conclusão de todos os períodos e demais requisitos gera o diploma técnico.') }}</div>
+<div class="px-3 pt-3 small text-muted">{{ __('A certificação intermediária corresponde à qualificação profissional prevista no plano de curso para o módulo com terminalidade. O diploma exige a conclusão do curso e do Ensino Médio.') }}</div>
 <div class="table-responsive">
     <x-livewire-table per-page="0">
     <table class="table table-sm table-bordered mb-0 sge-history-read-table">

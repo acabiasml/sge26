@@ -46,7 +46,7 @@
 <p class="subtitle"><strong>Termo de concessão de benefícios</strong> · {{ $enrollment->courses->map(fn ($course) => $course->stageLabel())->unique()->join(' / ') ?: 'Estudante' }} · Ano letivo: {{ $academicYear->referenceYearsLabel() }}<br>INEP do estudante: {{ $student->student_inep }}</p>
 
 <table>
-    <tr><td colspan="3"><strong>Aluno(a):</strong> {{ $student->full_name }}</td><td><strong>Sexo:</strong> {{ $value('sex') }}</td></tr>
+    <tr><td colspan="3"><strong>Estudante:</strong> {{ $student->full_name }}</td><td><strong>Sexo:</strong> {{ $value('sex') }}</td></tr>
     <tr><td><strong>Nascimento:</strong> {{ $student->birth_date?->format('d/m/Y') }}</td><td colspan="2"><strong>Naturalidade / UF:</strong> {{ collect([$student->birth_city, $student->birth_state])->filter()->join(' / ') }}</td><td><strong>Nacionalidade:</strong> {{ $student->nationality }}</td></tr>
     <tr><td><strong>RG:</strong> {{ $value('rg_number') }}</td><td><strong>Emissão:</strong> {{ $dateValue('rg_issued_at') }}</td><td><strong>Órgão expedidor:</strong> {{ $value('rg_issuer') }}</td><td><strong>CPF:</strong> {{ $student->cpf }}</td></tr>
     <tr><td><strong>NIS:</strong> {{ $student->nis }}</td><td><strong>Cartão do SUS:</strong> {{ $value('sus_card') }}</td><td colspan="2"><strong>Possui deficiência (PCD):</strong> {{ collect([$value('has_disability'), $profile['disability_details'] ?? null])->filter(fn ($text) => filled($text))->join(' — ') }}</td></tr>

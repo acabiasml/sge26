@@ -29,7 +29,7 @@
         }
 
         $criteria = \App\Support\ComponentApprovalCriteria::evaluate($summary, (float) $report['passingPoints']);
-        return $criteria['passed'] ? __('Meta atingida') : __('Abaixo da meta');
+        return $criteria['passed'] ? __('Rendimento suficiente') : __('Rendimento insuficiente');
     };
     $friendlyConceptRange = function ($concept): string {
         $minimum = $concept->minimum_score !== null ? rtrim(rtrim(number_format((float) $concept->minimum_score, 1, ',', '.'), '0'), ',') : null;
@@ -163,7 +163,7 @@
             <span class="sge-metric-label">{{ __('Resultado final') }}</span>
             <span class="h5 font-weight-bold text-break mb-0">{{ __($finalResultLabel ?? 'Cursando') }}</span>
             @if($outcome['dependencies'])
-                <span class="sge-metric-note">{{ __('Componentes em dependência') }}: {{ implode(', ', $outcome['dependencies']) }}</span>
+                <span class="sge-metric-note">{{ __('Componentes em progressão parcial') }}: {{ implode(', ', $outcome['dependencies']) }}</span>
             @else
                 <span class="sge-metric-note">{{ __('situação na data da consulta') }}</span>
             @endif
@@ -198,7 +198,7 @@
                     <li>{{ $message }}</li>
                 @endforeach
                 @if($pendingFinalResult['missing_dependency_limit'])
-                    <li>{{ __('O limite de componentes em dependência ainda não foi configurado pela escola.') }}</li>
+                    <li>{{ __('O limite de componentes para progressão parcial ainda não foi configurado pela escola.') }}</li>
                 @endif
             </ul>
             @if($pendingFinalResult['missing_attendance'] && auth()->user()->canManageSchool($academicYear->school_id))

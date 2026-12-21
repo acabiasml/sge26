@@ -30,7 +30,7 @@ class EnrollmentNonRenewalCorrectionTest extends TestCase
         $technical->refresh();
         $regular->refresh();
         $this->assertSame('nao_renovado', $technical->status);
-        $this->assertSame('Não renovada', $technical->statusLabel());
+        $this->assertSame('Matrícula não renovada', $technical->statusLabel());
         $this->assertSame('nao_renovado', $technical->final_result_status);
         $this->assertSame('2025-12-31', $technical->attendanceEndsAt());
         $this->assertTrue($technical->includesAttendanceDate(Carbon::parse('2025-12-19')));

@@ -33,7 +33,7 @@ class PersonTrajectoryTest extends TestCase
         $cancelled->courses()->attach($component->academic_course_id);
         $manager = $this->viewer('gestor', $school->id);
         $row = app(PersonTrajectory::class)->build($person, $manager, $this->today())['groups']['estudos']['entries']->sole();
-        $this->assertSame('Cancelado', $row['status']);
+        $this->assertSame('Matrícula cancelada', $row['status']);
         $this->assertSame('2026-03-10', $row['end']);
         $this->assertFalse($row['ongoing']);
         $this->assertSame(route('enrollments.restore-cancellation', $cancelled), $row['restore_cancellation_url']);

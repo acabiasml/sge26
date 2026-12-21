@@ -96,7 +96,7 @@ final class TechnicalDocumentReview
         $diploma = $this->documents($enrollment, $course, 'technical-course-diploma')->first();
         $identity = OfficialDocumentCompliance::historyIdentityErrors($enrollment->student);
         if ($history) {
-            // A identidade com foto e o título eleitoral são conferidos apenas na emissão do histórico.
+            // A validação automática dos documentos de identificação e do título de eleitor ocorre no histórico.
             unset($identity['school-cin-confirmed'], $identity['school_voter_registration']);
         }
         $missing = $this->readiness($enrollment, $course);
@@ -124,8 +124,8 @@ final class TechnicalDocumentReview
         $ready = $enrollment->isActive() && ! $identity && ! $missing && ! $authorization && ! $academic && $state['completed_at'];
 
         $checklist = collect($identity)->map(fn ($message, $field) => match ($field) {
-            'school-cin-confirmed' => 'Identidade com foto',
-            'school_voter_registration' => 'Título eleitoral ou motivo da dispensa',
+            'school-cin-confirmed' => 'CIN ou documento oficial com foto válido',
+            'school_voter_registration' => 'Título de eleitor ou motivo da dispensa',
             'birth_city' => 'Município de nascimento',
             default => $message,
         })->values()->merge($missing)->reject(fn ($item) => $item === 'naturalidade' && isset($identity['birth_city']))

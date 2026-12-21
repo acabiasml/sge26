@@ -276,7 +276,7 @@
     </tr>
     @if($outcome['dependencies'])
         <tr>
-            <td class="summary-label">{{ __('Componentes em dependência') }}</td>
+            <td class="summary-label">{{ __('Componentes em progressão parcial') }}</td>
             <td colspan="3">{{ implode(', ', $outcome['dependencies']) }}</td>
         </tr>
     @endif
@@ -328,7 +328,7 @@
                         <li>{{ $message }}</li>
                     @endforeach
                     @if($pendingFinalResult['missing_dependency_limit'])
-                        <li>{{ __('O limite de componentes em dependência ainda não foi configurado pela escola.') }}</li>
+                        <li>{{ __('O limite de componentes para progressão parcial ainda não foi configurado pela escola.') }}</li>
                     @endif
                 </ul>
             </td>

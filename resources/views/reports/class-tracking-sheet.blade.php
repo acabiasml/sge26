@@ -35,7 +35,7 @@
                     </th>
                 </tr>
                 <tr class="column-heading">
-                    <th scope="col" class="name">{{ __('Nome do aluno') }}</th>
+                    <th scope="col" class="name">{{ __('Nome do estudante') }}</th>
                     @for ($column = 0; $column < 6; $column++)
                         <th scope="col" class="note"></th>
                     @endfor
@@ -50,7 +50,7 @@
                         @endfor
                     </tr>
                 @empty
-                    <tr><td colspan="7">{{ __('Nenhum aluno com matrícula ativa nesta turma.') }}</td></tr>
+                    <tr><td colspan="7">{{ __('Nenhum estudante com matrícula ativa nesta turma.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
