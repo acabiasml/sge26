@@ -103,6 +103,10 @@ class CalendarDay extends Model
     {
         $code = $this->type === self::TYPE_SCHOOL_DAY ? '' : (self::PRINT_CODES[$this->type] ?? 'O');
 
+        if ($code === '' && $this->date?->isSaturday()) {
+            $code = 'S';
+        }
+
         return $code.($this->counts_as_school_day ? '*' : '');
     }
 

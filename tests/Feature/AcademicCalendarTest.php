@@ -953,6 +953,23 @@ class AcademicCalendarTest extends TestCase
             'description' => 'Feriado municipal',
         ]);
 
+        $expectedCodes = [];
+        foreach ([
+            3 => [CalendarDay::TYPE_SCHOOL_DAY, false, 'S'],
+            10 => [CalendarDay::TYPE_SCHOOL_DAY, true, 'S*'],
+            12 => [CalendarDay::TYPE_SCHOOL_DAY, true, '*'],
+            17 => [CalendarDay::TYPE_WEEKEND, true, 'S*'],
+            24 => [CalendarDay::TYPE_WEEKEND, false, 'S'],
+            31 => [CalendarDay::TYPE_CLASS_COUNCIL, true, 'CC*'],
+        ] as $day => [$type, $schoolDay, $code]) {
+            $year->days()->create([
+                'date' => sprintf('2026-01-%02d', $day),
+                'type' => $type,
+                'counts_as_school_day' => $schoolDay,
+            ]);
+            $expectedCodes[$day] = $code;
+        }
+
         $controller = app(AcademicCalendarPdfController::class);
         $calendarMethod = new ReflectionMethod($controller, 'calendar');
         $calendarMethod->setAccessible(true);
@@ -969,6 +986,11 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame('TP', $calendar[0]['days'][23]['code']);
         $this->assertSame('IP', $gridEntries->get('2026-01-05')['code']);
         $this->assertSame('TP', $gridEntries->get('2026-01-23')['code']);
+        foreach ($expectedCodes as $day => $code) {
+            $this->assertSame($code, $calendar[0]['days'][$day]['code']);
+            $this->assertSame($code, $gridEntries->get(sprintf('2026-01-%02d', $day))['code']);
+        }
+        $this->assertSame('period-color-1', $calendar[0]['days'][10]['class']);
         $this->assertContains('Feriado municipal', array_column($specialDates, 'description'));
     }
 
@@ -2967,6 +2989,7 @@ class AcademicCalendarTest extends TestCase
             ]);
         }
         $year->days()->create(['date' => '2027-05-03', 'type' => CalendarDay::TYPE_SCHOOL_DAY, 'counts_as_school_day' => true]);
+        $year->days()->create(['date' => '2027-05-08', 'type' => CalendarDay::TYPE_SCHOOL_DAY, 'counts_as_school_day' => true]);
 
         $boxes = [];
         $captions = [];
@@ -2975,7 +2998,7 @@ class AcademicCalendarTest extends TestCase
                 if ($canvas->get_page_number() === 1) {
                     $boxes = $captions = [];
                 }
-            }], ['event' => 'end_frame', 'f' => function ($frame) use (&$boxes, &$captions): void {
+            }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$boxes, &$captions): void {
                 $node = $frame->get_node();
                 if (! $node instanceof \DOMElement) {
                     return;
@@ -2984,6 +3007,9 @@ class AcademicCalendarTest extends TestCase
                 $class = $node->getAttribute('class');
                 if (in_array($class, ['calendar-wrap', 'special-dates', 'summary', 'signature-space', 'signature-line', 'signature-date', 'document-footer'], true)) {
                     $boxes[$class] = $frame->get_border_box();
+                }
+                if ($node->tagName === 'td' && $class === 'period-color-2' && Str::squish($node->textContent) === 'S*') {
+                    $captions['school-saturday'][] = $canvas->get_page_number();
                 }
                 if (in_array($class, ['calendar-subtitle', 'panel-title'], true)) {
                     $captions[$class][] = Str::lower(Str::squish($node->textContent));
@@ -3000,7 +3026,8 @@ class AcademicCalendarTest extends TestCase
 
         $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $pdf), json_encode($boxes));
         $this->assertArrayNotHasKey('calendar-subtitle', $captions);
-        $this->assertContains('períodos · 1 dia letivo', $captions['panel-title']);
+        $this->assertContains('períodos · 2 dias letivos', $captions['panel-title']);
+        $this->assertSame([1], $captions['school-saturday']);
         $this->assertGreaterThanOrEqual(28, $boxes['signature-space']['h']);
         $this->assertGreaterThanOrEqual($boxes['signature-date']['y'] + $boxes['signature-date']['h'], $boxes['signature-space']['y']);
         $this->assertGreaterThanOrEqual($boxes['signature-space']['y'] + $boxes['signature-space']['h'], $boxes['signature-line']['y']);
