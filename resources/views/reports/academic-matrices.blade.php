@@ -49,6 +49,7 @@
         .matrix-table .subtotal-row th { text-align: left; }
         .total-row td { font-weight: 600; background: #eee5df; text-transform: uppercase; }
         .annual-cell { white-space: nowrap; }
+        .matrix-table th.annual-heading { white-space: nowrap; padding-right: 1px; padding-left: 1px; }
         .matrix-legend { margin: 5px 0; }
         .signature-block { page-break-inside: avoid; width: 38%; margin-left: auto; margin-top: 14px; text-align: center; font-size: 11px; }
         .signature-space { height: 62pt; }
@@ -59,6 +60,7 @@
 <body>
 @php
     $authorization = app(\App\Support\TechnicalProgramAuthorization::class);
+    $schoolDayLabel = trans_choice(':count dia letivo|:count dias letivos', $schoolDayCount);
 @endphp
     @forelse ($matrixGroups as $matrixGroup)
         <section class="matrix-page">
@@ -82,6 +84,7 @@
                 @if ($lessonDurations->count() === 1)
                     · Hora-aula de {{ $lessonDurations->keys()->first() }} minutos
                 @endif
+                · {{ $schoolDayLabel }}
             </div>
             @if ($lessonDurations->count() > 1)
                 <div class="matrix-subtitle">
@@ -109,7 +112,7 @@
                     <tr>
                         @foreach ($matrixGroup['courses'] as $course)
                             <th scope="col" @if($wide) style="width: 4%" @endif>CHS</th>
-                            <th scope="col" @if($wide) style="width: 7.5%" @endif>CHA (h)</th>
+                            <th scope="col" class="annual-heading" @if($wide) style="width: 7.5%" @endif>CHA&nbsp;(h)</th>
                         @endforeach
                     </tr>
                 </thead>
@@ -178,14 +181,14 @@
                 @php($offer = $itinerary['offer'])
                 <h3>{{ $itinerary['course']->name }} — Itinerário: {{ $offer->technicalProgram?->name ?? $offer->name }}</h3>
                 <div class="matrix-subtitle">
-                    Ano letivo {{ $academicYear->referenceYearsLabel() }} · Hora-aula de {{ $offer->class_hour_minutes }} minutos
+                    Ano letivo {{ $academicYear->referenceYearsLabel() }} · Hora-aula de {{ $offer->class_hour_minutes }} minutos · {{ $schoolDayLabel }}
                 </div>
                 @if($reference = $offer->technicalProgram?->authorizationReference())
                     <p class="area-authorization">{{ $reference }}</p>
                 @endif
                 <table class="matrix-table">
                     <thead>
-                        <tr><th style="width: 45%">Componente</th><th style="width: 25%">Módulo / período</th><th>CHS</th><th>CHA (h)</th></tr>
+                        <tr><th style="width: 45%">Componente</th><th style="width: 25%">Módulo / período</th><th>CHS</th><th class="annual-heading">CHA&nbsp;(h)</th></tr>
                     </thead>
                     <tbody>
                         @foreach($itinerary['components'] as $component)

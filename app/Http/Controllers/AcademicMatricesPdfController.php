@@ -41,6 +41,7 @@ class AcademicMatricesPdfController extends Controller
 
         $pdf = Pdf::loadView('reports.academic-matrices', [
             'academicYear' => $academicYear,
+            'schoolDayCount' => $academicYear->schoolDayCount(),
             'matrixGroups' => $this->matrixGroups($courses, $academicYear->school_id),
             'issuedDocument' => $issuedDocument,
             'verificationUrl' => route('documents.verify', $issuedDocument->verification_code),
