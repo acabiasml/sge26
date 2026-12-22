@@ -24,6 +24,8 @@ class CalendarDay extends Model
 
     public const TYPE_CLASS_COUNCIL = 'conselho_classe';
 
+    public const TYPE_PARENT_MEETING = 'reuniao_pais';
+
     public const TYPE_MEMORY = 'memoria';
 
     public const TYPE_OTHER = 'outro';
@@ -36,6 +38,7 @@ class CalendarDay extends Model
         self::TYPE_WEEKEND => 'Fim de semana',
         self::TYPE_TRAINING => 'Estudos pedagógicos',
         self::TYPE_CLASS_COUNCIL => 'Conselho de classe',
+        self::TYPE_PARENT_MEETING => 'Reunião de pais e mestres',
         self::TYPE_MEMORY => 'Memória',
         self::TYPE_OTHER => 'Outro',
     ];
@@ -48,6 +51,7 @@ class CalendarDay extends Model
         self::TYPE_WEEKEND => '',
         self::TYPE_TRAINING => 'EP',
         self::TYPE_CLASS_COUNCIL => 'CC',
+        self::TYPE_PARENT_MEETING => 'RPM',
         self::TYPE_MEMORY => 'M',
         self::TYPE_OTHER => 'O',
     ];
@@ -124,6 +128,7 @@ class CalendarDay extends Model
             'RE' => 'Recesso escolar',
             'EP' => 'Estudos pedagógicos',
             'CC' => 'Conselho de classe',
+            'RPM' => 'Reunião de pais e mestres',
             'IP' => 'Início de período avaliativo',
             'TP' => 'Término de período avaliativo',
             'M' => 'Memória institucional',

@@ -20,6 +20,8 @@ class AcademicCalendarSummary
             'recesses' => ['label' => __('Recessos'), 'items' => []],
             'memories' => ['label' => __('Memória institucional'), 'items' => []],
             'vacations' => ['label' => __('Férias'), 'items' => []],
+            'councils' => ['label' => __('Conselhos de classe'), 'items' => []],
+            'parent_meetings' => ['label' => __('Reuniões de pais e mestres'), 'items' => []],
             'events' => ['label' => __('Outras datas'), 'items' => []],
         ];
 
@@ -78,7 +80,9 @@ class AcademicCalendarSummary
             CalendarDay::TYPE_RECESS => 'recesses',
             CalendarDay::TYPE_MEMORY => 'memories',
             CalendarDay::TYPE_FINAL_VACATION => 'vacations',
-            CalendarDay::TYPE_TRAINING, CalendarDay::TYPE_CLASS_COUNCIL, CalendarDay::TYPE_OTHER => 'events',
+            CalendarDay::TYPE_CLASS_COUNCIL => 'councils',
+            CalendarDay::TYPE_PARENT_MEETING => 'parent_meetings',
+            CalendarDay::TYPE_TRAINING, CalendarDay::TYPE_OTHER => 'events',
             default => null,
         };
     }

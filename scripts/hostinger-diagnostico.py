@@ -334,6 +334,7 @@ with tempfile.TemporaryDirectory() as directory:
         commands.append(('Corrigir resultados conferidos pela média final arredondada', 'php artisan migrate --path=database/migrations/2026_12_08_000002_correct_verified_rounded_final_results.php --force --no-ansi'))
         commands.append(('Preparar arquivo de comprovantes de homologação', 'php artisan migrate --path=database/migrations/2026_12_15_000001_create_academic_year_approval_documents_table.php --force --no-ansi'))
         commands.append(('Proteger as datas editadas do calendário', 'php artisan migrate --path=database/migrations/2026_12_22_000001_protect_manually_configured_calendar_days.php --force --no-ansi'))
+        commands.append(('Classificar reuniões de pais no calendário de 2027 do Lar', 'php artisan migrate --path=database/migrations/2026_12_22_000002_classify_parent_meetings_in_lar_2027_calendar.php --force --no-ansi'))
         commands.append(('Preparar o acervo da Secretaria Escolar', 'php artisan migrate --path=database/migrations/2026_12_15_000002_create_school_archive.php --force --no-ansi'))
         commands.append(('Conferir exportação cifrada do acervo',
                          'php -r \'exit(class_exists("ZipArchive") && ZipArchive::isEncryptionMethodSupported(ZipArchive::EM_AES_256) ? 0 : 1);\''))
@@ -354,7 +355,7 @@ with tempfile.TemporaryDirectory() as directory:
                          'php artisan migrate --path=database/migrations/2026_12_16_000001_add_religious_education_option.php --force --no-ansi'))
         commands.append(('Migrations', 'php artisan migrate:status --no-ansi'))
         if os.environ.get('VERIFY_LICEU_2027_PDFS') == 'true':
-            commands.append(('PDFs do Liceu de 2027', 'php scripts/verify-liceu-2027-pdfs.php'))
+            commands.append(('PDFs escolares de 2027 do Liceu e do Lar', 'php scripts/verify-liceu-2027-pdfs.php'))
         expected_commit = os.environ['EXPECTED_COMMIT']
         deadline = time.monotonic() + 180
         while True:

@@ -25,20 +25,23 @@ class AcademicCalendarPdfController extends Controller
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
 
         $academicYear->load(['school', 'days', 'periods']);
-        $issuedDocument = $this->issuedDocument($request, $academicYear);
+        $calendar = $this->calendar($academicYear);
+        $issuedDocument = $this->issuedDocument($request, $academicYear, $calendar['schoolDays'], $calendar['schoolWeeks']);
         $signatureDate = $academicYear->approved_at ?? now();
 
         $pdf = $this->renderCalendar([
             'academicYear' => $academicYear,
             'issuedDocument' => $issuedDocument,
             'verificationUrl' => route('documents.verify', $issuedDocument->verification_code),
-            'calendar' => $this->calendar($academicYear),
+            'calendar' => $calendar['months'],
             'legend' => CalendarDay::printLegend(),
             'letterhead' => PdfLetterhead::forCourses($academicYear->school, $academicYear->courses, $academicYear->reference_year),
             'signatureDate' => $signatureDate,
             'directorName' => $this->directorName($academicYear, $signatureDate),
             'calendarYearLabel' => $this->calendarYearLabel($academicYear),
-            'periodSummary' => $this->periodSummary($academicYear),
+            'periodSummary' => $calendar['periods'],
+            'schoolDays' => $calendar['schoolDays'],
+            'schoolWeeks' => $calendar['schoolWeeks'],
             'specialDates' => $this->specialDates($academicYear),
         ]);
 
@@ -49,7 +52,7 @@ class AcademicCalendarPdfController extends Controller
     {
         $html = view('reports.academic-calendar', $data)->render();
         // Ajusta as medidas em pixels. O espaço da assinatura é definido em milímetros.
-        foreach ([96, 104, 112] as $dpi) {
+        foreach ([96, 104, 112, 120] as $dpi) {
             $pdf = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->setOption(['dpi' => $dpi, 'fontHeightRatio' => 1.0]);
             $pdf->render();
             if ($pdf->getDomPDF()->getCanvas()->get_page_count() === 1) {
@@ -60,17 +63,18 @@ class AcademicCalendarPdfController extends Controller
         return $pdf;
     }
 
-    /**
-     * @return array<int, array{name: string, days: array<int, array{code: string, class: string, title: ?string}>}>
-     */
     private function calendar(AcademicYear $academicYear): array
     {
         $days = $academicYear->days->keyBy(fn (CalendarDay $day): string => $day->date->toDateString());
         $periods = $academicYear->periods->sortBy('position')->values();
-        $periodColorIndexes = $periods->mapWithKeys(fn ($period, int $index): array => [$period->id => ($index % 8) + 1]);
+        $periodColors = $periods->mapWithKeys(fn ($period, int $index): array => [$period->id => 'period-color-'.(($index % 8) + 1)]);
         $periodStarts = $periods->keyBy(fn ($period): string => $period->starts_at->toDateString());
         $periodEnds = $periods->keyBy(fn ($period): string => $period->ends_at->toDateString());
         $months = [];
+        $periodTotals = [];
+        $periodWeeks = [];
+        $weeks = [];
+        $schoolDays = 0;
 
         foreach ($this->monthsInPeriod($academicYear) as $month) {
             $monthDays = [];
@@ -81,7 +85,6 @@ class AcademicCalendarPdfController extends Controller
                     $monthDays[$dayNumber] = [
                         'code' => '',
                         'class' => 'empty',
-                        'title' => null,
                     ];
 
                     continue;
@@ -90,31 +93,33 @@ class AcademicCalendarPdfController extends Controller
                 $date = $month->copy()->day($dayNumber);
                 $dateKey = $date->toDateString();
                 $calendarDay = $days->get($dateKey);
-                $period = $this->periodForDate($periods, $date, $calendarDay);
+                $isSchoolDay = $calendarDay?->counts_as_school_day
+                    && $date->betweenIncluded($academicYear->starts_at, $academicYear->ends_at);
+                $periodColor = null;
+                if ($isSchoolDay) {
+                    $period = $periods->first(fn ($period): bool => $date->betweenIncluded($period->starts_at, $period->ends_at));
+                    $periodId = $period?->id ?? 0;
+                    $periodTotals[$periodId] = ($periodTotals[$periodId] ?? 0) + 1;
+                    $week = $date->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
+                    $weeks[$week] = $periodWeeks[$periodId][$week] = true;
+                    $periodColor = $periodColors->get($periodId, 'school-day');
+                    $schoolDays++;
+                }
 
-                if ($periodStarts->has($dateKey)) {
-                    $markerPeriod = $periodStarts->get($dateKey);
+                $start = $periodStarts->get($dateKey);
+                $end = $periodEnds->get($dateKey);
+                if ($start || $end) {
                     $monthDays[$dayNumber] = [
-                        'code' => 'IP'.($date->isSaturday() && $calendarDay?->counts_as_school_day ? '*' : ''),
-                        'class' => $this->periodMarkerClass($markerPeriod, $periodColorIndexes->all(), 'period-start'),
-                        'title' => $markerPeriod?->name,
+                        'code' => ($start ? 'IP' : 'TP').($isSchoolDay ? '*' : ''),
+                        'class' => $periodColor ?? $periodColors->get(($start ?? $end)->id),
+                        'event_code' => in_array($calendarDay?->type, [CalendarDay::TYPE_CLASS_COUNCIL, CalendarDay::TYPE_PARENT_MEETING], true)
+                            ? CalendarDay::PRINT_CODES[$calendarDay->type] : null,
                     ];
 
                     continue;
                 }
 
-                if ($periodEnds->has($dateKey)) {
-                    $markerPeriod = $periodEnds->get($dateKey);
-                    $monthDays[$dayNumber] = [
-                        'code' => 'TP'.($date->isSaturday() && $calendarDay?->counts_as_school_day ? '*' : ''),
-                        'class' => $this->periodMarkerClass($markerPeriod, $periodColorIndexes->all(), 'period-end'),
-                        'title' => $markerPeriod?->name,
-                    ];
-
-                    continue;
-                }
-
-                $monthDays[$dayNumber] = $this->dayCell($calendarDay, $date, $period, $periodColorIndexes->all());
+                $monthDays[$dayNumber] = $this->dayCell($calendarDay, $date, $periodColor);
             }
 
             $months[] = [
@@ -123,68 +128,69 @@ class AcademicCalendarPdfController extends Controller
             ];
         }
 
-        return $months;
+        $dateFormat = $academicYear->starts_at->year === $academicYear->ends_at->year ? 'd/m' : 'd/m/y';
+        $periodSummary = $periods->map(fn ($period): array => [
+            'name' => $period->name,
+            'dates' => $period->starts_at->format($dateFormat).' a '.$period->ends_at->format($dateFormat),
+            'school_days' => $periodTotals[$period->id] ?? 0,
+            'school_weeks' => count($periodWeeks[$period->id] ?? []),
+            'color_class' => $periodColors->get($period->id),
+        ])->all();
+
+        if (isset($periodTotals[0])) {
+            $periodSummary[] = [
+                'name' => 'Fora dos períodos',
+                'dates' => '',
+                'school_days' => $periodTotals[0],
+                'school_weeks' => count($periodWeeks[0]),
+                'color_class' => 'school-day',
+            ];
+        }
+
+        return [
+            'months' => $months,
+            'periods' => $periodSummary,
+            'schoolDays' => $schoolDays,
+            'schoolWeeks' => count($weeks),
+        ];
     }
 
     /**
-     * @return array{code: string, class: string, title: ?string}
+     * @return array{code: string, class: string}
      */
-    private function dayCell(?CalendarDay $calendarDay, Carbon $date, $period = null, array $periodColorIndexes = []): array
+    private function dayCell(?CalendarDay $calendarDay, Carbon $date, ?string $periodColor): array
     {
         if ($calendarDay === null) {
             return [
                 'code' => $date->isSaturday() ? 'S' : ($date->isSunday() ? 'D' : ''),
                 'class' => $date->isWeekend() ? 'weekend' : 'empty',
-                'title' => null,
             ];
         }
 
-        if ($calendarDay->type === CalendarDay::TYPE_WEEKEND && ! $calendarDay->counts_as_school_day) {
+        if ($calendarDay->type === CalendarDay::TYPE_WEEKEND && $periodColor === null) {
             return [
                 'code' => $date->isSaturday() ? 'S' : ($date->isSunday() ? 'D' : 'O'),
-                'class' => 'weekend',
-                'title' => $calendarDay->title,
+                'class' => $date->isWeekend() ? 'weekend' : 'other',
             ];
         }
 
         return [
-            'code' => $calendarDay->printCode(),
-            'class' => $this->dayClass($calendarDay, $period, $periodColorIndexes),
-            'title' => $calendarDay->title,
+            'code' => $periodColor ? $calendarDay->printCode() : rtrim($calendarDay->printCode(), '*'),
+            'class' => $periodColor ?? $this->dayClass($calendarDay),
         ];
     }
 
-    private function dayClass(CalendarDay $calendarDay, $period = null, array $periodColorIndexes = []): string
+    private function dayClass(CalendarDay $calendarDay): string
     {
-        if ($calendarDay->counts_as_school_day && $period && isset($periodColorIndexes[$period->id])) {
-            return 'period-color-'.$periodColorIndexes[$period->id];
-        }
-
         return match ($calendarDay->type) {
-            CalendarDay::TYPE_SCHOOL_DAY, CalendarDay::TYPE_WEEKEND => $calendarDay->counts_as_school_day ? 'school-day' : 'other',
+            CalendarDay::TYPE_SCHOOL_DAY => $calendarDay->date->isSaturday() ? 'weekend' : 'empty',
             CalendarDay::TYPE_HOLIDAY => 'holiday',
             CalendarDay::TYPE_FINAL_VACATION, CalendarDay::TYPE_RECESS => 'recess',
-            CalendarDay::TYPE_TRAINING, CalendarDay::TYPE_CLASS_COUNCIL => 'training',
+            CalendarDay::TYPE_TRAINING => 'training',
+            CalendarDay::TYPE_CLASS_COUNCIL => 'council',
+            CalendarDay::TYPE_PARENT_MEETING => 'parent-meeting',
             default => 'other',
         };
-    }
-
-    private function periodMarkerClass($period, array $periodColorIndexes, string $fallbackClass): string
-    {
-        if ($period && isset($periodColorIndexes[$period->id])) {
-            return $fallbackClass.' period-color-'.$periodColorIndexes[$period->id];
-        }
-
-        return $fallbackClass;
-    }
-
-    private function periodForDate($periods, Carbon $date, ?CalendarDay $calendarDay)
-    {
-        if (! $calendarDay?->counts_as_school_day) {
-            return null;
-        }
-
-        return $periods->first(fn ($period): bool => $date->betweenIncluded($period->starts_at, $period->ends_at));
     }
 
     /**
@@ -225,45 +231,22 @@ class AcademicCalendarPdfController extends Controller
         return $academicYear->starts_at->year.'/'.$academicYear->ends_at->year;
     }
 
-    /**
-     * @return array<int, array{name: string, starts_at: string, ends_at: string, school_days: int}>
-     */
-    private function periodSummary(AcademicYear $academicYear): array
-    {
-        return $academicYear->periods
-            ->sortBy('position')
-            ->map(function ($period, int $index) use ($academicYear): array {
-                $schoolDays = $academicYear->days
-                    ->where('counts_as_school_day', true)
-                    ->filter(fn (CalendarDay $day): bool => $day->date->betweenIncluded($period->starts_at, $period->ends_at))
-                    ->count();
-
-                return [
-                    'name' => $period->name,
-                    'starts_at' => $period->starts_at?->format('d/m/Y') ?? '-',
-                    'ends_at' => $period->ends_at?->format('d/m/Y') ?? '-',
-                    'school_days' => $schoolDays,
-                    'color_class' => 'period-color-'.(($index % 8) + 1),
-                ];
-            })
-            ->values()
-            ->all();
-    }
-
-    /**
-     * @return array<int, array{date: string, description: string}>
-     */
     private function specialDates(AcademicYear $academicYear): array
     {
-        return collect(AcademicCalendarSummary::forYear($academicYear)['groups'])->except('periods')
-            ->flatMap(fn (array $group): array => $group['items'])
-            ->sortBy('start')
+        $groups = collect(AcademicCalendarSummary::forYear($academicYear)['groups']);
+        $groups = collect([
+            'Datas especiais do calendário' => $groups->except(['periods', 'councils', 'parent_meetings'])->pluck('items')->collapse(),
+            'Conselhos de classe' => $groups['councils']['items'],
+            'Reuniões de pais e mestres' => $groups['parent_meetings']['items'],
+        ]);
+
+        return $groups->map(fn ($items): array => collect($items)->sortBy('start')
             ->map(fn (array $item): array => [
                 'date' => $this->dateRangeLabel($item['start'], $item['end']),
                 'description' => $item['title'],
             ])
             ->values()
-            ->all();
+            ->all())->all();
     }
 
     private function dateRangeLabel(?Carbon $startsAt, ?Carbon $endsAt): string
@@ -286,7 +269,7 @@ class AcademicCalendarPdfController extends Controller
         return $person?->social_name ?: $person?->full_name;
     }
 
-    private function issuedDocument(Request $request, AcademicYear $academicYear): IssuedDocument
+    private function issuedDocument(Request $request, AcademicYear $academicYear, int $schoolDays, int $schoolWeeks): IssuedDocument
     {
         return IssuedDocument::query()->create([
             'uuid' => (string) Str::uuid(),
@@ -299,7 +282,8 @@ class AcademicCalendarPdfController extends Controller
                 'title' => 'Calendário escolar '.$this->calendarYearLabel($academicYear),
                 'academic_year_id' => $academicYear->id,
                 'school_id' => $academicYear->school_id,
-                'school_days' => $academicYear->schoolDayCount(),
+                'school_days' => $schoolDays,
+                'school_weeks' => $schoolWeeks,
             ],
             'issued_at' => now(),
         ]);

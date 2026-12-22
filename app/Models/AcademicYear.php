@@ -102,7 +102,11 @@ class AcademicYear extends Model
 
     public function schoolDayCount(): int
     {
-        return $this->days()->where('counts_as_school_day', true)->count();
+        return $this->days()
+            ->where('counts_as_school_day', true)
+            ->whereDate('date', '>=', $this->starts_at->toDateString())
+            ->whereDate('date', '<=', $this->ends_at->toDateString())
+            ->count();
     }
 
     public function minimumAttendanceForCourses(iterable $courses): int

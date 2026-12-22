@@ -9,6 +9,7 @@ use App\Models\AcademicCourse;
 use App\Models\AcademicPeriodDiaryConsolidation;
 use App\Models\AcademicYear;
 use App\Models\Announcement;
+use App\Models\AuditLog;
 use App\Models\CalendarDay;
 use App\Models\CurriculumComponent;
 use App\Models\DiaryAssessment;
@@ -923,7 +924,7 @@ class AcademicCalendarTest extends TestCase
     public function test_calendar_pdf_data_uses_period_markers_and_description_special_dates(): void
     {
         $year = $this->academicYear([
-            'starts_at' => '2026-01-01',
+            'starts_at' => '2026-01-02',
             'ends_at' => '2026-01-31',
         ]);
 
@@ -942,8 +943,15 @@ class AcademicCalendarTest extends TestCase
 
         $year->days()->create([
             'date' => '2026-01-23',
-            'type' => CalendarDay::TYPE_SCHOOL_DAY,
+            'type' => CalendarDay::TYPE_PARENT_MEETING,
             'counts_as_school_day' => true,
+        ]);
+
+        $year->periods()->create([
+            'name' => 'II Bimestre',
+            'starts_at' => '2026-01-20',
+            'ends_at' => '2026-01-27',
+            'position' => 2,
         ]);
 
         $year->days()->create([
@@ -955,11 +963,13 @@ class AcademicCalendarTest extends TestCase
 
         $expectedCodes = [];
         foreach ([
+            1 => [CalendarDay::TYPE_SCHOOL_DAY, true, ''],
             3 => [CalendarDay::TYPE_SCHOOL_DAY, false, 'S'],
             10 => [CalendarDay::TYPE_SCHOOL_DAY, true, 'S*'],
             12 => [CalendarDay::TYPE_SCHOOL_DAY, true, '*'],
             17 => [CalendarDay::TYPE_WEEKEND, true, 'S*'],
             24 => [CalendarDay::TYPE_WEEKEND, false, 'S'],
+            26 => [CalendarDay::TYPE_PARENT_MEETING, false, 'RPM'],
             31 => [CalendarDay::TYPE_CLASS_COUNCIL, true, 'CC*'],
         ] as $day => [$type, $schoolDay, $code]) {
             $year->days()->create([
@@ -982,16 +992,73 @@ class AcademicCalendarTest extends TestCase
         $grid = AcademicCalendarGrid::forAcademicYear($year)->first();
         $gridEntries = $grid['weeks']->flatten(1)->keyBy(fn (array $entry): string => $entry['date']->toDateString());
 
-        $this->assertSame('IP', $calendar[0]['days'][5]['code']);
-        $this->assertSame('TP', $calendar[0]['days'][23]['code']);
-        $this->assertSame('IP', $gridEntries->get('2026-01-05')['code']);
-        $this->assertSame('TP', $gridEntries->get('2026-01-23')['code']);
+        $cells = $calendar['months'][0]['days'];
+        $this->assertSame('IP*', $cells[5]['code']);
+        $this->assertSame('TP*', $cells[23]['code']);
+        $this->assertSame('RPM', $cells[23]['event_code']);
+        $this->assertSame('IP*', $gridEntries->get('2026-01-05')['code']);
+        $this->assertSame('TP*', $gridEntries->get('2026-01-23')['code']);
         foreach ($expectedCodes as $day => $code) {
-            $this->assertSame($code, $calendar[0]['days'][$day]['code']);
-            $this->assertSame($code, $gridEntries->get(sprintf('2026-01-%02d', $day))['code']);
+            $this->assertSame($code, $cells[$day]['code']);
+            $entry = $gridEntries->get(sprintf('2026-01-%02d', $day));
+            if ($entry['in_academic_year']) {
+                $this->assertSame($code, $entry['code']);
+            }
         }
-        $this->assertSame('period-color-1', $calendar[0]['days'][10]['class']);
-        $this->assertContains('Feriado municipal', array_column($specialDates, 'description'));
+        $this->assertSame('period-color-1', $cells[10]['class']);
+        $this->assertSame(6, $calendar['schoolDays']);
+        $this->assertSame(6, $year->schoolDayCount());
+        $this->assertSame(4, $calendar['schoolWeeks']);
+        $this->assertSame([5, 0, 1], array_column($calendar['periods'], 'school_days'));
+        $this->assertSame(6, collect($cells)->filter(fn (array $cell): bool => str_ends_with($cell['code'], '*'))->count());
+        $this->assertContains('Feriado municipal', array_column($specialDates['Datas especiais do calendário'], 'description'));
+        $this->assertSame(['31/01'], array_column($specialDates['Conselhos de classe'], 'date'));
+        $this->assertSame(['23/01', '26/01'], array_column($specialDates['Reuniões de pais e mestres'], 'date'));
+    }
+
+    public function test_classifies_only_existing_parent_meetings_marked_other_in_lar_2027_calendar(): void
+    {
+        $year = $this->academicYear(['reference_year' => 2027, 'starts_at' => '2027-01-01', 'ends_at' => '2027-12-31']);
+        $year->school()->update(['name' => 'Lar São Domingos Sávio']);
+        $otherYear = $this->academicYear(['school_id' => $year->school_id]);
+        $otherSchool = $this->academicYear(['reference_year' => 2027, 'starts_at' => '2027-01-01', 'ends_at' => '2027-12-31']);
+        $meeting = $year->days()->create([
+            'date' => '2027-04-09',
+            'type' => CalendarDay::TYPE_OTHER,
+            'title' => 'Atividade da escola',
+            'description' => 'Reunião bimestral com os pais',
+            'counts_as_school_day' => true,
+        ]);
+
+        $untouched = collect([
+            [$year, '2027-04-10', 'Reunião da equipe pedagógica', CalendarDay::TYPE_OTHER],
+            [$year, '2027-04-11', 'Reunião de pais e mestres cancelada', CalendarDay::TYPE_OTHER],
+            [$year, '2027-04-12', 'Reunião de pais e mestres', CalendarDay::TYPE_TRAINING],
+            [$otherYear, '2026-04-09', 'Reunião com os pais', CalendarDay::TYPE_OTHER],
+            [$otherSchool, '2027-04-09', 'Reunião com os pais', CalendarDay::TYPE_OTHER],
+        ])->map(fn (array $record): CalendarDay => $record[0]->days()->create([
+            'date' => $record[1],
+            'title' => $record[2],
+            'type' => $record[3],
+            'counts_as_school_day' => false,
+        ]));
+
+        $migration = require database_path('migrations/2026_12_22_000002_classify_parent_meetings_in_lar_2027_calendar.php');
+        $migration->up();
+        $migration->up();
+
+        $updated = $meeting->fresh();
+        $this->assertSame(CalendarDay::TYPE_PARENT_MEETING, $updated->type);
+        $this->assertSame($meeting->title, $updated->title);
+        $this->assertSame($meeting->description, $updated->description);
+        $this->assertTrue($updated->counts_as_school_day);
+        $this->assertTrue($meeting->date->isSameDay($updated->date));
+        $audit = AuditLog::query()->whereMorphedTo('auditable', $meeting)->where('action', 'updated')->sole();
+        $this->assertSame(['type' => CalendarDay::TYPE_OTHER], $audit->old_values);
+        $this->assertSame(['type' => CalendarDay::TYPE_PARENT_MEETING], $audit->new_values);
+        foreach ($untouched as $day) {
+            $this->assertSame($day->type, $day->fresh()->type);
+        }
     }
 
     public function test_administrator_can_create_course_component_and_class_inside_academic_year(): void
@@ -3011,6 +3078,10 @@ class AcademicCalendarTest extends TestCase
                 if ($node->tagName === 'td' && $class === 'period-color-2' && Str::squish($node->textContent) === 'S*') {
                     $captions['school-saturday'][] = $canvas->get_page_number();
                 }
+                if ($node->tagName === 'td' && $node->parentNode?->parentNode?->parentNode?->getAttribute('class') === 'calendar'
+                    && str_contains($node->textContent, '*')) {
+                    $captions['school-day-marks'][] = $canvas->get_page_number();
+                }
                 if (in_array($class, ['calendar-subtitle', 'panel-title'], true)) {
                     $captions[$class][] = Str::lower(Str::squish($node->textContent));
                 }
@@ -3026,8 +3097,11 @@ class AcademicCalendarTest extends TestCase
 
         $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $pdf), json_encode($boxes));
         $this->assertArrayNotHasKey('calendar-subtitle', $captions);
-        $this->assertContains('períodos · 2 dias letivos', $captions['panel-title']);
+        $this->assertContains('períodos · 2 dias letivos · 1 semana letiva', $captions['panel-title']);
+        $this->assertContains('conselhos de classe', $captions['panel-title']);
+        $this->assertContains('reuniões de pais e mestres', $captions['panel-title']);
         $this->assertSame([1], $captions['school-saturday']);
+        $this->assertSame([1, 1], $captions['school-day-marks']);
         $this->assertGreaterThanOrEqual(28, $boxes['signature-space']['h']);
         $this->assertGreaterThanOrEqual($boxes['signature-date']['y'] + $boxes['signature-date']['h'], $boxes['signature-space']['y']);
         $this->assertGreaterThanOrEqual($boxes['signature-space']['y'] + $boxes['signature-space']['h'], $boxes['signature-line']['y']);
@@ -3054,7 +3128,11 @@ class AcademicCalendarTest extends TestCase
         foreach (range(0, 59) as $index) {
             $year->days()->create([
                 'date' => Carbon::parse('2027-01-03')->addDays($index * 6),
-                'type' => CalendarDay::TYPE_OTHER,
+                'type' => match ($index) {
+                    0 => CalendarDay::TYPE_CLASS_COUNCIL,
+                    1 => CalendarDay::TYPE_PARENT_MEETING,
+                    default => CalendarDay::TYPE_OTHER,
+                },
                 'title' => sprintf('Evento especial %02d · Atividades escolares e programação da comunidade', $index + 1),
                 'counts_as_school_day' => false,
             ]);
@@ -3090,10 +3168,12 @@ class AcademicCalendarTest extends TestCase
         });
 
         $response = $this->actingAs($admin)->get(route('academic-years.calendar-pdf', $year))->assertOk();
-        $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $response->getContent()));
+        $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $response->getContent()), json_encode([$footerTops, $signatureBoxes, array_slice($entries, -3)]));
         $this->assertCount(61, $entries);
-        $this->assertStringContainsString('Evento especial 60', $entries[59]['title']);
-        $this->assertSame('25/12 Feriado', $entries[60]['title']);
+        $this->assertStringContainsString('Evento especial 60', $entries[57]['title']);
+        $this->assertSame('25/12 Feriado', $entries[58]['title']);
+        $this->assertStringContainsString('Evento especial 01', $entries[59]['title']);
+        $this->assertStringContainsString('Evento especial 02', $entries[60]['title']);
         $this->assertGreaterThanOrEqual(28, $signatureBoxes['signature-space']['h']);
         $this->assertGreaterThanOrEqual($signatureBoxes['signature-date']['y'] + $signatureBoxes['signature-date']['h'], $signatureBoxes['signature-space']['y']);
         $this->assertLessThan($footerTops[1], $signatureBoxes['signature-line']['y'] + $signatureBoxes['signature-line']['h']);

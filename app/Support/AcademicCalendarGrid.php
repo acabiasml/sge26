@@ -138,7 +138,7 @@ class AcademicCalendarGrid
     private static function codeForDate(Carbon $date, ?CalendarDay $day, ?array $periodMarker = null): string
     {
         if ($periodMarker) {
-            return $periodMarker['code'].($date->isSaturday() && $day?->counts_as_school_day ? '*' : '');
+            return $periodMarker['code'].($day?->counts_as_school_day ? '*' : '');
         }
 
         if ($day) {

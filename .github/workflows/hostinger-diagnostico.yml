@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       verify_liceu_2027_pdfs:
-        description: Conferir os PDFs do calendário e das matrizes de 2027 do Liceu
+        description: Conferir os calendários de 2027 do Liceu e do Lar e as matrizes do Liceu
         type: boolean
         default: false
       link_liceu_third_year_itineraries:

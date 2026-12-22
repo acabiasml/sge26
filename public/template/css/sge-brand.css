@@ -41,6 +41,7 @@
     --sge-chart-conselho-classe: #b1434b;
     --sge-chart-ferias-finais: #b34c87;
     --sge-chart-formacao: #1d8490;
+    --sge-chart-reuniao-pais: var(--sge-green);
     --sge-chart-outro: #69737d;
     --sge-font-sans: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif;
     --sge-font-heading: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif;
@@ -1102,6 +1103,10 @@ button.sge-calendar-day:focus {
 .sge-calendar-day-formacao,
 .sge-calendar-day-conselho_classe {
     background: color-mix(in srgb, var(--sge-blue) 18%, transparent);
+}
+
+.sge-calendar-day-reuniao_pais {
+    background: color-mix(in srgb, var(--sge-green) 20%, transparent);
 }
 
 .sge-calendar-day-memoria,

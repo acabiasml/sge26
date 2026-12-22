@@ -3,6 +3,7 @@
 use App\Http\Controllers\AcademicCalendarPdfController;
 use App\Http\Controllers\AcademicMatricesPdfController;
 use App\Models\AcademicYear;
+use App\Models\CalendarDay;
 use App\Models\PersonSchoolRole;
 use App\Models\User;
 use App\Support\AcademicCalendarSummary;
@@ -25,6 +26,15 @@ if ($years->isEmpty() || $years->sum(fn (AcademicYear $year) => $year->courses->
     throw new RuntimeException('O Liceu deve ter ano letivo e matrizes cadastradas em 2027.');
 }
 
+$larYears = AcademicYear::query()
+    ->where('reference_year', 2027)
+    ->whereHas('school', fn ($schools) => $schools->where('name', 'Lar São Domingos Sávio'))
+    ->get();
+
+if ($larYears->isEmpty()) {
+    throw new RuntimeException('O Lar São Domingos Sávio deve ter o calendário cadastrado em 2027.');
+}
+
 $administrators = User::query()->whereHas('person.schoolRoles', fn ($roles) => $roles
     ->where('role', PersonSchoolRole::ROLE_ADMINISTRATOR))->get();
 
@@ -44,19 +54,25 @@ $rowHeights = [];
 $signatureBoxes = [];
 $calendarDates = [];
 $calendarPeriodsLabel = null;
+$schoolDayMarks = 0;
 $verifyingCalendar = false;
-$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$verifyingCalendar) {
-    $pdf->getDomPDF()->setCallbacks([['event' => 'begin_page_render', 'f' => function ($frame, $canvas) use (&$calendarDates, &$calendarPeriodsLabel, &$signatureBoxes, &$verifyingCalendar): void {
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$schoolDayMarks, &$verifyingCalendar) {
+    $pdf->getDomPDF()->setCallbacks([['event' => 'begin_page_render', 'f' => function ($frame, $canvas) use (&$calendarDates, &$calendarPeriodsLabel, &$signatureBoxes, &$schoolDayMarks, &$verifyingCalendar): void {
         if ($verifyingCalendar && $canvas->get_page_number() === 1) {
             $calendarDates = $signatureBoxes = [];
             $calendarPeriodsLabel = null;
+            $schoolDayMarks = 0;
         }
-    }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel): void {
+    }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$schoolDayMarks): void {
         $node = $frame->get_node();
         if (! $node instanceof DOMElement) {
             return;
         }
         $class = $node->getAttribute('class');
+        if ($node->tagName === 'td' && $node->parentNode?->parentNode?->parentNode?->getAttribute('class') === 'calendar'
+            && str_contains($node->textContent, '*')) {
+            $schoolDayMarks++;
+        }
         if ($class === 'special-date-label') {
             $box = $frame->get_border_box();
             $calendarDates[] = ['page' => $canvas->get_page_number(), 'bottom' => $box['y'] + $box['h']];
@@ -112,7 +128,7 @@ $app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matr
 
 DB::beginTransaction();
 try {
-    foreach ($years as $year) {
+    foreach ($years->concat($larYears) as $year) {
         $administrator = $administrators->first(fn (User $user) => $user->canManageSchool($year->school_id))
             ?? throw new RuntimeException('Não há administrador habilitado para verificar os PDFs.');
         $request = Request::create('/');
@@ -130,6 +146,38 @@ try {
         $calendarSignatureSpace = $calendarDate && $calendarLine
             ? round($calendarLine['y'] - $calendarDate['y'] - $calendarDate['h'], 1) : null;
         $expectedDates = collect(AcademicCalendarSummary::forYear($year)['groups'])->except('periods')->sum(fn (array $group): int => count($group['items']));
+        $calendarReport = [
+            'escola' => $year->school->name,
+            'ano_letivo' => $year->id,
+            'paginas_calendario' => $calendarPages,
+            'datas_especiais_cadastradas' => $expectedDates,
+            'datas_especiais_impressas' => count($calendarDates),
+            'espaco_para_assinar_calendario_pt' => $calendarSignatureSpace,
+            'periodos_e_total_de_dias_letivos' => $calendarPeriodsLabel,
+            'dias_letivos_marcados_na_grade' => $schoolDayMarks,
+            'reunioes_de_pais' => $year->days->where('type', CalendarDay::TYPE_PARENT_MEETING)->pluck('date')->map->format('d/m/Y')->values(),
+        ];
+        echo json_encode($calendarReport, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE).PHP_EOL;
+
+        if ($schoolDayMarks !== $year->schoolDayCount()) {
+            throw new RuntimeException('A quantidade de asteriscos na grade precisa corresponder ao total de dias letivos.');
+        }
+        if ($calendarPages !== 1 || count($calendarDates) !== $expectedDates || collect($calendarDates)->contains(fn ($date) => $date['bottom'] >= ($calendarFooters[$date['page']]['y'] ?? 0))) {
+            throw new RuntimeException('O calendário precisa imprimir todas as datas especiais em uma página, acima do rodapé.');
+        }
+        if ($calendarSignatureSpace === null || $calendarSignatureSpace < 28
+            || $calendarLine['y'] + $calendarLine['h'] >= ($calendarFooters[1]['y'] ?? 0)) {
+            throw new RuntimeException('A assinatura do calendário precisa de espaço entre a data e a linha, acima do rodapé.');
+        }
+
+        if ($larYears->contains($year)) {
+            $reclassified = DB::table('audit_logs')->where('school_id', $year->school_id)
+                ->where('metadata->migration', 'classify_parent_meetings_in_lar_2027_calendar')->count();
+            echo 'Reuniões de pais reclassificadas no Lar: '.$reclassified.PHP_EOL;
+
+            continue;
+        }
+
         $administrationRows = [];
         $matrixTotals = [];
         $yearSubtitles = [];
@@ -148,11 +196,6 @@ try {
 
         echo json_encode([
             'ano_letivo' => $year->id,
-            'paginas_calendario' => $calendarPages,
-            'datas_especiais_cadastradas' => $expectedDates,
-            'datas_especiais_impressas' => count($calendarDates),
-            'espaco_para_assinar_calendario_pt' => $calendarSignatureSpace,
-            'periodos_e_total_de_dias_letivos' => $calendarPeriodsLabel,
             'matrizes' => $year->courses->count(),
             'paginas_matrizes' => $matricesPages,
             'linhas_administracao' => $administrationRows,
@@ -162,13 +205,6 @@ try {
             'espaco_das_assinaturas' => $signatureSpaces,
         ], JSON_THROW_ON_ERROR).PHP_EOL;
 
-        if ($calendarPages !== 1 || count($calendarDates) !== $expectedDates || collect($calendarDates)->contains(fn ($date) => $date['bottom'] >= ($calendarFooters[$date['page']]['y'] ?? 0))) {
-            throw new RuntimeException('O calendário precisa imprimir todas as datas especiais em uma página, acima do rodapé.');
-        }
-        if ($calendarSignatureSpace === null || $calendarSignatureSpace < 28
-            || $calendarLine['y'] + $calendarLine['h'] >= ($calendarFooters[1]['y'] ?? 0)) {
-            throw new RuntimeException('A assinatura do calendário precisa de espaço entre a data e a linha, acima do rodapé.');
-        }
     }
 } finally {
     // As vias de conferência não ficam registradas como documentos emitidos.
