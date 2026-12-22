@@ -49,7 +49,8 @@
         .special-dates th { padding: 2px 4px; text-align: left; background: #fffaf1; }
         .special-dates td { padding: .4px 3px; border-bottom: .4px solid #eadfd8; vertical-align: top; }
         .special-dates .date { font-weight: 600; color: #6B3D2E; }
-        .special-date-label { word-wrap: break-word; border-left: .4px solid #eadfd8; }
+        .special-dates td.special-date-label { word-wrap: break-word; border-left: .4px solid #eadfd8; }
+        .special-dates span.special-date-label { display: inline-block; color: #6B3D2E; font-weight: 600; white-space: nowrap; }
         .meta { width: 36%; padding-left: 6px; color: #534741; }
         .meta .period-name { width: 32%; }
         .meta .period-dates { width: 28%; }
@@ -58,7 +59,7 @@
         .meta table td, .meta table th { padding: 1px 2px; border-bottom: .4px solid #eadfd8; }
         .signature { text-align: center; }
         .signature-line { border-top: .7px solid #6B3D2E; margin: 0 14px; padding-top: 4px; font-weight: 600; }
-        .signature-space { height: 10mm; }
+        .signature-space { height: 16mm; }
         .signature-date { margin-bottom: 4px; }
         .signature .role { display: block; font-weight: 400; margin-top: 2px; }
     </style>
@@ -66,7 +67,10 @@
 <body>
     @php
         $school = $academicYear->school;
-        $dateColumns = 3;
+        $dateSections = [
+            'councils' => 'Conselhos de classe',
+            'parent_meetings' => 'Reuniões de pais e mestres',
+        ];
         $compactLegend = array_replace($legend, [
             'IP' => 'Início do período', 'TP' => 'Fim do período', 'M' => 'Memória', 'RE' => 'Recesso',
             '' => 'Sem marcação',
@@ -112,28 +116,33 @@
     </div>
 
     <table class="special-dates">
-        @foreach ($specialDates as $heading => $dates)
-            <tbody>
-                @if ($dates)
-                    <tr><th colspan="{{ $dateColumns }}" class="panel-title">{{ $heading }}</th></tr>
-                @else
-                    <tr>
-                        <th class="panel-title">{{ $heading }}</th>
-                        <td colspan="{{ $dateColumns - 1 }}">Nenhuma data cadastrada.</td>
-                    </tr>
-                @endif
-                @foreach (array_chunk($dates, $dateColumns) as $dateRow)
-                    <tr>
-                        @foreach ($dateRow as $specialDate)
-                            <td class="special-date-label"><strong class="date">{{ $specialDate['date'] }}</strong> {{ $specialDate['description'] }}</td>
-                        @endforeach
-                        @if (count($dateRow) < $dateColumns)
-                            <td colspan="{{ $dateColumns - count($dateRow) }}"></td>
-                        @endif
-                    </tr>
-                @endforeach
-            </tbody>
-        @endforeach
+        <tbody>
+            <tr><th colspan="{{ $dateColumns }}" class="panel-title">Datas especiais do calendário</th></tr>
+            @forelse (array_chunk($specialDates['general'], $dateColumns) as $dateRow)
+                <tr>
+                    @foreach ($dateRow as $specialDate)
+                        <td class="special-date-label"><strong class="date">{{ $specialDate['date'] }}</strong> {{ $specialDate['description'] }}</td>
+                    @endforeach
+                    @if (count($dateRow) < $dateColumns)
+                        <td colspan="{{ $dateColumns - count($dateRow) }}"></td>
+                    @endif
+                </tr>
+            @empty
+                <tr><td colspan="{{ $dateColumns }}">Nenhuma data cadastrada.</td></tr>
+            @endforelse
+            @foreach ($dateSections as $section => $heading)
+                <tr>
+                    <th class="panel-title" scope="row">{{ $heading }}</th>
+                    <td colspan="{{ $dateColumns - 1 }}">
+                        @forelse ($specialDates[$section] as $specialDate)
+                            <span class="special-date-label">{{ $specialDate['date'] }}</span>@unless ($loop->last) · @endunless
+                        @empty
+                            Nenhuma data cadastrada.
+                        @endforelse
+                    </td>
+                </tr>
+            @endforeach
+        </tbody>
     </table>
 
     <table class="summary">

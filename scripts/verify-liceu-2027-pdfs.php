@@ -54,16 +54,17 @@ $rowHeights = [];
 $signatureBoxes = [];
 $calendarDates = [];
 $calendarPeriodsLabel = null;
+$calendarDateColumns = null;
 $schoolDayMarks = 0;
 $verifyingCalendar = false;
-$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$schoolDayMarks, &$verifyingCalendar) {
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$calendarDateColumns, &$schoolDayMarks, &$verifyingCalendar) {
     $pdf->getDomPDF()->setCallbacks([['event' => 'begin_page_render', 'f' => function ($frame, $canvas) use (&$calendarDates, &$calendarPeriodsLabel, &$signatureBoxes, &$schoolDayMarks, &$verifyingCalendar): void {
         if ($verifyingCalendar && $canvas->get_page_number() === 1) {
             $calendarDates = $signatureBoxes = [];
             $calendarPeriodsLabel = null;
             $schoolDayMarks = 0;
         }
-    }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$schoolDayMarks): void {
+    }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$calendarDateColumns, &$schoolDayMarks): void {
         $node = $frame->get_node();
         if (! $node instanceof DOMElement) {
             return;
@@ -76,6 +77,9 @@ $app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matr
         if ($class === 'special-date-label') {
             $box = $frame->get_border_box();
             $calendarDates[] = ['page' => $canvas->get_page_number(), 'bottom' => $box['y'] + $box['h']];
+        }
+        if ($node->tagName === 'th' && Str::lower(Str::squish($node->textContent)) === 'datas especiais do calendário') {
+            $calendarDateColumns = (int) $node->getAttribute('colspan');
         }
         if ($class === 'panel-title' && str_starts_with(Str::lower($label = Str::squish($node->textContent)), 'períodos')) {
             $calendarPeriodsLabel = $label;
@@ -136,6 +140,7 @@ try {
 
         $calendarDates = [];
         $calendarPeriodsLabel = null;
+        $calendarDateColumns = null;
         $signatureBoxes = [];
         $verifyingCalendar = true;
         $calendarPages = $pageCount(app(AcademicCalendarPdfController::class)($request, $year)->getContent());
@@ -152,6 +157,7 @@ try {
             'paginas_calendario' => $calendarPages,
             'datas_especiais_cadastradas' => $expectedDates,
             'datas_especiais_impressas' => count($calendarDates),
+            'colunas_datas_especiais' => $calendarDateColumns,
             'espaco_para_assinar_calendario_pt' => $calendarSignatureSpace,
             'periodos_e_total_de_dias_letivos' => $calendarPeriodsLabel,
             'dias_letivos_marcados_na_grade' => $schoolDayMarks,
@@ -165,7 +171,7 @@ try {
         if ($calendarPages !== 1 || count($calendarDates) !== $expectedDates || collect($calendarDates)->contains(fn ($date) => $date['bottom'] >= ($calendarFooters[$date['page']]['y'] ?? 0))) {
             throw new RuntimeException('O calendário precisa imprimir todas as datas especiais em uma página, acima do rodapé.');
         }
-        if ($calendarSignatureSpace === null || $calendarSignatureSpace < 28
+        if ($calendarSignatureSpace === null || $calendarSignatureSpace < 45
             || $calendarLine['y'] + $calendarLine['h'] >= ($calendarFooters[1]['y'] ?? 0)) {
             throw new RuntimeException('A assinatura do calendário precisa de espaço entre a data e a linha, acima do rodapé.');
         }

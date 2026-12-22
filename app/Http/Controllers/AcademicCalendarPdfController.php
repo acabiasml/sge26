@@ -50,13 +50,15 @@ class AcademicCalendarPdfController extends Controller
 
     private function renderCalendar(array $data): DocumentPdf
     {
-        $html = view('reports.academic-calendar', $data)->render();
-        // Ajusta as medidas em pixels. O espaço da assinatura é definido em milímetros.
-        foreach ([96, 104, 112, 120] as $dpi) {
-            $pdf = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->setOption(['dpi' => $dpi, 'fontHeightRatio' => 1.0]);
-            $pdf->render();
-            if ($pdf->getDomPDF()->getCanvas()->get_page_count() === 1) {
-                break;
+        // Descrições compridas podem ocupar menos linhas distribuídas em três colunas.
+        foreach ([4, 3] as $dateColumns) {
+            $html = view('reports.academic-calendar', $data + ['dateColumns' => $dateColumns])->render();
+            foreach ([96, 104, 112, 120] as $dpi) {
+                $pdf = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->setOption(['dpi' => $dpi, 'fontHeightRatio' => 1.0]);
+                $pdf->render();
+                if ($pdf->getDomPDF()->getCanvas()->get_page_count() === 1) {
+                    return $pdf;
+                }
             }
         }
 
@@ -235,9 +237,9 @@ class AcademicCalendarPdfController extends Controller
     {
         $groups = collect(AcademicCalendarSummary::forYear($academicYear)['groups']);
         $groups = collect([
-            'Datas especiais do calendário' => $groups->except(['periods', 'councils', 'parent_meetings'])->pluck('items')->collapse(),
-            'Conselhos de classe' => $groups['councils']['items'],
-            'Reuniões de pais e mestres' => $groups['parent_meetings']['items'],
+            'general' => $groups->except(['periods', 'councils', 'parent_meetings'])->pluck('items')->collapse(),
+            'councils' => $groups['councils']['items'],
+            'parent_meetings' => $groups['parent_meetings']['items'],
         ]);
 
         return $groups->map(fn ($items): array => collect($items)->sortBy('start')

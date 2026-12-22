@@ -1011,9 +1011,9 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame(4, $calendar['schoolWeeks']);
         $this->assertSame([5, 0, 1], array_column($calendar['periods'], 'school_days'));
         $this->assertSame(6, collect($cells)->filter(fn (array $cell): bool => str_ends_with($cell['code'], '*'))->count());
-        $this->assertContains('Feriado municipal', array_column($specialDates['Datas especiais do calendário'], 'description'));
-        $this->assertSame(['31/01'], array_column($specialDates['Conselhos de classe'], 'date'));
-        $this->assertSame(['23/01', '26/01'], array_column($specialDates['Reuniões de pais e mestres'], 'date'));
+        $this->assertContains('Feriado municipal', array_column($specialDates['general'], 'description'));
+        $this->assertSame(['31/01'], array_column($specialDates['councils'], 'date'));
+        $this->assertSame(['23/01', '26/01'], array_column($specialDates['parent_meetings'], 'date'));
     }
 
     public function test_classifies_only_existing_parent_meetings_marked_other_in_lar_2027_calendar(): void
@@ -3085,6 +3085,9 @@ class AcademicCalendarTest extends TestCase
                 if (in_array($class, ['calendar-subtitle', 'panel-title'], true)) {
                     $captions[$class][] = Str::lower(Str::squish($node->textContent));
                 }
+                if ($node->tagName === 'th' && Str::lower(Str::squish($node->textContent)) === 'datas especiais do calendário') {
+                    $captions['special-date-columns'] = (int) $node->getAttribute('colspan');
+                }
             }]]);
 
             return $pdf;
@@ -3100,9 +3103,10 @@ class AcademicCalendarTest extends TestCase
         $this->assertContains('períodos · 2 dias letivos · 1 semana letiva', $captions['panel-title']);
         $this->assertContains('conselhos de classe', $captions['panel-title']);
         $this->assertContains('reuniões de pais e mestres', $captions['panel-title']);
+        $this->assertSame(4, $captions['special-date-columns']);
         $this->assertSame([1], $captions['school-saturday']);
         $this->assertSame([1, 1], $captions['school-day-marks']);
-        $this->assertGreaterThanOrEqual(28, $boxes['signature-space']['h']);
+        $this->assertGreaterThanOrEqual(45, $boxes['signature-space']['h']);
         $this->assertGreaterThanOrEqual($boxes['signature-date']['y'] + $boxes['signature-date']['h'], $boxes['signature-space']['y']);
         $this->assertGreaterThanOrEqual($boxes['signature-space']['y'] + $boxes['signature-space']['h'], $boxes['signature-line']['y']);
         $this->assertLessThan($boxes['document-footer']['y'], $boxes['signature-line']['y'] + $boxes['signature-line']['h']);
@@ -3172,9 +3176,9 @@ class AcademicCalendarTest extends TestCase
         $this->assertCount(61, $entries);
         $this->assertStringContainsString('Evento especial 60', $entries[57]['title']);
         $this->assertSame('25/12 Feriado', $entries[58]['title']);
-        $this->assertStringContainsString('Evento especial 01', $entries[59]['title']);
-        $this->assertStringContainsString('Evento especial 02', $entries[60]['title']);
-        $this->assertGreaterThanOrEqual(28, $signatureBoxes['signature-space']['h']);
+        $this->assertSame('03/01', $entries[59]['title']);
+        $this->assertSame('09/01', $entries[60]['title']);
+        $this->assertGreaterThanOrEqual(45, $signatureBoxes['signature-space']['h']);
         $this->assertGreaterThanOrEqual($signatureBoxes['signature-date']['y'] + $signatureBoxes['signature-date']['h'], $signatureBoxes['signature-space']['y']);
         $this->assertLessThan($footerTops[1], $signatureBoxes['signature-line']['y'] + $signatureBoxes['signature-line']['h']);
         foreach ($entries as $entry) {
