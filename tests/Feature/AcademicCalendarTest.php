@@ -3091,8 +3091,9 @@ class AcademicCalendarTest extends TestCase
         $components = [];
         $references = [];
         $componentHeights = [];
-        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$labels, &$components, &$references, &$componentHeights) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$labels, &$components, &$references, &$componentHeights): void {
+        $metadata = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$labels, &$components, &$references, &$componentHeights, &$metadata) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$labels, &$components, &$references, &$componentHeights, &$metadata): void {
                 $node = $frame->get_node();
                 if (! $node instanceof \DOMElement) {
                     return;
@@ -3105,6 +3106,8 @@ class AcademicCalendarTest extends TestCase
                 } elseif ($class === 'component-cell') {
                     $components[] = $label;
                     $componentHeights[$label][] = $frame->get_border_box()['h'];
+                } elseif (in_array($class, ['matrix-subtitle', 'matrix-legend'], true)) {
+                    $metadata[$class][] = Str::squish($label);
                 } elseif ($class === 'area-authorization') {
                     $references[] = Str::squish($label);
                 }
@@ -3119,6 +3122,8 @@ class AcademicCalendarTest extends TestCase
             ->getContent();
 
         $this->assertGreaterThanOrEqual(3, preg_match_all('~/Type\s*/Page\b~', $pdf));
+        $this->assertSame(['Ano letivo 2026 · Hora-aula de 50 minutos'], $metadata['matrix-subtitle']);
+        $this->assertCount(1, $metadata['matrix-legend']);
         $this->assertSame(['Linguagens', 'Matemática', 'Linguagens', 'Matemática'], $labels);
         $expected = array_map(fn (int $number): string => sprintf('Componente curricular %02d', $number), range(1, 48));
         $this->assertSame([...$expected, ...$expected], $components);
@@ -3155,11 +3160,12 @@ class AcademicCalendarTest extends TestCase
         $rows = [];
         $componentLoads = [];
         $subtitles = [];
+        $legends = [];
         $technicalLabels = [];
         $componentHeights = [];
         $signature = [];
-        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$rows, &$componentLoads, &$subtitles, &$technicalLabels, &$componentHeights, &$signature) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$rows, &$componentLoads, &$subtitles, &$technicalLabels, &$componentHeights, &$signature): void {
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$rows, &$componentLoads, &$subtitles, &$legends, &$technicalLabels, &$componentHeights, &$signature) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$rows, &$componentLoads, &$subtitles, &$legends, &$technicalLabels, &$componentHeights, &$signature): void {
                 $node = $frame->get_node();
                 if (! $node instanceof \DOMElement) {
                     return;
@@ -3170,6 +3176,8 @@ class AcademicCalendarTest extends TestCase
                         ->map(fn ($cell) => Str::squish($cell->textContent))->values()->all();
                 } elseif ($class === 'matrix-subtitle') {
                     $subtitles[] = Str::squish($node->textContent);
+                } elseif ($class === 'matrix-legend') {
+                    $legends[] = Str::squish($node->textContent);
                 } elseif (str_starts_with($class, 'area-cell') && str_contains($node->textContent, 'Curso Técnico')) {
                     $technicalLabels[] = $node->textContent;
                 } elseif ($class === 'component-cell') {
@@ -3190,7 +3198,8 @@ class AcademicCalendarTest extends TestCase
         });
 
         $this->actingAs($admin)->get(route('academic-years.matrices-pdf', $year))->assertOk();
-        $this->assertSame(['Ano letivo 2026'], $subtitles);
+        $this->assertSame(['Ano letivo 2026', 'Duração da hora-aula · 50 min (2º Ano) · 60 min (1º Ano)'], $subtitles);
+        $this->assertSame(['CHS — Carga horária semanal (aulas por semana) · CHA — Carga horária anual (horas-relógio)'], $legends);
         $this->assertSame(['5', '200,00', '6', '200,00'], $componentLoads['Língua Portuguesa']);
         $this->assertSame(['1', '40,00', '1', '33,33'], $componentLoads['Geografia']);
         $this->assertSame(['1', '40,00', '—', '—'], $componentLoads['Filosofia']);
@@ -3238,7 +3247,7 @@ class AcademicCalendarTest extends TestCase
             'name' => 'Módulo II', 'position' => 2, 'starts_at' => '2026-02-01', 'ends_at' => '2026-12-18',
         ]);
         $course = $year->courses()->create(['name' => '3º Ano', 'stage' => AcademicCourse::STAGE_HIGH_SCHOOL, 'class_hour_minutes' => 50]);
-        $offer = $technicalYear->courses()->create(['name' => 'Curso Técnico', 'stage' => AcademicCourse::STAGE_TECHNICAL, 'class_hour_minutes' => 50]);
+        $offer = $technicalYear->courses()->create(['name' => 'Curso Técnico', 'stage' => AcademicCourse::STAGE_TECHNICAL, 'class_hour_minutes' => 45]);
         $course->technicalItineraries()->attach($offer);
         $course->components()->create(['name' => 'Língua Portuguesa', 'weekly_lessons' => 6]);
         $offer->components()->create(['name' => 'Módulo anterior', 'workload_hours' => 80, 'ends_period_id' => $earlierModule->id]);
@@ -3246,9 +3255,13 @@ class AcademicCalendarTest extends TestCase
         $offer->components()->create(['name' => 'Componente desativado', 'workload_hours' => 100, 'ends_period_id' => $finalModule->id, 'active' => false]);
 
         $printedRows = [];
-        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$printedRows) {
-            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$printedRows): void {
+        $subtitles = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$printedRows, &$subtitles) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$printedRows, &$subtitles): void {
                 $node = $frame->get_node();
+                if ($node instanceof \DOMElement && $node->getAttribute('class') === 'matrix-subtitle') {
+                    $subtitles[] = Str::squish($node->textContent);
+                }
                 if ($node instanceof \DOMElement && $node->tagName === 'tr') {
                     $printedRows[] = collect(iterator_to_array($node->childNodes))->filter(fn ($cell) => $cell instanceof \DOMElement)
                         ->map(fn ($cell) => Str::squish($cell->textContent))->values()->all();
@@ -3259,6 +3272,7 @@ class AcademicCalendarTest extends TestCase
         });
 
         $this->actingAs($admin)->get(route('academic-years.courses.matrix-pdf', [$year, $course]))->assertOk();
+        $this->assertSame(['Ano letivo 2026', 'Duração da hora-aula · 45 min (Curso Técnico) · 50 min (3º Ano)'], $subtitles);
         $this->assertContains(['Desenho Técnico', 'Módulo II', '—', '60,00'], $printedRows);
         $this->assertContains(['TOTAL GERAL DA MATRIZ COM ESTE ITINERÁRIO', '—', '260,00'], $printedRows);
         $text = collect($printedRows)->flatten()->implode(' ');

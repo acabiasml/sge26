@@ -50,7 +50,6 @@
         .total-row td { font-weight: 600; background: #eee5df; text-transform: uppercase; }
         .annual-cell { white-space: nowrap; }
         .matrix-legend { margin: 5px 0; }
-        .matrix-duration { font-weight: normal; white-space: nowrap; }
         .signature-block { page-break-inside: avoid; width: 38%; margin-left: auto; margin-top: 14px; text-align: center; font-size: 11px; }
         .signature-space { height: 62pt; }
         .signature-line { border-top: .8px solid #6B3D2E; padding-top: 5px; font-weight: 600; }
@@ -60,6 +59,14 @@
 <body>
 @php
     $authorization = app(\App\Support\TechnicalProgramAuthorization::class);
+    $printedCourses = $matrixGroups->pluck('courses')->collapse()
+        ->concat($matrixGroups->pluck('itineraries')->collapse()->pluck('offer'))->unique('id');
+    $courseNames = $printedCourses->mapWithKeys(fn ($course) => [
+        $course->id => $course->stage === \App\Models\AcademicCourse::STAGE_TECHNICAL
+            ? ($course->technicalProgram?->name ?? $course->name) : $course->name,
+    ]);
+    $repeatedNames = $courseNames->countBy()->filter(fn ($count) => $count > 1);
+    $lessonDurations = $printedCourses->groupBy('class_hour_minutes')->sortKeys();
 @endphp
     @forelse ($matrixGroups as $matrixGroup)
         <section class="matrix-page">
@@ -76,7 +83,24 @@
             ])
 
             <div class="matrix-title">{{ $matrixGroup['title'] }}</div>
-            <div class="matrix-subtitle">Ano letivo {{ $academicYear->referenceYearsLabel() }}</div>
+            @if ($loop->first)
+                <div class="matrix-subtitle">
+                    Ano letivo {{ $academicYear->referenceYearsLabel() }}
+                    @if ($lessonDurations->count() === 1)
+                        · Hora-aula de {{ $lessonDurations->keys()->first() }} minutos
+                    @endif
+                </div>
+                @if ($lessonDurations->count() > 1)
+                    <div class="matrix-subtitle">
+                        <strong>Duração da hora-aula</strong>
+                        @foreach ($lessonDurations as $minutes => $durationCourses)
+                            · {{ $minutes }} min ({{ $durationCourses->map(fn ($course) => $courseNames[$course->id]
+                                .($repeatedNames->has($courseNames[$course->id])
+                                    ? ' — '.collect([$course->stageLabel(), $course->modalityLabel()])->filter()->join(' · ') : ''))->join(', ') }})
+                        @endforeach
+                    </div>
+                @endif
+            @endif
 
             <table class="matrix-table">
                 <thead>
@@ -89,7 +113,6 @@
                                 @if($matrixGroup['show_modalities'] && $course->modalityLabel())
                                     <br>{{ $course->modalityLabel() }}
                                 @endif
-                                <br><span class="matrix-duration">{{ $course->class_hour_minutes }} min/aula</span>
                             </th>
                         @endforeach
                     </tr>
@@ -159,13 +182,6 @@
                 <p class="area-authorization"><strong>{{ $areaName }}</strong> · {{ $reference }}</p>
             @endforeach
 
-            <p class="matrix-legend">
-                <strong>CHS</strong> — aulas por semana. Valores separados por barra seguem a ordem dos períodos letivos.
-                <strong>CHA</strong> — carga horária em horas de 60 minutos.
-                Aulas semanais são convertidas com base em 40 semanas, distribuídas pelos períodos da oferta.
-                Quando a carga está cadastrada em horas, a CHA apresenta esse valor.
-            </p>
-
             @foreach($matrixGroup['itineraries'] as $itinerary)
                 @php($offer = $itinerary['offer'])
                 <h3>{{ $itinerary['course']->name }} — Itinerário: {{ $offer->technicalProgram?->name ?? $offer->name }}</h3>
@@ -197,8 +213,15 @@
                         </tr>
                     </tbody>
                 </table>
-                <p class="matrix-legend">A CHS da matriz e a do itinerário seguem seus respectivos calendários.</p>
             @endforeach
+
+            @if ($loop->last)
+                <p class="matrix-legend">
+                    <strong>CHS</strong> — Carga horária semanal (aulas por semana) ·
+                    <strong>CHA</strong> — Carga horária anual (horas-relógio)
+                </p>
+            @endif
+
             <div class="signature-block">
                 <div class="signature-date">
                     {{ $academicYear->school?->city ?: 'Poxoréu' }}{{ $academicYear->school?->state ? '-'.$academicYear->school->state : '-MT' }},
