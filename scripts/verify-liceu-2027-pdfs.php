@@ -39,20 +39,19 @@ $pageCount = static function (string $pdf): int {
 
 $administrationRows = [];
 $matrixTotals = [];
-$formationHours = [];
 $yearSubtitles = [];
 $rowHeights = [];
 $signatureBoxes = [];
 $calendarDates = [];
 $calendarPeriodsLabel = null;
 $verifyingCalendar = false;
-$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$verifyingCalendar) {
+$app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel, &$verifyingCalendar) {
     $pdf->getDomPDF()->setCallbacks([['event' => 'begin_page_render', 'f' => function ($frame, $canvas) use (&$calendarDates, &$calendarPeriodsLabel, &$signatureBoxes, &$verifyingCalendar): void {
         if ($verifyingCalendar && $canvas->get_page_number() === 1) {
             $calendarDates = $signatureBoxes = [];
             $calendarPeriodsLabel = null;
         }
-    }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$formationHours, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel): void {
+    }], ['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$administrationRows, &$matrixTotals, &$yearSubtitles, &$rowHeights, &$signatureBoxes, &$calendarDates, &$calendarPeriodsLabel): void {
         $node = $frame->get_node();
         if (! $node instanceof DOMElement) {
             return;
@@ -67,10 +66,6 @@ $app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matr
         }
         if ($class === 'matrix-subtitle' && str_starts_with($subtitle = Str::squish($node->textContent), 'Ano letivo')) {
             $yearSubtitles[] = $subtitle;
-        }
-        if ($class === 'formation-hours-row') {
-            $formationHours[] = collect(iterator_to_array($node->childNodes))->filter(fn ($cell) => $cell instanceof DOMElement)
-                ->map(fn (DOMElement $cell) => Str::squish($cell->textContent))->values()->all();
         }
         if ($class === 'component-cell' && in_array($name = Str::squish($node->textContent), ['Administração Aplicada ao Setor Moveleiro', 'Filosofia', 'Geografia'], true)) {
             $rowHeights[$name] = round($frame->get_border_box()['h'], 1);
@@ -137,7 +132,6 @@ try {
         $expectedDates = collect(AcademicCalendarSummary::forYear($year)['groups'])->except('periods')->sum(fn (array $group): int => count($group['items']));
         $administrationRows = [];
         $matrixTotals = [];
-        $formationHours = [];
         $yearSubtitles = [];
         $rowHeights = [];
         $signatureBoxes = [];
@@ -163,7 +157,6 @@ try {
             'paginas_matrizes' => $matricesPages,
             'linhas_administracao' => $administrationRows,
             'totais_das_matrizes' => $matrixTotals,
-            'cargas_horarias_por_formacao' => $formationHours,
             'subtitulos_das_matrizes' => $yearSubtitles,
             'alturas_dos_componentes_pt' => $rowHeights,
             'espaco_das_assinaturas' => $signatureSpaces,

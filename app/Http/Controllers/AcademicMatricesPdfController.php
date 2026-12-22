@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicCourse;
+use App\Models\AcademicPeriod;
 use App\Models\AcademicYear;
+use App\Models\CurriculumComponent;
 use App\Models\IssuedDocument;
 use App\Models\PersonSchoolRole;
 use App\Support\CurriculumCatalog;
@@ -31,7 +33,7 @@ class AcademicMatricesPdfController extends Controller
         $courses = $course
             ? $course->newCollection([$course])
             : $academicYear->courses;
-        $courses->loadMissing('components.area.technicalPrograms', 'components.historyCatalogEntries', 'technicalProgram', 'technicalItineraries.technicalProgram');
+        $courses->loadMissing('components.area.technicalPrograms', 'components.historyCatalogEntries', 'components.startsPeriod', 'components.endsPeriod', 'technicalProgram', 'technicalItineraries.technicalProgram');
 
         $issuedDocument = $this->issuedDocument($request, $academicYear, $courses);
         $signatureDate = $academicYear->approved_at ?? now();
@@ -57,9 +59,9 @@ class AcademicMatricesPdfController extends Controller
                 ['name', 'asc'],
             ])
             ->groupBy('stage')
-            ->flatMap(fn (Collection $stageCourses): Collection => $stageCourses->sortBy('name')->chunk(5))
+            ->flatMap(fn (Collection $stageCourses): Collection => $stageCourses->sortBy('name')->chunk(3))
             ->map(function (Collection $stageCourses) use ($schoolId): array {
-                $firstCourse = $stageCourses->first();
+                $stageCourses->each(fn (AcademicCourse $course) => $course->loadMissing('academicYear.periods', 'startsPeriod', 'endsPeriod'));
                 $rows = collect();
                 $formationComponents = [];
 
@@ -86,14 +88,10 @@ class AcademicMatricesPdfController extends Controller
                                     'area_model' => $area,
                                     'area_course' => $course,
                                     'component' => $component->name,
-                                    'weekly_lessons' => [],
-                                    'workload_hours' => [],
-                                    'uses_total_workload' => [],
+                                    'loads' => [],
                                 ]);
 
-                                $row['weekly_lessons'][$course->id] = $component->hasPeriodLoads() ? $component->weeklyLessonsLabel() : $component->weekly_lessons;
-                                $row['workload_hours'][$course->id] = $component->calculatedWorkloadHours($course);
-                                $row['uses_total_workload'][$course->id] = $component->workload_hours !== null;
+                                $row['loads'][$course->id] = $this->matrixLoad($course, collect([$component]));
                                 $rows->put($key, $row);
                             }
                         }
@@ -117,61 +115,71 @@ class AcademicMatricesPdfController extends Controller
                     })
                     ->values();
 
-                $workloadChoices = $rows
-                    ->flatMap(fn (array $row): array => array_values($row['uses_total_workload']))
-                    ->filter(fn ($value): bool => $value !== null);
-                $valueMode = $workloadChoices->every(fn (bool $value): bool => $value)
-                    ? 'hours'
-                    : ($workloadChoices->contains(true) ? 'mixed' : 'weekly');
-                $periodTotals = $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
-                    $course->id => $valueMode === 'weekly' && $course->components->where('active', true)
-                        ->contains(fn ($component) => $component->hasPeriodLoads()),
-                ]);
-
-                $groups = $this->groupRowsForPrinting($rows)->map(function (array $group) use ($formationComponents, $stageCourses, $valueMode, $periodTotals): array {
+                $groups = $this->groupRowsForPrinting($rows)->map(function (array $group) use ($formationComponents, $stageCourses): array {
                     $components = $formationComponents[$group['formation']];
                     $group['subtotals'] = $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
-                        $course->id => $this->loadTotal($course, collect($components[$course->id] ?? []), $valueMode, $periodTotals[$course->id]),
+                        $course->id => $this->matrixLoad($course, collect($components[$course->id] ?? [])),
                     ]);
-                    if ($valueMode === 'weekly') {
-                        $group['subtotal_hours'] = $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
-                            $course->id => $this->loadTotal($course, collect($components[$course->id] ?? []), 'hours', false),
-                        ]);
-                    }
 
                     return $group;
                 });
+                $totals = $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
+                    $course->id => $this->matrixLoad($course, $course->components->where('active', true)),
+                ]);
 
                 return [
-                    'stage' => $firstCourse?->stage,
+                    'stage' => $stageCourses->first()->stage,
+                    'show_modalities' => $stageCourses->pluck('modality')->unique()->count() > 1,
                     'title' => $this->matrixTitle($stageCourses),
                     'courses' => $stageCourses,
                     'rows' => $groups,
-                    'value_mode' => $valueMode,
-                    'totals' => $stageCourses->mapWithKeys(fn (AcademicCourse $course): array => [
-                        $course->id => $this->loadTotal($course, $course->components->where('active', true), $valueMode, $periodTotals[$course->id]),
-                    ]),
-                    'period_load_notes' => $stageCourses->flatMap(fn ($course) => $course->components->where('active', true)->filter(fn ($component) => $component->hasPeriodLoads())
-                        ->map(fn ($component) => $course->name.' — '.$component->name.': '.$course->academicYear->periods->sortBy('position')
-                            ->map(fn ($period) => $period->name.': '.$component->weeklyLessonsForPeriod($period).' aula(s)/sem.')->implode('; '))),
-                    'total_hours' => $stageCourses->mapWithKeys(
-                        fn (AcademicCourse $course): array => [$course->id => $course->formattedCalculatedWorkloadHours()]
-                    ),
+                    'totals' => $totals,
+                    'itineraries' => $stageCourses->flatMap(fn (AcademicCourse $course) => $course->technicalItineraries->map(function (AcademicCourse $offer) use ($course, $totals): array {
+                        $components = $course->incorporatedTechnicalComponents($offer)->where('active', true);
+                        $subtotal = $this->matrixLoad($offer, $components);
+
+                        return [
+                            'course' => $course,
+                            'offer' => $offer,
+                            'components' => $components->map(fn (CurriculumComponent $component) => [
+                                'model' => $component,
+                                'load' => $this->matrixLoad($offer, collect([$component])),
+                            ]),
+                            'subtotal' => $subtotal,
+                            'annual_hours' => $totals[$course->id]['annual_hours'] + $subtotal['annual_hours'],
+                        ];
+                    }))->filter(fn (array $itinerary) => $itinerary['components']->isNotEmpty()),
                 ];
             })
             ->values();
     }
 
-    private function loadTotal(AcademicCourse $course, Collection $components, string $mode, bool $byPeriod): string
+    private function matrixLoad(AcademicCourse $course, Collection $components): array
     {
-        if ($mode !== 'weekly') {
-            return number_format($components->sum(fn ($component) => $component->calculatedWorkloadHours($course)), 2, ',', '.')
-                .($mode === 'mixed' ? ' h' : '');
+        $course->loadMissing('academicYear.periods', 'startsPeriod', 'endsPeriod');
+        $periods = $course->academicYear->periods->sortBy('position');
+        $hasWeeklyLoads = $components->isEmpty()
+            || $components->contains(fn (CurriculumComponent $component) => $component->weekly_lessons !== null || $component->hasPeriodLoads());
+        $weekly = collect(['—']);
+        if ($hasWeeklyLoads) {
+            $weekly = ($periods->isEmpty() ? collect([null]) : $periods)->map(function (?AcademicPeriod $period) use ($course, $components): int|string {
+                if ($period && (($course->startsPeriod && $period->position < $course->startsPeriod->position)
+                    || ($course->endsPeriod && $period->position > $course->endsPeriod->position))) {
+                    return 0;
+                }
+
+                $known = $components->map(fn (CurriculumComponent $component) => $period
+                    ? $component->weeklyLessonsForPeriod($period)
+                    : $component->weekly_lessons)->filter(fn (?int $lessons): bool => $lessons !== null);
+
+                return $components->isNotEmpty() && $known->isEmpty() ? '—' : $known->sum();
+            });
         }
 
-        return $byPeriod
-            ? $course->academicYear->periods->sortBy('position')->map(fn ($period) => $components->sum(fn ($component) => $component->weeklyLessonsForPeriod($period) ?? 0))->implode(' / ')
-            : (string) $components->sum('weekly_lessons');
+        return [
+            'weekly' => $weekly->unique()->count() === 1 ? (string) $weekly->first() : $weekly->implode(' / '),
+            'annual_hours' => $components->sum(fn (CurriculumComponent $component) => $component->calculatedWorkloadHours($course, schoolWeeks: 40)),
+        ];
     }
 
     private function groupRowsForPrinting(Collection $rows): Collection

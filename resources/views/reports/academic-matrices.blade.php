@@ -48,10 +48,9 @@
         .matrix-table .subtotal-row th, .subtotal-row td { font-weight: 600; background: #f5f2ef; }
         .matrix-table .subtotal-row th { text-align: left; }
         .total-row td { font-weight: 600; background: #eee5df; text-transform: uppercase; }
-        .course-summary { margin-top: 7px; }
-        .course-summary th { background: #f8f1eb; color: #6B3D2E; border: .5px solid #d8c8bf; padding: 3.4px 4px; text-align: left; }
-        .course-summary td { border: .5px solid #d8c8bf; padding: 3.4px 4px; }
-        .formation-hours .center-cell { text-align: center; }
+        .annual-cell { white-space: nowrap; }
+        .matrix-legend { margin: 5px 0; }
+        .matrix-duration { font-weight: normal; white-space: nowrap; }
         .signature-block { page-break-inside: avoid; width: 38%; margin-left: auto; margin-top: 14px; text-align: center; font-size: 11px; }
         .signature-space { height: 62pt; }
         .signature-line { border-top: .8px solid #6B3D2E; padding-top: 5px; font-weight: 600; }
@@ -83,26 +82,27 @@
                 <thead>
                     <tr>
                         <th rowspan="2" style="width: 24%">Área</th>
-                        <th rowspan="2" style="width: 31%">Componente curricular</th>
-                        <th colspan="{{ $matrixGroup['courses']->count() }}">
-                            @if($matrixGroup['value_mode'] === 'hours')
-                                Carga horária total por matriz (h)
-                            @elseif($matrixGroup['value_mode'] === 'weekly')
-                                Aulas semanais por matriz
-                            @else
-                                Oferta cadastrada por matriz
-                            @endif
-                        </th>
+                        <th rowspan="2" style="width: 36%">Componente curricular</th>
+                        @foreach ($matrixGroup['courses'] as $course)
+                            <th colspan="2" scope="colgroup" style="width: {{ 40 / $matrixGroup['courses']->count() }}%">
+                                {{ $course->name }}
+                                @if($matrixGroup['show_modalities'] && $course->modalityLabel())
+                                    <br>{{ $course->modalityLabel() }}
+                                @endif
+                                <br><span class="matrix-duration">{{ $course->class_hour_minutes }} min/aula</span>
+                            </th>
+                        @endforeach
                     </tr>
                     <tr>
                         @foreach ($matrixGroup['courses'] as $course)
-                            <th>{{ $course->name }}</th>
+                            <th scope="col">CHS</th>
+                            <th scope="col">CHA (h)</th>
                         @endforeach
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($matrixGroup['rows'] as $formationGroup)
-                        <tr class="formation-heading"><td colspan="{{ 2 + $matrixGroup['courses']->count() }}">{{ $formationGroup['formation'] }}</td></tr>
+                        <tr class="formation-heading"><td colspan="{{ 2 + 2 * $matrixGroup['courses']->count() }}">{{ $formationGroup['formation'] }}</td></tr>
                         @foreach ($formationGroup['areas'] as $areaGroup)
                             @php
                                 $area = $areaGroup['model'];
@@ -128,33 +128,28 @@
                                     @endif
                                     <td class="component-cell">{{ $component['component'] }}</td>
                                     @foreach ($matrixGroup['courses'] as $course)
-                                        @php($usesHours = $component['uses_total_workload'][$course->id] ?? false)
-                                        <td class="center-cell">
-                                            @if(!array_key_exists($course->id, $component['uses_total_workload']))
-                                                -
-                                            @elseif($usesHours)
-                                                {{ number_format((float) $component['workload_hours'][$course->id], 2, ',', '.') }}@if($matrixGroup['value_mode'] !== 'hours') h @endif
-                                            @else
-                                                {{ $component['weekly_lessons'][$course->id] }}@if($matrixGroup['value_mode'] !== 'weekly') aula(s)/sem. @endif
-                                            @endif
-                                        </td>
+                                        @php($load = $component['loads'][$course->id] ?? null)
+                                        <td class="center-cell">{{ $load['weekly'] ?? '—' }}</td>
+                                        <td class="center-cell annual-cell">{{ $load ? number_format($load['annual_hours'], 2, ',', '.') : '—' }}</td>
                                     @endforeach
                                 </tr>
                             @endforeach
                         @endforeach
-                        @if ($matrixGroup['rows']->count() > 1)
-                            <tr class="subtotal-row">
-                                <th scope="row" colspan="2">{{ __('Subtotal') }} · {{ $formationGroup['formation'] }}</th>
-                                @foreach ($matrixGroup['courses'] as $course)
-                                    <td class="center-cell">{{ $formationGroup['subtotals'][$course->id] }}</td>
-                                @endforeach
-                            </tr>
-                        @endif
+                        <tr class="subtotal-row">
+                            <th scope="row" colspan="2">{{ __('Subtotal') }} · {{ $formationGroup['formation'] }}</th>
+                            @foreach ($matrixGroup['courses'] as $course)
+                                @php($load = $formationGroup['subtotals'][$course->id])
+                                <td class="center-cell">{{ $load['weekly'] }}</td>
+                                <td class="center-cell annual-cell">{{ number_format($load['annual_hours'], 2, ',', '.') }}</td>
+                            @endforeach
+                        </tr>
                     @endforeach
                     <tr class="total-row">
-                        <td colspan="2">Total</td>
+                        <td colspan="2">{{ $matrixGroup['itineraries']->isEmpty() ? 'Total geral' : 'Total da matriz' }}</td>
                         @foreach ($matrixGroup['courses'] as $course)
-                            <td class="center-cell">{{ $matrixGroup['totals'][$course->id] }}</td>
+                            @php($load = $matrixGroup['totals'][$course->id])
+                            <td class="center-cell">{{ $load['weekly'] }}</td>
+                            <td class="center-cell annual-cell">{{ number_format($load['annual_hours'], 2, ',', '.') }}</td>
                         @endforeach
                     </tr>
                 </tbody>
@@ -164,71 +159,45 @@
                 <p class="area-authorization"><strong>{{ $areaName }}</strong> · {{ $reference }}</p>
             @endforeach
 
-            @foreach ($matrixGroup['period_load_notes'] ?? [] as $note)
-                <p class="matrix-subtitle">{{ $note }}</p>
-            @endforeach
+            <p class="matrix-legend">
+                <strong>CHS</strong> — aulas por semana. Valores separados por barra seguem a ordem dos períodos letivos.
+                <strong>CHA</strong> — carga horária em horas de 60 minutos.
+                Aulas semanais são convertidas com base em 40 semanas, distribuídas pelos períodos da oferta.
+                Quando a carga está cadastrada em horas, a CHA apresenta esse valor.
+            </p>
 
-            <table class="course-summary">
-                <thead>
-                    <tr>
-                        <th>Matriz</th>
-                        <th>Etapa</th>
-                        <th>Modalidade</th>
-                        <th>Hora-aula (min)</th>
-                        <th>Carga horária calculada (h)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($matrixGroup['courses'] as $course)
-                        <tr>
-                            <td>{{ $course->name }}</td>
-                            <td>{{ $course->stageLabel() }}</td>
-                            <td>{{ $course->modalityLabel() }}</td>
-                            <td>{{ $course->class_hour_minutes }}</td>
-                            <td>{{ $matrixGroup['total_hours'][$course->id] ?? $course->formattedCalculatedWorkloadHours() }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-
-            @if ($matrixGroup['value_mode'] === 'weekly' && $matrixGroup['rows']->count() > 1)
-                <table class="course-summary formation-hours">
+            @foreach($matrixGroup['itineraries'] as $itinerary)
+                @php($offer = $itinerary['offer'])
+                <h3>{{ $itinerary['course']->name }} — Itinerário: {{ $offer->technicalProgram?->name ?? $offer->name }}</h3>
+                @if($reference = $offer->technicalProgram?->authorizationReference())
+                    <p class="area-authorization">{{ $reference }}</p>
+                @endif
+                <table class="matrix-table">
                     <thead>
-                        <tr><th colspan="{{ 1 + $matrixGroup['courses']->count() }}">Carga horária por formação (h)</th></tr>
-                        <tr>
-                            <th scope="col" style="width: 36%">Formação</th>
-                            @foreach ($matrixGroup['courses'] as $course)
-                                <th scope="col" class="center-cell">{{ $course->name }}</th>
-                            @endforeach
-                        </tr>
+                        <tr><th style="width: 45%">Componente</th><th style="width: 25%">Módulo / período</th><th>CHS</th><th>CHA (h)</th></tr>
                     </thead>
                     <tbody>
-                        @foreach ($matrixGroup['rows'] as $formationGroup)
-                            <tr class="formation-hours-row">
-                                <th scope="row">{{ $formationGroup['formation'] }}</th>
-                                @foreach ($matrixGroup['courses'] as $course)
-                                    <td class="center-cell">{{ $formationGroup['subtotal_hours'][$course->id] }}</td>
-                                @endforeach
+                        @foreach($itinerary['components'] as $component)
+                            <tr>
+                                <td>{{ $component['model']->name }}</td>
+                                <td>{{ $component['model']->endsPeriod?->name ?: $component['model']->startsPeriod?->name }}</td>
+                                <td class="center-cell">{{ $component['load']['weekly'] }}</td>
+                                <td class="center-cell annual-cell">{{ number_format($component['load']['annual_hours'], 2, ',', '.') }}</td>
                             </tr>
                         @endforeach
+                        <tr class="subtotal-row">
+                            <th colspan="2" scope="row">Subtotal do Itinerário Formativo neste ano</th>
+                            <td class="center-cell">{{ $itinerary['subtotal']['weekly'] }}</td>
+                            <td class="center-cell annual-cell">{{ number_format($itinerary['subtotal']['annual_hours'], 2, ',', '.') }}</td>
+                        </tr>
+                        <tr class="total-row">
+                            <td colspan="2">Total geral da matriz com este itinerário</td>
+                            <td class="center-cell">—</td>
+                            <td class="center-cell annual-cell">{{ number_format($itinerary['annual_hours'], 2, ',', '.') }}</td>
+                        </tr>
                     </tbody>
                 </table>
-            @endif
-
-            @foreach($matrixGroup['courses'] as $regularCourse)
-                @foreach($regularCourse->technicalItineraries as $technicalOffer)
-                    @php($incorporated = $regularCourse->incorporatedTechnicalComponents($technicalOffer))
-                    @php($itineraryHours = $incorporated->sum(fn ($c) => $c->calculatedWorkloadHours($technicalOffer)))
-                    <h3>{{ $regularCourse->name }} — Itinerário: {{ $technicalOffer->technicalProgram?->name ?? $technicalOffer->name }}</h3>
-                    @if($reference = $technicalOffer->technicalProgram?->authorizationReference())
-                        <p class="area-authorization">{{ $reference }}</p>
-                    @endif
-                    <table class="matrix-table"><thead><tr><th>Componente</th><th>Módulo / período</th><th>CH (h)</th></tr></thead><tbody>
-                    @foreach($incorporated as $component)<tr><td>{{ $component->name }}</td><td>{{ $component->endsPeriod?->name ?: $component->startsPeriod?->name }}</td><td>{{ number_format($component->calculatedWorkloadHours($technicalOffer), 2, ',', '.') }}</td></tr>@endforeach
-                    <tr><th colspan="2">Subtotal do Itinerário Formativo neste ano</th><td>{{ number_format($itineraryHours, 2, ',', '.') }}</td></tr>
-                    <tr><th colspan="2">Total da matriz com este itinerário</th><td>{{ number_format($regularCourse->calculatedWorkloadHours() + $itineraryHours, 2, ',', '.') }}</td></tr>
-                    </tbody></table>
-                @endforeach
+                <p class="matrix-legend">A CHS da matriz e a do itinerário seguem seus respectivos calendários.</p>
             @endforeach
             <div class="signature-block">
                 <div class="signature-date">
