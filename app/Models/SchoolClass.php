@@ -136,7 +136,7 @@ class SchoolClass extends Model
             : $this->courses()->with('components')->get();
 
         return round($courses->sum(
-            fn (AcademicCourse $course): float => $course->calculatedWorkloadHours()
+            fn (AcademicCourse $course): float => $course->unroundedWorkloadHours()
         ), 2);
     }
 

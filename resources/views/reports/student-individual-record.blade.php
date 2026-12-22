@@ -151,7 +151,7 @@
                 ->values(),
         ])
         ->values();
-    $plannedHoursTotal = $annualComponents->sum(fn (array $summary): float => $summary['planned_workload_hours'] ?? $summary['component']->calculatedWorkloadHours($summary['component']->course ?? $courses->first()));
+    $plannedHoursTotal = $annualComponents->sum(fn (array $summary): float => $summary['planned_workload_hours'] ?? $summary['component']->unroundedWorkloadHours($summary['component']->course ?? $courses->first()));
     $completedWorkload = app(\App\Support\AttendanceSummaryCalculator::class);
     $completedHoursTotal = $annualComponents->sum(function (array $summary) use ($completedWorkload): float {
         return $completedWorkload->completedWorkloadHours($summary['attendance']) ?? 0;

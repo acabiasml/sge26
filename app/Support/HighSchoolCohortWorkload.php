@@ -42,13 +42,13 @@ final class HighSchoolCohortWorkload
         $years = $matrices->groupBy(fn ($matrix) => (int) $matrix->academicYear->reference_year - $entryYear + 1)
             ->sortKeys()->map(function ($matrices, $grade) use ($entryYear): array {
                 $loads = $matrices->map(function ($matrix): float {
-                    return round($matrix->components->where('active', true)->sum(function ($component) use ($matrix): float {
+                    return $matrix->components->where('active', true)->sum(function ($component) use ($matrix): float {
                         $component->setRelation('course', $matrix);
 
                         return CurriculumCatalog::formationLabelForComponent($component) === CurriculumCatalog::FORMATION_FGB
-                            ? $component->calculatedWorkloadHours($matrix) : 0;
-                    }), 2);
-                })->unique()->values();
+                            ? $component->unroundedWorkloadHours($matrix) : 0;
+                    });
+                })->unique(fn (float $hours): float => round($hours, 2))->values();
 
                 return ['grade' => (int) $grade, 'year' => $entryYear + (int) $grade - 1,
                     'course_ids' => $matrices->modelKeys(), 'hours' => $loads->count() === 1 ? $loads->first() : null];
@@ -61,7 +61,13 @@ final class HighSchoolCohortWorkload
             : ($missing ? 'incomplete' : (abs($difference) <= 0.05 ? 'complete' : 'mismatch')));
 
         return ['entry_year' => $entryYear, 'target_hours' => $target, 'registered_hours' => $hours,
-            'remaining_hours' => $difference, 'years' => $years->values()->all(),
+            'remaining_hours' => $difference, 'years' => $years->values()->map(function (array $year): array {
+                if ($year['hours'] !== null) {
+                    $year['hours'] = round($year['hours'], 2);
+                }
+
+                return $year;
+            })->all(),
             'missing_grades' => $missing, 'ambiguous_grades' => $ambiguous, 'status' => $status];
     }
 }

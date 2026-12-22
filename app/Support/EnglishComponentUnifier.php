@@ -82,7 +82,7 @@ final class EnglishComponentUnifier
             $profile = $keep->replicate();
             $profile->fill(['period_loads' => $periodLoads, 'weekly_lessons' => null, 'workload_hours' => null, 'starts_period_id' => null, 'ends_period_id' => null]);
             $profile->unsetRelation('startsPeriod')->unsetRelation('endsPeriod');
-            $oldHours = round($keep->calculatedWorkloadHours() + $remove->calculatedWorkloadHours(), 2);
+            $oldHours = round($keep->unroundedWorkloadHours() + $remove->unroundedWorkloadHours(), 2);
             $this->check(abs($profile->calculatedWorkloadHours($keep->course) - $oldHours) < .01, 'A unificação alteraria a carga total de Inglês.');
             $annualHours = $keep->course->calculatedWorkloadHours();
             $snapshot = ['components' => [$keep->getAttributes(), $remove->getAttributes()], 'course' => $keep->course->toArray(),

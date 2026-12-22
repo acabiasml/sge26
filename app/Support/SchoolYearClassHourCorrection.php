@@ -83,7 +83,7 @@ final class SchoolYearClassHourCorrection
                     $hasCalculatedChange = true;
                 }
                 if ($component->active) {
-                    $newHours += $newWorkload !== null ? (float) $newWorkload : $component->calculatedWorkloadHours($preview);
+                    $newHours += $newWorkload !== null ? (float) $newWorkload : $component->unroundedWorkloadHours($preview);
                     $hasCalculatedChange = $hasCalculatedChange || ($newWorkload === null && $oldMinutes !== $minutes);
                 }
             }

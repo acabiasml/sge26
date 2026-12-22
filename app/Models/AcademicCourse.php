@@ -404,22 +404,27 @@ class AcademicCourse extends Model
 
     public function calculatedWorkloadHours(): float
     {
+        return round($this->unroundedWorkloadHours(), 2);
+    }
+
+    public function unroundedWorkloadHours(): float
+    {
         $components = $this->relationLoaded('components')
             ? $this->components
             : $this->components()->get();
 
-        return round($components->where('active', true)->sum(fn (CurriculumComponent $component): float => $component->calculatedWorkloadHours($this)), 2);
+        return $components->where('active', true)->sum(fn (CurriculumComponent $component): float => $component->unroundedWorkloadHours($this));
     }
 
     public function formattedCalculatedWorkloadHours(): string
     {
-        return number_format($this->calculatedWorkloadHours(), 2, ',', '.');
+        return number_format($this->unroundedWorkloadHours(), 2, ',', '.');
     }
 
     public function refreshWorkloadHours(): void
     {
         $this->forceFill([
-            'workload_hours' => (int) round($this->calculatedWorkloadHours()),
+            'workload_hours' => (int) round($this->unroundedWorkloadHours()),
         ])->save();
     }
 

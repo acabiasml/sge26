@@ -108,10 +108,15 @@ class CurriculumComponent extends Model
 
     public function calculatedWorkloadHours(?AcademicCourse $course = null, ?float $schoolWeeks = null): float
     {
+        return round($this->unroundedWorkloadHours($course, $schoolWeeks), 2);
+    }
+
+    public function unroundedWorkloadHours(?AcademicCourse $course = null, ?float $schoolWeeks = null): float
+    {
         if ($this->hasPeriodLoads()) {
             $course ??= $this->course;
 
-            return $this->calculatedWorkloadHoursForPeriods($course->academicYear->periods, $course, $schoolWeeks);
+            return $this->unroundedWorkloadHoursForPeriods($course->academicYear->periods, $course, $schoolWeeks);
         }
         if ($this->workload_hours !== null) {
             return (float) $this->workload_hours;
@@ -136,12 +141,12 @@ class CurriculumComponent extends Model
             $weeks *= $activePeriods / $periods->count();
         }
 
-        return round(((int) $this->weekly_lessons * (int) $course->class_hour_minutes * $weeks) / 60, 2);
+        return ((int) $this->weekly_lessons * (int) $course->class_hour_minutes * $weeks) / 60;
     }
 
     public function formattedCalculatedWorkloadHours(?AcademicCourse $course = null): string
     {
-        return number_format($this->calculatedWorkloadHours($course), 2, ',', '.');
+        return number_format($this->unroundedWorkloadHours($course), 2, ',', '.');
     }
 
     public function isActiveInPeriod(AcademicPeriod $period): bool
@@ -206,6 +211,11 @@ class CurriculumComponent extends Model
 
     public function calculatedWorkloadHoursForPeriods(Collection $periods, ?AcademicCourse $course = null, ?float $schoolWeeks = null): float
     {
+        return round($this->unroundedWorkloadHoursForPeriods($periods, $course, $schoolWeeks), 2);
+    }
+
+    private function unroundedWorkloadHoursForPeriods(Collection $periods, ?AcademicCourse $course, ?float $schoolWeeks): float
+    {
         $course ??= $this->course;
         $course->loadMissing('academicYear.periods', 'startsPeriod', 'endsPeriod');
         $active = $periods->filter(fn ($period) => $this->isActiveInPeriod($period)
@@ -216,16 +226,16 @@ class CurriculumComponent extends Model
                 && (! $course->startsPeriod || $period->position >= $course->startsPeriod->position)
                 && (! $course->endsPeriod || $period->position <= $course->endsPeriod->position));
 
-            return $all->isEmpty() ? 0 : round($this->calculatedWorkloadHours($course, $schoolWeeks) * $active->count() / $all->count(), 2);
+            return $all->isEmpty() ? 0 : $this->unroundedWorkloadHours($course, $schoolWeeks) * $active->count() / $all->count();
         }
         $weeks = ($schoolWeeks ?? ($course->academicYear->minimum_school_days ?: 200) / 5) / max(1, $course->academicYear->periods->count());
 
-        return round($active->sum(function ($period) use ($weeks, $course) {
+        return $active->sum(function ($period) use ($weeks, $course) {
             $load = $this->period_loads[$period->id];
 
             return isset($load['workload_hours']) && $load['workload_hours'] !== ''
                 ? (float) $load['workload_hours'] : (int) $load['weekly_lessons'] * $weeks * $course->class_hour_minutes / 60;
-        }), 2);
+        });
     }
 
     public function weeklyLessonsLabel(): string

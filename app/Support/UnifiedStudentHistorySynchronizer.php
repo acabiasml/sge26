@@ -219,7 +219,9 @@ class UnifiedStudentHistorySynchronizer
                 'country' => 'Brasil',
                 'transcript_mode' => $withoutTranscription ? 'no_transcription' : 'detailed',
                 'final_result' => $finalResult,
-                'workload_hours' => $withoutTranscription ? 0 : $historyComponents->sum(fn (array $item) => $item['planned_workload_hours'] ?? $this->historicalWorkloadHours($item['component'])),
+                'workload_hours' => $withoutTranscription ? 0 : round($historyComponents->sum(
+                    fn (array $item) => $item['planned_workload_hours'] ?? $item['component']->unroundedWorkloadHours(),
+                ), 2),
                 'school_days' => $isTransferred || $enrollment->status === StudentEnrollment::STATUS_NOT_RENEWED
                     ? $year->days()->where('counts_as_school_day', true)
                         ->when($enrollment->enrolled_at, fn ($query) => $query->whereDate('date', '>=', $enrollment->enrolled_at->toDateString()))
@@ -313,7 +315,7 @@ class UnifiedStudentHistorySynchronizer
                     'score_numeric' => $score,
                     'workload_hours' => $stage === AcademicCourse::STAGE_TECHNICAL && $isInProgress && ! $moduleConcluded
                         ? null
-                        : ($componentReport['planned_workload_hours'] ?? $this->historicalWorkloadHours($component)),
+                        : ($componentReport['planned_workload_hours'] ?? $component->calculatedWorkloadHours()),
                     'completed_workload_hours' => $stage === AcademicCourse::STAGE_TECHNICAL && $isInProgress && ! $moduleConcluded
                         ? null
                         : app(AttendanceSummaryCalculator::class)->completedWorkloadHours($componentAttendance),
@@ -468,10 +470,5 @@ class UnifiedStudentHistorySynchronizer
         }
 
         return $enrollment->finalResultLabel();
-    }
-
-    private function historicalWorkloadHours(CurriculumComponent $component): float
-    {
-        return $component->calculatedWorkloadHours();
     }
 }

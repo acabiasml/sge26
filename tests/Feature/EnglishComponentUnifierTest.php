@@ -104,6 +104,7 @@ class EnglishComponentUnifierTest extends TestCase
 
     private function scenario(): array
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-21 12:00:00'));
         Storage::fake('local');
         $school = School::create(['name' => 'Escola de teste']);
         $year = AcademicYear::create(['school_id' => $school->id, 'name' => '2026', 'reference_year' => 2026, 'starts_at' => '2026-02-02', 'ends_at' => '2026-12-22', 'minimum_school_days' => 200]);

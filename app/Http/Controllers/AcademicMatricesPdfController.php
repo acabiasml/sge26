@@ -178,7 +178,7 @@ class AcademicMatricesPdfController extends Controller
 
         return [
             'weekly' => $weekly->unique()->count() === 1 ? (string) $weekly->first() : $weekly->implode(' / '),
-            'annual_hours' => $components->sum(fn (CurriculumComponent $component) => $component->calculatedWorkloadHours($course, schoolWeeks: 40)),
+            'annual_hours' => $components->sum(fn (CurriculumComponent $component) => $component->unroundedWorkloadHours($course, schoolWeeks: 40)),
         ];
     }
 

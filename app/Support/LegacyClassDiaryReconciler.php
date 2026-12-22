@@ -297,7 +297,7 @@ final class LegacyClassDiaryReconciler
                     ]);
                 }
                 $historyYear->update([
-                    'workload_hours' => $report['annualComponents']->sum(fn ($item) => $item['component']->calculatedWorkloadHours()),
+                    'workload_hours' => round($report['annualComponents']->sum(fn ($item) => $item['component']->unroundedWorkloadHours()), 2),
                     'attendance_label' => $report['annualAttendance']['percentage'] !== null
                         ? number_format($report['annualAttendance']['percentage'], 2, ',', '.').'%' : null,
                 ]);
