@@ -11,13 +11,21 @@ class CalendarDay extends Model
     use Auditable;
 
     public const TYPE_SCHOOL_DAY = 'letivo';
+
     public const TYPE_HOLIDAY = 'feriado';
+
     public const TYPE_FINAL_VACATION = 'ferias_finais';
+
     public const TYPE_RECESS = 'recesso';
+
     public const TYPE_WEEKEND = 'fim_de_semana';
+
     public const TYPE_TRAINING = 'formacao';
+
     public const TYPE_CLASS_COUNCIL = 'conselho_classe';
+
     public const TYPE_MEMORY = 'memoria';
+
     public const TYPE_OTHER = 'outro';
 
     public const TYPE_LABELS = [
@@ -51,6 +59,7 @@ class CalendarDay extends Model
         'counts_as_school_day',
         'title',
         'description',
+        'manually_configured',
     ];
 
     protected function casts(): array
@@ -58,7 +67,26 @@ class CalendarDay extends Model
         return [
             'date' => 'date',
             'counts_as_school_day' => 'boolean',
+            'manually_configured' => 'boolean',
         ];
+    }
+
+    /** @param list<string> $periodNames */
+    public function isCustom(array $periodNames): bool
+    {
+        if ($this->manually_configured || filled($this->description)
+            || $this->counts_as_school_day !== ($this->type === self::TYPE_SCHOOL_DAY)) {
+            return true;
+        }
+
+        // Os calendários importados podem usar o nome do período nos dias letivos automáticos.
+        return match ($this->type) {
+            self::TYPE_SCHOOL_DAY => filled($this->title) && ! in_array($this->title, $periodNames, true),
+            self::TYPE_WEEKEND => filled($this->title) && $this->title !== 'Fim de semana',
+            self::TYPE_FINAL_VACATION => filled($this->title) && $this->title !== 'Férias',
+            self::TYPE_RECESS => filled($this->title) && $this->title !== 'Recesso escolar',
+            default => true,
+        };
     }
 
     public function academicYear(): BelongsTo

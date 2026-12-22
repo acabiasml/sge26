@@ -333,6 +333,7 @@ with tempfile.TemporaryDirectory() as directory:
         commands.append(('Corrigir o resultado documentado do 8º ano de 2025', 'php artisan migrate --path=database/migrations/2026_12_08_000001_correct_documented_eighth_grade_result.php --force --no-ansi'))
         commands.append(('Corrigir resultados conferidos pela média final arredondada', 'php artisan migrate --path=database/migrations/2026_12_08_000002_correct_verified_rounded_final_results.php --force --no-ansi'))
         commands.append(('Preparar arquivo de comprovantes de homologação', 'php artisan migrate --path=database/migrations/2026_12_15_000001_create_academic_year_approval_documents_table.php --force --no-ansi'))
+        commands.append(('Proteger as datas editadas do calendário', 'php artisan migrate --path=database/migrations/2026_12_22_000001_protect_manually_configured_calendar_days.php --force --no-ansi'))
         commands.append(('Preparar o acervo da Secretaria Escolar', 'php artisan migrate --path=database/migrations/2026_12_15_000002_create_school_archive.php --force --no-ansi'))
         commands.append(('Conferir exportação cifrada do acervo',
                          'php -r \'exit(class_exists("ZipArchive") && ZipArchive::isEncryptionMethodSupported(ZipArchive::EM_AES_256) ? 0 : 1);\''))

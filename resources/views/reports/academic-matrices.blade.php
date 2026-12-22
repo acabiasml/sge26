@@ -59,19 +59,13 @@
 <body>
 @php
     $authorization = app(\App\Support\TechnicalProgramAuthorization::class);
-    $printedCourses = $matrixGroups->pluck('courses')->collapse()
-        ->concat($matrixGroups->pluck('itineraries')->collapse()->pluck('offer'))->unique('id');
-    $courseNames = $printedCourses->mapWithKeys(fn ($course) => [
-        $course->id => $course->stage === \App\Models\AcademicCourse::STAGE_TECHNICAL
-            ? ($course->technicalProgram?->name ?? $course->name) : $course->name,
-    ]);
-    $repeatedNames = $courseNames->countBy()->filter(fn ($count) => $count > 1);
-    $lessonDurations = $printedCourses->groupBy('class_hour_minutes')->sortKeys();
 @endphp
     @forelse ($matrixGroups as $matrixGroup)
         <section class="matrix-page">
             @php
                 $areaAuthorizations = [];
+                $lessonDurations = $matrixGroup['courses']->groupBy('class_hour_minutes')->sortKeys();
+                $wide = $matrixGroup['courses']->count() > 3;
                 $matrixLetterhead = isset($letterhead['school']) ? \App\Support\PdfLetterhead::make($letterhead['school'], $matrixGroup['stage']) : $letterhead;
             @endphp
             @include('reports.partials.letterhead', [
@@ -83,32 +77,28 @@
             ])
 
             <div class="matrix-title">{{ $matrixGroup['title'] }}</div>
-            @if ($loop->first)
-                <div class="matrix-subtitle">
-                    Ano letivo {{ $academicYear->referenceYearsLabel() }}
-                    @if ($lessonDurations->count() === 1)
-                        · Hora-aula de {{ $lessonDurations->keys()->first() }} minutos
-                    @endif
-                </div>
-                @if ($lessonDurations->count() > 1)
-                    <div class="matrix-subtitle">
-                        <strong>Duração da hora-aula</strong>
-                        @foreach ($lessonDurations as $minutes => $durationCourses)
-                            · {{ $minutes }} min ({{ $durationCourses->map(fn ($course) => $courseNames[$course->id]
-                                .($repeatedNames->has($courseNames[$course->id])
-                                    ? ' — '.collect([$course->stageLabel(), $course->modalityLabel()])->filter()->join(' · ') : ''))->join(', ') }})
-                        @endforeach
-                    </div>
+            <div class="matrix-subtitle">
+                Ano letivo {{ $academicYear->referenceYearsLabel() }}
+                @if ($lessonDurations->count() === 1)
+                    · Hora-aula de {{ $lessonDurations->keys()->first() }} minutos
                 @endif
+            </div>
+            @if ($lessonDurations->count() > 1)
+                <div class="matrix-subtitle">
+                    <strong>Duração da hora-aula</strong>
+                    @foreach ($lessonDurations as $minutes => $durationCourses)
+                        · {{ $minutes }} min ({{ $durationCourses->pluck('name')->join(', ') }})
+                    @endforeach
+                </div>
             @endif
 
             <table class="matrix-table">
                 <thead>
                     <tr>
-                        <th rowspan="2" style="width: 24%">Área</th>
-                        <th rowspan="2" style="width: 36%">Componente curricular</th>
+                        <th rowspan="2" style="width: {{ $wide ? 22 : 24 }}%">Área</th>
+                        <th rowspan="2" style="width: {{ $wide ? 32 : 36 }}%">Componente curricular</th>
                         @foreach ($matrixGroup['courses'] as $course)
-                            <th colspan="2" scope="colgroup" style="width: {{ 40 / $matrixGroup['courses']->count() }}%">
+                            <th colspan="2" scope="colgroup" style="width: {{ ($wide ? 46 : 40) / $matrixGroup['courses']->count() }}%">
                                 {{ $course->name }}
                                 @if($matrixGroup['show_modalities'] && $course->modalityLabel())
                                     <br>{{ $course->modalityLabel() }}
@@ -118,8 +108,8 @@
                     </tr>
                     <tr>
                         @foreach ($matrixGroup['courses'] as $course)
-                            <th scope="col">CHS</th>
-                            <th scope="col">CHA (h)</th>
+                            <th scope="col" @if($wide) style="width: 4%" @endif>CHS</th>
+                            <th scope="col" @if($wide) style="width: 7.5%" @endif>CHA (h)</th>
                         @endforeach
                     </tr>
                 </thead>
@@ -178,6 +168,8 @@
                 </tbody>
             </table>
 
+            @include('reports.partials.matrix-load-legend')
+
             @foreach (array_filter($areaAuthorizations) as $areaName => $reference)
                 <p class="area-authorization"><strong>{{ $areaName }}</strong> · {{ $reference }}</p>
             @endforeach
@@ -185,6 +177,9 @@
             @foreach($matrixGroup['itineraries'] as $itinerary)
                 @php($offer = $itinerary['offer'])
                 <h3>{{ $itinerary['course']->name }} — Itinerário: {{ $offer->technicalProgram?->name ?? $offer->name }}</h3>
+                <div class="matrix-subtitle">
+                    Ano letivo {{ $academicYear->referenceYearsLabel() }} · Hora-aula de {{ $offer->class_hour_minutes }} minutos
+                </div>
                 @if($reference = $offer->technicalProgram?->authorizationReference())
                     <p class="area-authorization">{{ $reference }}</p>
                 @endif
@@ -213,14 +208,8 @@
                         </tr>
                     </tbody>
                 </table>
+                @include('reports.partials.matrix-load-legend')
             @endforeach
-
-            @if ($loop->last)
-                <p class="matrix-legend">
-                    <strong>CHS</strong> — Carga horária semanal (aulas por semana) ·
-                    <strong>CHA</strong> — Carga horária anual (horas-relógio)
-                </p>
-            @endif
 
             <div class="signature-block">
                 <div class="signature-date">

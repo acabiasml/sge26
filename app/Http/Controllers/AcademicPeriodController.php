@@ -195,112 +195,126 @@ class AcademicPeriodController extends Controller
     public function store(Request $request, AcademicYear $academicYear): RedirectResponse
     {
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear, planning: true);
-        $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'starts_at' => ['required', 'date', 'after_or_equal:'.$academicYear->starts_at->toDateString(), 'before_or_equal:'.$academicYear->ends_at->toDateString()],
-            'ends_at' => ['required', 'date', 'after_or_equal:starts_at', 'before_or_equal:'.$academicYear->ends_at->toDateString()],
-            'ignore_saturdays' => ['nullable', 'boolean'],
-            'ignore_sundays' => ['nullable', 'boolean'],
-            'allow_diary_entries_outside_period' => ['nullable', 'boolean'],
-            'position' => ['required', 'integer', 'min:1', 'max:99'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
-        $data['ignore_saturdays'] = $request->boolean('ignore_saturdays');
-        $data['ignore_sundays'] = $request->boolean('ignore_sundays');
-        $data['allow_diary_entries_outside_period'] = $request->boolean('allow_diary_entries_outside_period');
+        return DB::transaction(function () use ($request, $academicYear): RedirectResponse {
+            $academicYear = AcademicYear::query()->lockForUpdate()->findOrFail($academicYear->id);
+            $this->ensureYearIsOpen($academicYear, planning: true);
+            $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
-        $overlaps = $academicYear->periods()
-            ->where(function (Builder $query) use ($data): void {
-                $query->whereDate('starts_at', '<=', $data['ends_at'])
-                    ->whereDate('ends_at', '>=', $data['starts_at']);
-            })
-            ->exists();
+            $data = $request->validate([
+                'name' => ['required', 'string', 'max:255'],
+                'starts_at' => ['required', 'date', 'after_or_equal:'.$academicYear->starts_at->toDateString(), 'before_or_equal:'.$academicYear->ends_at->toDateString()],
+                'ends_at' => ['required', 'date', 'after_or_equal:starts_at', 'before_or_equal:'.$academicYear->ends_at->toDateString()],
+                'ignore_saturdays' => ['nullable', 'boolean'],
+                'ignore_sundays' => ['nullable', 'boolean'],
+                'allow_diary_entries_outside_period' => ['nullable', 'boolean'],
+                'position' => ['required', 'integer', 'min:1', 'max:99'],
+                'notes' => ['nullable', 'string', 'max:2000'],
+            ]);
+            $data['ignore_saturdays'] = $request->boolean('ignore_saturdays');
+            $data['ignore_sundays'] = $request->boolean('ignore_sundays');
+            $data['allow_diary_entries_outside_period'] = $request->boolean('allow_diary_entries_outside_period');
 
-        if ($overlaps) {
-            return back()->withErrors(['starts_at' => __('O período informado se sobrepõe a outro período deste ano letivo.')])->withInput();
-        }
+            $overlaps = $academicYear->periods()
+                ->where(function (Builder $query) use ($data): void {
+                    $query->whereDate('starts_at', '<=', $data['ends_at'])
+                        ->whereDate('ends_at', '>=', $data['starts_at']);
+                })
+                ->exists();
 
-        $period = $academicYear->periods()->create($data);
-        $defaultRule = $period->assessmentRules()->where('position', 1)->firstOrFail();
-        $this->createAssessmentsForRule($academicYear->id, $defaultRule);
-        $this->applyPeriodToCalendarDays($period);
-        $this->normalizeRecessBetweenPeriods($academicYear);
+            if ($overlaps) {
+                return back()->withErrors(['starts_at' => __('O período informado se sobrepõe a outro período deste ano letivo.')])->withInput();
+            }
 
-        return redirect()->route('academic-years.periods.index', $academicYear)
-            ->with('status', __('Período cadastrado com sucesso.'));
+            $period = $academicYear->periods()->create($data);
+            $defaultRule = $period->assessmentRules()->where('position', 1)->firstOrFail();
+            $this->createAssessmentsForRule($academicYear->id, $defaultRule);
+            $periodNames = $academicYear->periods()->pluck('name')->all();
+            $this->applyPeriodToCalendarDays($period, $periodNames);
+            $this->normalizeRecessBetweenPeriods($academicYear, $periodNames);
+
+            return redirect()->route('academic-years.periods.index', $academicYear)
+                ->with('status', __('Período cadastrado com sucesso.'));
+        });
     }
 
     public function destroy(Request $request, AcademicYear $academicYear, AcademicPeriod $period): RedirectResponse
     {
         abort_unless($period->academic_year_id === $academicYear->id, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear, planning: true);
-        $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
-        $periodStartsAt = $period->starts_at;
-        $periodEndsAt = $period->ends_at;
+        return DB::transaction(function () use ($request, $academicYear, $period): RedirectResponse {
+            $academicYear = AcademicYear::query()->lockForUpdate()->findOrFail($academicYear->id);
+            $period = $academicYear->periods()->findOrFail($period->id);
+            $this->ensureYearIsOpen($academicYear, planning: true);
+            $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
-        $period->delete();
+            $periodStartsAt = $period->starts_at;
+            $periodEndsAt = $period->ends_at;
 
-        if ($academicYear->periods()->doesntExist()) {
-            $this->resetCalendarDaysToVacation($academicYear, $academicYear->starts_at, $academicYear->ends_at);
-        } else {
-            $this->resetCalendarDaysToVacation($academicYear, $periodStartsAt, $periodEndsAt);
-            $this->normalizeRecessBetweenPeriods($academicYear);
-        }
+            $periodNames = $academicYear->periods()->pluck('name')->all();
+            $period->delete();
 
-        return redirect()->route('academic-years.periods.index', $academicYear)
-            ->with('status', __('Período removido com sucesso.'));
+            if ($academicYear->periods()->doesntExist()) {
+                $this->resetCalendarDaysToVacation($academicYear, $academicYear->starts_at, $academicYear->ends_at, $periodNames);
+            } else {
+                $this->resetCalendarDaysToVacation($academicYear, $periodStartsAt, $periodEndsAt, $periodNames);
+                $this->normalizeRecessBetweenPeriods($academicYear, $periodNames);
+            }
+
+            return redirect()->route('academic-years.periods.index', $academicYear)
+                ->with('status', __('Período removido com sucesso.'));
+        });
     }
 
     public function update(Request $request, AcademicYear $academicYear, AcademicPeriod $period): RedirectResponse
     {
         abort_unless($period->academic_year_id === $academicYear->id, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureYearIsOpen($academicYear, planning: true);
-        $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'starts_at' => ['required', 'date', 'after_or_equal:'.$academicYear->starts_at->toDateString(), 'before_or_equal:'.$academicYear->ends_at->toDateString()],
-            'ends_at' => ['required', 'date', 'after_or_equal:starts_at', 'before_or_equal:'.$academicYear->ends_at->toDateString()],
-            'ignore_saturdays' => ['nullable', 'boolean'],
-            'ignore_sundays' => ['nullable', 'boolean'],
-            'position' => ['required', 'integer', 'min:1', 'max:99'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
-        $data['ignore_saturdays'] = $request->boolean('ignore_saturdays');
-        $data['ignore_sundays'] = $request->boolean('ignore_sundays');
+        return DB::transaction(function () use ($request, $academicYear, $period): RedirectResponse {
+            $academicYear = AcademicYear::query()->lockForUpdate()->findOrFail($academicYear->id);
+            $period = $academicYear->periods()->findOrFail($period->id);
+            $this->ensureYearIsOpen($academicYear, planning: true);
+            $this->ensureCanChangeApprovedCalendar($request, $academicYear);
 
-        $overlaps = $academicYear->periods()
-            ->whereKeyNot($period->id)
-            ->where(function (Builder $query) use ($data): void {
-                $query->whereDate('starts_at', '<=', $data['ends_at'])
-                    ->whereDate('ends_at', '>=', $data['starts_at']);
-            })
-            ->exists();
+            $data = $request->validate([
+                'name' => ['required', 'string', 'max:255'],
+                'starts_at' => ['required', 'date', 'after_or_equal:'.$academicYear->starts_at->toDateString(), 'before_or_equal:'.$academicYear->ends_at->toDateString()],
+                'ends_at' => ['required', 'date', 'after_or_equal:starts_at', 'before_or_equal:'.$academicYear->ends_at->toDateString()],
+                'ignore_saturdays' => ['nullable', 'boolean'],
+                'ignore_sundays' => ['nullable', 'boolean'],
+                'position' => ['required', 'integer', 'min:1', 'max:99'],
+                'notes' => ['nullable', 'string', 'max:2000'],
+            ]);
+            $data['ignore_saturdays'] = $request->boolean('ignore_saturdays');
+            $data['ignore_sundays'] = $request->boolean('ignore_sundays');
 
-        if ($overlaps) {
-            return back()->withErrors(['starts_at' => __('O período informado se sobrepõe a outro período deste ano letivo.')])->withInput();
-        }
+            $overlaps = $academicYear->periods()
+                ->whereKeyNot($period->id)
+                ->where(function (Builder $query) use ($data): void {
+                    $query->whereDate('starts_at', '<=', $data['ends_at'])
+                        ->whereDate('ends_at', '>=', $data['starts_at']);
+                })
+                ->exists();
 
-        $oldStartsAt = $period->starts_at->copy();
-        $oldEndsAt = $period->ends_at->copy();
+            if ($overlaps) {
+                return back()->withErrors(['starts_at' => __('O período informado se sobrepõe a outro período deste ano letivo.')])->withInput();
+            }
 
-        DB::transaction(function () use ($academicYear, $period, $data, $oldStartsAt, $oldEndsAt): void {
+            $oldStartsAt = $period->starts_at;
+            $oldEndsAt = $period->ends_at;
+            $oldName = $period->name;
             $period->update($data);
-            $period->refresh();
 
-            $this->resetCalendarDaysOutsidePeriods($academicYear, $oldStartsAt, $oldEndsAt);
-            $this->applyPeriodToCalendarDays($period);
-            $this->normalizeRecessBetweenPeriods($academicYear);
+            $periodNames = $academicYear->periods()->pluck('name')->push($oldName)->unique()->values()->all();
+            $this->resetCalendarDaysOutsidePeriods($academicYear, $oldStartsAt, $oldEndsAt, $periodNames);
+            $this->applyPeriodToCalendarDays($period, $periodNames);
+            $this->normalizeRecessBetweenPeriods($academicYear, $periodNames);
+
+            return redirect()->route('academic-years.periods.index', $academicYear)
+                ->with('status', __('Período atualizado com sucesso.'));
         });
-
-        return redirect()->route('academic-years.periods.index', $academicYear)
-            ->with('status', __('Período atualizado com sucesso.'));
     }
 
     public function updateDiarySettings(Request $request, AcademicYear $academicYear, AcademicPeriod $period): RedirectResponse
@@ -832,164 +846,102 @@ class AcademicPeriodController extends Controller
         }
     }
 
-    private function applyPeriodToCalendarDays(AcademicPeriod $period): void
+    private function applyPeriodToCalendarDays(AcademicPeriod $period, array $periodNames): void
     {
-        $now = now();
-        $memoryDates = $period->academicYear->days()->where('type', CalendarDay::TYPE_MEMORY)
-            ->get(['date'])->keyBy(fn (CalendarDay $day): string => $day->date->toDateString());
+        $days = $this->calendarDaysInRange($period->academicYear, $period->starts_at, $period->ends_at);
 
         foreach (CarbonPeriod::create($period->starts_at, $period->ends_at) as $date) {
-            if ($memoryDates->has($date->toDateString())) {
+            $day = $days->get($date->toDateString());
+            if ($day?->isCustom($periodNames)) {
                 continue;
             }
 
             $isIgnoredWeekend = ($period->ignore_saturdays && $date->isSaturday())
                 || ($period->ignore_sundays && $date->isSunday());
 
-            CalendarDay::query()->updateOrCreate(
-                [
-                    'academic_year_id' => $period->academic_year_id,
-                    'date' => $date->toDateTimeString(),
-                ],
-                [
-                    'type' => $isIgnoredWeekend ? CalendarDay::TYPE_WEEKEND : CalendarDay::TYPE_SCHOOL_DAY,
-                    'counts_as_school_day' => ! $isIgnoredWeekend,
-                    'title' => $isIgnoredWeekend ? 'Fim de semana' : null,
-                    'description' => null,
-                    'updated_at' => $now,
-                ]
-            );
+            ($day ?? $period->academicYear->days()->make(['date' => $date]))->fill([
+                'type' => $isIgnoredWeekend ? CalendarDay::TYPE_WEEKEND : CalendarDay::TYPE_SCHOOL_DAY,
+                'counts_as_school_day' => ! $isIgnoredWeekend,
+                'title' => $isIgnoredWeekend ? 'Fim de semana' : null,
+                'description' => null,
+            ])->save();
         }
     }
 
-    private function resetCalendarDaysToVacation(AcademicYear $academicYear, $startsAt, $endsAt): void
+    private function resetCalendarDaysToVacation(AcademicYear $academicYear, $startsAt, $endsAt, array $periodNames): void
     {
-        $academicYear->days()
-            ->where('type', '!=', CalendarDay::TYPE_MEMORY)
-            ->whereDate('date', '>=', $startsAt->toDateString())
-            ->whereDate('date', '<=', $endsAt->toDateString())
-            ->update([
-                'type' => CalendarDay::TYPE_FINAL_VACATION,
-                'counts_as_school_day' => false,
-                'title' => 'Férias',
-                'description' => null,
-            ]);
+        foreach ($this->calendarDaysInRange($academicYear, $startsAt, $endsAt) as $day) {
+            if (! $day->isCustom($periodNames)) {
+                $day->update([
+                    'type' => CalendarDay::TYPE_FINAL_VACATION,
+                    'counts_as_school_day' => false,
+                    'title' => 'Férias',
+                    'description' => null,
+                ]);
+            }
+        }
     }
 
-    private function resetCalendarDaysOutsidePeriods(AcademicYear $academicYear, $startsAt, $endsAt): void
+    private function resetCalendarDaysOutsidePeriods(AcademicYear $academicYear, $startsAt, $endsAt, array $periodNames): void
     {
         $periods = $academicYear->periods()->get(['id', 'starts_at', 'ends_at']);
-        $preservedTypes = [
-            CalendarDay::TYPE_HOLIDAY,
-            CalendarDay::TYPE_TRAINING,
-            CalendarDay::TYPE_CLASS_COUNCIL,
-            CalendarDay::TYPE_MEMORY,
-            CalendarDay::TYPE_OTHER,
-        ];
+        $days = $this->calendarDaysInRange($academicYear, $startsAt, $endsAt);
 
         foreach (CarbonPeriod::create($startsAt, $endsAt) as $date) {
             $belongsToPeriod = $periods->contains(
                 fn (AcademicPeriod $period): bool => $date->betweenIncluded($period->starts_at, $period->ends_at)
             );
-
-            if ($belongsToPeriod) {
+            $day = $days->get($date->toDateString());
+            if ($belongsToPeriod || $day?->isCustom($periodNames)) {
                 continue;
             }
 
-            $calendarDay = $academicYear->days()
-                ->whereDate('date', $date->toDateString())
-                ->first();
-
-            if (in_array($calendarDay?->type, $preservedTypes, true)) {
-                continue;
-            }
-
-            CalendarDay::query()->updateOrCreate(
-                [
-                    'academic_year_id' => $academicYear->id,
-                    'date' => $date->toDateTimeString(),
-                ],
-                [
-                    'type' => $date->isWeekend() ? CalendarDay::TYPE_WEEKEND : CalendarDay::TYPE_FINAL_VACATION,
-                    'counts_as_school_day' => false,
-                    'title' => $date->isWeekend() ? null : 'Férias',
-                    'description' => null,
-                ]
-            );
+            ($day ?? $academicYear->days()->make(['date' => $date]))->fill([
+                'type' => $date->isWeekend() ? CalendarDay::TYPE_WEEKEND : CalendarDay::TYPE_FINAL_VACATION,
+                'counts_as_school_day' => false,
+                'title' => $date->isWeekend() ? null : 'Férias',
+                'description' => null,
+            ])->save();
         }
     }
 
-    private function normalizeRecessBetweenPeriods(AcademicYear $academicYear): void
+    private function normalizeRecessBetweenPeriods(AcademicYear $academicYear, array $periodNames): void
     {
-        $periods = $academicYear->periods()
-            ->orderBy('starts_at')
-            ->get()
-            ->values();
+        $periods = $academicYear->periods()->orderBy('starts_at')->get()->values();
 
-        if ($periods->count() < 2) {
-            return;
-        }
-
-        $preservedTypes = [
-            CalendarDay::TYPE_WEEKEND,
-            CalendarDay::TYPE_HOLIDAY,
-            CalendarDay::TYPE_TRAINING,
-            CalendarDay::TYPE_CLASS_COUNCIL,
-            CalendarDay::TYPE_MEMORY,
-            CalendarDay::TYPE_OTHER,
-        ];
-
-        $periods->each(function (AcademicPeriod $period, int $index) use ($periods, $academicYear, $preservedTypes): void {
+        foreach ($periods as $index => $period) {
             $nextPeriod = $periods->get($index + 1);
-
             if (! $nextPeriod) {
-                return;
+                continue;
             }
 
             $startsAt = $period->ends_at->copy()->addDay();
             $endsAt = $nextPeriod->starts_at->copy()->subDay();
-
             if ($startsAt->gt($endsAt)) {
-                return;
+                continue;
             }
 
+            $days = $this->calendarDaysInRange($academicYear, $startsAt, $endsAt);
             foreach (CarbonPeriod::create($startsAt, $endsAt) as $date) {
-                $calendarDay = $academicYear->days()
-                    ->whereDate('date', $date->toDateString())
-                    ->first();
-
-                if ($date->isWeekend()) {
-                    if (! $calendarDay) {
-                        CalendarDay::query()->create([
-                            'academic_year_id' => $academicYear->id,
-                            'date' => $date->toDateTimeString(),
-                            'type' => CalendarDay::TYPE_WEEKEND,
-                            'counts_as_school_day' => false,
-                            'title' => null,
-                            'description' => null,
-                        ]);
-                    }
-
+                $day = $days->get($date->toDateString());
+                if ($day?->isCustom($periodNames) || $day?->counts_as_school_day
+                    || $day?->type === CalendarDay::TYPE_WEEKEND || ($date->isWeekend() && $day)) {
                     continue;
                 }
 
-                if ($calendarDay?->counts_as_school_day || in_array($calendarDay?->type, $preservedTypes, true)) {
-                    continue;
-                }
-
-                CalendarDay::query()->updateOrCreate(
-                    [
-                        'academic_year_id' => $academicYear->id,
-                        'date' => $date->toDateTimeString(),
-                    ],
-                    [
-                        'type' => CalendarDay::TYPE_RECESS,
-                        'counts_as_school_day' => false,
-                        'title' => 'Recesso escolar',
-                        'description' => null,
-                    ]
-                );
+                ($day ?? $academicYear->days()->make(['date' => $date]))->fill([
+                    'type' => $date->isWeekend() ? CalendarDay::TYPE_WEEKEND : CalendarDay::TYPE_RECESS,
+                    'counts_as_school_day' => false,
+                    'title' => $date->isWeekend() ? null : 'Recesso escolar',
+                    'description' => null,
+                ])->save();
             }
-        });
+        }
+    }
+
+    private function calendarDaysInRange(AcademicYear $academicYear, $startsAt, $endsAt): Collection
+    {
+        return $academicYear->days()->whereDate('date', '>=', $startsAt->toDateString())->whereDate('date', '<=', $endsAt->toDateString())
+            ->get()->keyBy(fn (CalendarDay $day): string => $day->date->toDateString());
     }
 }

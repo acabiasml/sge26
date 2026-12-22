@@ -12,6 +12,7 @@ use App\Support\CurriculumCatalog;
 use App\Support\PdfLetterhead;
 use App\Support\PdfMetadata;
 use App\Support\SchoolSignatureStaff;
+use App\Support\StudentAcademicHistoryCompleteness;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -59,7 +60,7 @@ class AcademicMatricesPdfController extends Controller
                 ['name', 'asc'],
             ])
             ->groupBy('stage')
-            ->flatMap(fn (Collection $stageCourses): Collection => $stageCourses->sortBy('name')->chunk(3))
+            ->flatMap(fn (Collection $stageCourses): Collection => $this->splitStageCourses($stageCourses))
             ->map(function (Collection $stageCourses) use ($schoolId): array {
                 $stageCourses->each(fn (AcademicCourse $course) => $course->loadMissing('academicYear.periods', 'startsPeriod', 'endsPeriod'));
                 $rows = collect();
@@ -152,6 +153,27 @@ class AcademicMatricesPdfController extends Controller
                 ];
             })
             ->values();
+    }
+
+    private function splitStageCourses(Collection $courses): Collection
+    {
+        if ($courses->first()->stage !== AcademicCourse::STAGE_ELEMENTARY) {
+            return $courses->chunk(3);
+        }
+
+        $grades = app(StudentAcademicHistoryCompleteness::class);
+        [$finalYears, $otherYears] = $courses->partition(
+            fn (AcademicCourse $course): bool => $grades->gradeNumber($course->name, $course->stage) >= 6,
+        );
+
+        $finalYearTables = [];
+        foreach ($finalYears->groupBy(fn (AcademicCourse $course): int => $grades->gradeNumber($course->name, $course->stage))->sortKeys() as $gradeCourses) {
+            foreach ($gradeCourses->values() as $index => $course) {
+                $finalYearTables[$index][] = $course;
+            }
+        }
+
+        return $otherYears->chunk(3)->concat(collect($finalYearTables)->map(fn (array $table): Collection => collect($table)));
     }
 
     private function matrixLoad(AcademicCourse $course, Collection $components): array

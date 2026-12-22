@@ -644,6 +644,55 @@ class AcademicCalendarTest extends TestCase
         ]);
     }
 
+    public function test_period_changes_preserve_registered_dates_and_recalculate_automatic_days(): void
+    {
+        $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+        $year = $this->academicYear(['starts_at' => '2026-02-01', 'ends_at' => '2026-02-20']);
+        $this->actingAs($admin);
+
+        $holiday = ['date' => '2026-02-05', 'type' => CalendarDay::TYPE_HOLIDAY, 'counts_as_school_day' => false,
+            'title' => 'Feriado municipal', 'description' => 'Feriado cadastrado antes da proteção'];
+        $year->days()->create($holiday);
+        $legacyRecess = ['date' => '2026-02-12', 'type' => CalendarDay::TYPE_RECESS, 'counts_as_school_day' => false,
+            'title' => 'Recesso do aniversário da escola'];
+        $year->days()->create($legacyRecess);
+
+        foreach ([
+            ['date' => '2026-02-03', 'type' => CalendarDay::TYPE_CLASS_COUNCIL, 'counts_as_school_day' => true, 'title' => 'Conselho'],
+            ['date' => '2026-02-07', 'type' => CalendarDay::TYPE_SCHOOL_DAY, 'counts_as_school_day' => true],
+            ['date' => '2026-02-11', 'type' => CalendarDay::TYPE_TRAINING, 'counts_as_school_day' => false, 'description' => 'Planejamento'],
+            ['date' => '2026-02-14', 'type' => CalendarDay::TYPE_RECESS, 'counts_as_school_day' => false, 'title' => 'Recesso escolar'],
+        ] as $day) {
+            $this->postJson(route('academic-years.days.store', $year), $day)->assertOk();
+        }
+        $snapshot = $year->days()->orderBy('date')->get()->keyBy(fn (CalendarDay $day) => $day->date->toDateString());
+
+        $attributes = ['name' => '1º Bimestre', 'starts_at' => '2026-02-02', 'ends_at' => '2026-02-09',
+            'position' => 1, 'ignore_saturdays' => true, 'ignore_sundays' => true];
+        $this->post(route('academic-years.periods.store', $year), $attributes)->assertRedirect();
+        $period = $year->periods()->sole();
+        $this->post(route('academic-years.periods.store', $year), [
+            ...$attributes, 'name' => '2º Bimestre', 'starts_at' => '2026-02-17',
+            'ends_at' => '2026-02-20', 'position' => 2,
+        ])->assertRedirect();
+        $this->put(route('academic-years.periods.update', [$year, $period]), [
+            ...$attributes, 'starts_at' => '2026-02-04', 'ends_at' => '2026-02-15',
+        ])->assertRedirect();
+
+        foreach ($snapshot as $day) {
+            $this->assertSame($day->getAttributes(), $day->fresh()->getAttributes());
+        }
+        $this->assertSame(CalendarDay::TYPE_FINAL_VACATION, $year->days()->whereDate('date', '2026-02-02')->sole()->type);
+        $this->assertSame(CalendarDay::TYPE_SCHOOL_DAY, $year->days()->whereDate('date', '2026-02-13')->sole()->type);
+
+        $this->delete(route('academic-years.periods.destroy', [$year, $period]))->assertRedirect();
+        $this->delete(route('academic-years.periods.destroy', [$year, $year->periods()->sole()]))->assertRedirect();
+        foreach ($snapshot as $day) {
+            $this->assertSame($day->getAttributes(), $day->fresh()->getAttributes());
+        }
+        $this->assertSame(2, $year->schoolDayCount());
+    }
+
     public function test_academic_period_update_cannot_overlap_another_period(): void
     {
         $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
@@ -3122,13 +3171,69 @@ class AcademicCalendarTest extends TestCase
             ->getContent();
 
         $this->assertGreaterThanOrEqual(3, preg_match_all('~/Type\s*/Page\b~', $pdf));
-        $this->assertSame(['Ano letivo 2026 · Hora-aula de 50 minutos'], $metadata['matrix-subtitle']);
-        $this->assertCount(1, $metadata['matrix-legend']);
+        $this->assertSame(array_fill(0, 2, 'Ano letivo 2026 · Hora-aula de 50 minutos'), $metadata['matrix-subtitle']);
+        $this->assertCount(2, $metadata['matrix-legend']);
         $this->assertSame(['Linguagens', 'Matemática', 'Linguagens', 'Matemática'], $labels);
         $expected = array_map(fn (int $number): string => sprintf('Componente curricular %02d', $number), range(1, 48));
         $this->assertSame([...$expected, ...$expected], $components);
         $this->assertSame(array_fill(0, 2, 'Matemática · '.$reference), $references);
         $this->assertEqualsWithDelta($componentHeights[$expected[13]][0], $componentHeights[$expected[12]][0], 1);
+    }
+
+    public function test_academic_matrices_pdf_groups_the_final_elementary_years_and_labels_each_table(): void
+    {
+        $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
+        $year = $this->academicYear();
+        $elementaryArea = KnowledgeArea::where('name', 'Matemática')->firstOrFail();
+        $highSchoolArea = KnowledgeArea::where('name', 'Matemática e suas Tecnologias')->firstOrFail();
+        $minutesByStage = [AcademicCourse::STAGE_ELEMENTARY => 50, AcademicCourse::STAGE_HIGH_SCHOOL => 60];
+
+        foreach ($minutesByStage as $stage => $minutes) {
+            $grades = $stage === AcademicCourse::STAGE_ELEMENTARY ? [6, 7, 8, 9] : [1, 2, 3];
+            $area = $stage === AcademicCourse::STAGE_ELEMENTARY ? $elementaryArea : $highSchoolArea;
+            foreach ($grades as $grade) {
+                $course = $year->courses()->create(['name' => $grade.'º Ano', 'stage' => $stage, 'class_hour_minutes' => $minutes]);
+                $course->components()->create(['name' => 'Matemática', 'knowledge_area_id' => $area->id, 'weekly_lessons' => 5]);
+                $course->components()->create(['name' => 'Componente em horas', 'knowledge_area_id' => $area->id, 'workload_hours' => 900]);
+            }
+        }
+
+        $sections = [];
+        $this->app->extend('dompdf.wrapper', function ($pdf) use (&$sections) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$sections): void {
+                $node = $frame->get_node();
+                if (! $node instanceof \DOMElement) {
+                    return;
+                }
+
+                $class = $node->getAttribute('class');
+                if (in_array($class, ['matrix-subtitle', 'matrix-legend', 'total-row'], true)) {
+                    $sections[$class][] = Str::squish($node->textContent);
+                }
+                if ($node->tagName === 'thead' && $node->parentNode->getAttribute('class') === 'matrix-table') {
+                    $sections['grades'][] = collect(iterator_to_array($node->getElementsByTagName('th')))
+                        ->filter(fn ($cell) => $cell->getAttribute('scope') === 'colgroup')
+                        ->map(fn ($cell) => Str::squish($cell->textContent))->values()->all();
+                    $box = $frame->get_border_box();
+                    $sections['right_edge'][] = $box['x'] + $box['w'];
+                    $sections['page_width'][] = $canvas->get_width();
+                }
+            }]]);
+
+            return $pdf;
+        });
+
+        $this->actingAs($admin)->get(route('academic-years.matrices-pdf', $year))->assertOk();
+        $this->assertSame([['6º Ano', '7º Ano', '8º Ano', '9º Ano'], ['1º Ano', '2º Ano', '3º Ano']], $sections['grades']);
+        $this->assertSame([
+            'Ano letivo 2026 · Hora-aula de 50 minutos',
+            'Ano letivo 2026 · Hora-aula de 60 minutos',
+        ], $sections['matrix-subtitle']);
+        $this->assertCount(2, $sections['matrix-legend']);
+        $this->assertCount(2, $sections['total-row']);
+        foreach ($sections['right_edge'] as $index => $rightEdge) {
+            $this->assertLessThan($sections['page_width'][$index], $rightEdge);
+        }
     }
 
     public function test_high_school_matrices_pdf_prints_the_registered_technical_course_and_formation_subtotals(): void
@@ -3333,7 +3438,10 @@ class AcademicCalendarTest extends TestCase
         });
 
         $this->actingAs($admin)->get(route('academic-years.courses.matrix-pdf', [$year, $course]))->assertOk();
-        $this->assertSame(['Ano letivo 2026', 'Duração da hora-aula · 50 min (3º Ano) · 55 min (Curso Técnico)'], $subtitles);
+        $this->assertSame([
+            'Ano letivo 2026 · Hora-aula de 50 minutos',
+            'Ano letivo 2026 · Hora-aula de 55 minutos',
+        ], $subtitles);
         $this->assertContains(['Desenho Técnico', 'Módulo II', '—', '60,00'], $printedRows);
         $this->assertContains(['Prática do módulo', 'Módulo II', '0 / 1', '18,33'], $printedRows);
         $this->assertContains(['TOTAL GERAL DA MATRIZ COM ESTE ITINERÁRIO', '—', '111,67'], $printedRows);

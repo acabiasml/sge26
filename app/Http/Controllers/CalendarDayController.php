@@ -65,6 +65,7 @@ class CalendarDayController extends Controller
         $dates = CarbonPeriod::create($data['date'], $data['date_end'] ?? $data['date']);
         $values = [
             'type' => $data['type'],
+            'manually_configured' => true,
             'counts_as_school_day' => $request->boolean('counts_as_school_day'),
             'title' => $data['title'] ?? null,
         ];
@@ -101,9 +102,11 @@ class CalendarDayController extends Controller
     {
         abort_unless($day->academic_year_id === $academicYear->id, 404);
         abort_unless($request->user()->canManageSchool($academicYear->school_id), 403);
-        $this->ensureCanChangeApprovedCalendar($request, $academicYear);
-
-        $day->delete();
+        DB::transaction(function () use ($request, $academicYear, $day): void {
+            $year = AcademicYear::query()->lockForUpdate()->findOrFail($academicYear->id);
+            $this->ensureCanChangeApprovedCalendar($request, $year);
+            $day->delete();
+        });
 
         return redirect()->to(route('academic-years.show', $academicYear).'#section-calendario')
             ->with('status', __('Dia do calendário removido com sucesso.'));
