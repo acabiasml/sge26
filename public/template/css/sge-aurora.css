@@ -281,7 +281,7 @@ html:is([data-theme$="-light"], [data-theme$="-dark"]) :focus-visible { outline:
 
 html:is([data-theme$="-light"], [data-theme$="-dark"]) .sge-calendar-weekdays span,
 html:is([data-theme$="-light"], [data-theme$="-dark"]) .sge-calendar-day-empty,
-html:is([data-theme$="-light"], [data-theme$="-dark"]) .sge-calendar-day-fim_de_semana { background: var(--aurora-raised); color: var(--aurora-muted); }
+html:is([data-theme$="-light"], [data-theme$="-dark"]) .sge-calendar-day-fim_de_semana:not(.is-in-period) { background: var(--aurora-raised); color: var(--aurora-muted); }
 
 html:is([data-theme$="-light"], [data-theme$="-dark"]) .sge-calendar-day,
 html:is([data-theme$="-light"], [data-theme$="-dark"]) .sge-calendar-date,

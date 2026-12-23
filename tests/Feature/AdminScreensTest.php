@@ -1423,6 +1423,13 @@ class AdminScreensTest extends TestCase
         $secondYear = $this->activeAcademicYear($secondSchool, 'Calendário Dois');
         $month = now()->copy()->startOfMonth();
 
+        $firstYear->periods()->create([
+            'name' => 'Bimestre do mês',
+            'starts_at' => $month->toDateString(),
+            'ends_at' => $month->copy()->endOfMonth()->toDateString(),
+            'position' => 1,
+        ]);
+
         CalendarDay::query()->create([
             'academic_year_id' => $firstYear->id,
             'date' => $month->toDateString(),
@@ -1445,7 +1452,9 @@ class AdminScreensTest extends TestCase
         $this->actingAs($admin)
             ->get(route('dashboard.calendar', ['calendar_month' => $month->format('Y-m')]))
             ->assertOk()
-            ->assertSee('data-calendar-mark="CC">CC*</span>', false)
+            ->assertSee('is-in-period sge-calendar-period-1', false)
+            ->assertSee('data-calendar-mark="IP">IP*</span>', false)
+            ->assertSee('data-calendar-mark="CC">CC</span>', false)
             ->assertSee('data-calendar-mark="RE">RE</span>', false)
             ->assertViewHas('calendarGrid', fn (array $grid): bool => $grid['school_days_count'] === 1);
 

@@ -11,7 +11,7 @@
                     $isToday = $entry['in_range'] && $entry['date']->isSameDay($calendarToday);
                     $classes = trim('sge-calendar-day sge-calendar-day-'.$entry['primary_type']
                         .(! $entry['in_range'] ? ' is-outside-month' : '')
-                        .($entry['period_class'] ? ' '.$entry['period_class'] : '')
+                        .($entry['period_class'] ? ' is-in-period '.$entry['period_class'] : '')
                         .($entry['counts_as_school_day'] ? ' is-school-day' : '')
                         .($entry['has_birthdays'] ? ' has-birthday' : ''));
                 @endphp

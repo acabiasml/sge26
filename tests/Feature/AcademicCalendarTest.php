@@ -845,14 +845,18 @@ class AcademicCalendarTest extends TestCase
             ->assertOk();
         $this->postJson($store, ['date' => '2026-09-08', 'date_end' => '2026-09-09', 'type' => CalendarDay::TYPE_RECESS, 'title' => 'Emenda da Independência'])
             ->assertOk();
+        $this->postJson($store, ['date' => '2026-09-30', 'type' => CalendarDay::TYPE_CLASS_COUNCIL, 'counts_as_school_day' => true])
+            ->assertOk();
 
         $html = $this->actingAs($viewer)->getJson($state, ['If-None-Match' => $revision])
-            ->assertOk()->assertJsonPath('school_day_count', 1)->assertJsonPath('day_count', 8)->json('html');
+            ->assertOk()->assertJsonPath('school_day_count', 2)->assertJsonPath('day_count', 9)->json('html');
         $document = new \DOMDocument;
         @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
         $xpath = new \DOMXPath($document);
-        $this->assertSame('IP*', $xpath->evaluate('string(//button[@data-calendar-day="2026-08-01"]/span[@class="sge-calendar-code"])'));
-        $this->assertSame('M', $xpath->evaluate('string(//button[@data-calendar-day="2026-08-15"]/span[@class="sge-calendar-code"])'));
+        $this->assertSame('IP*', $xpath->evaluate('normalize-space(//button[@data-calendar-day="2026-08-01"]/span[@class="sge-calendar-code"])'));
+        $this->assertSame('M', $xpath->evaluate('normalize-space(//button[@data-calendar-day="2026-08-15"]/span[@class="sge-calendar-code"])'));
+        $this->assertSame('TP* CC', $xpath->evaluate('normalize-space(//button[@data-calendar-day="2026-09-30"]/span[@class="sge-calendar-code"])'));
+        $this->assertStringContainsString('is-in-period sge-calendar-period-1', $xpath->evaluate('string(//button[@data-calendar-day="2026-09-30"]/@class)'));
         $this->assertSame(1, $xpath->query('//details[@data-calendar-group="recesses"]//li')->length);
         $this->assertSame(1, $xpath->query('//details[@data-calendar-group="bridges"]//li')->length);
         $this->assertSame(2, $xpath->query('//details[@data-calendar-group="bridges"]//time')->length);
@@ -966,7 +970,7 @@ class AcademicCalendarTest extends TestCase
             1 => [CalendarDay::TYPE_SCHOOL_DAY, true, ''],
             3 => [CalendarDay::TYPE_SCHOOL_DAY, false, 'S'],
             10 => [CalendarDay::TYPE_SCHOOL_DAY, true, 'S*'],
-            12 => [CalendarDay::TYPE_SCHOOL_DAY, true, '*'],
+            12 => [CalendarDay::TYPE_CLASS_COUNCIL, true, 'CC*'],
             17 => [CalendarDay::TYPE_WEEKEND, true, 'S*'],
             24 => [CalendarDay::TYPE_WEEKEND, false, 'S'],
             26 => [CalendarDay::TYPE_PARENT_MEETING, false, 'RP'],
@@ -998,6 +1002,7 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame('RP', $cells[23]['event_code']);
         $this->assertSame('IP*', $gridEntries->get('2026-01-05')['code']);
         $this->assertSame('TP*', $gridEntries->get('2026-01-23')['code']);
+        $this->assertSame('RP', $gridEntries->get('2026-01-23')['event_code']);
         foreach ($expectedCodes as $day => $code) {
             $this->assertSame($code, $cells[$day]['code']);
             $entry = $gridEntries->get(sprintf('2026-01-%02d', $day));
@@ -1006,13 +1011,16 @@ class AcademicCalendarTest extends TestCase
             }
         }
         $this->assertSame('period-color-1', $cells[10]['class']);
+        $this->assertSame($cells[10]['class'], $cells[12]['class']);
+        $this->assertSame($cells[10]['class'], $cells[23]['class']);
+        $this->assertSame('parent-meeting', $cells[26]['class']);
         $this->assertSame(6, $calendar['schoolDays']);
         $this->assertSame(6, $year->schoolDayCount());
         $this->assertSame(4, $calendar['schoolWeeks']);
         $this->assertSame([5, 0, 1], array_column($calendar['periods'], 'school_days'));
         $this->assertSame(6, collect($cells)->filter(fn (array $cell): bool => str_ends_with($cell['code'], '*'))->count());
         $this->assertContains('Feriado municipal', array_column($specialDates['general'], 'description'));
-        $this->assertSame(['31/01'], array_column($specialDates['councils'], 'date'));
+        $this->assertSame(['12/01', '31/01'], array_column($specialDates['councils'], 'date'));
         $this->assertSame(['23/01', '26/01'], array_column($specialDates['parent_meetings'], 'date'));
     }
 

@@ -105,13 +105,18 @@ class CalendarDay extends Model
 
     public function printCode(): string
     {
-        $code = $this->type === self::TYPE_SCHOOL_DAY ? '' : (self::PRINT_CODES[$this->type] ?? 'O');
+        $code = $this->eventCode();
 
         if ($code === '' && $this->date?->isSaturday()) {
             $code = 'S';
         }
 
         return $code.($this->counts_as_school_day ? '*' : '');
+    }
+
+    public function eventCode(): string
+    {
+        return $this->type === self::TYPE_SCHOOL_DAY ? '' : (self::PRINT_CODES[$this->type] ?? self::PRINT_CODES[self::TYPE_OTHER]);
     }
 
     /**

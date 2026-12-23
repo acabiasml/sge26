@@ -48,6 +48,7 @@ class AcademicCalendarGrid
                 'in_academic_year' => $date->betweenIncluded($academicYear->starts_at, $academicYear->ends_at),
                 'day' => $day,
                 'code' => self::codeForDate($date, $day, $periodMarker),
+                'event_code' => $periodMarker ? $day?->eventCode() : null,
                 'period_index' => $periodIndex,
                 'period_class' => $periodIndex ? 'sge-calendar-period-'.$periodIndex : null,
                 'label' => self::labelForDate($date, $day, $periodMarker),
@@ -164,7 +165,10 @@ class AcademicCalendarGrid
         }
 
         return $dayEntries
-            ->map(fn (array $entry): string => self::codeForDate($date, $entry['day'], $entry['period_marker']))
+            ->flatMap(fn (array $entry): array => [
+                self::codeForDate($date, $entry['day'], $entry['period_marker']),
+                $entry['period_marker'] ? $entry['day']->eventCode() : null,
+            ])
             ->filter()
             ->unique()
             ->values();

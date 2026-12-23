@@ -104,7 +104,7 @@ class AcademicCalendarPdfController extends Controller
                     $periodTotals[$periodId] = ($periodTotals[$periodId] ?? 0) + 1;
                     $week = $date->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
                     $weeks[$week] = $periodWeeks[$periodId][$week] = true;
-                    $periodColor = $periodColors->get($periodId, 'school-day');
+                    $periodColor = $periodColors->get($periodId);
                     $schoolDays++;
                 }
 
@@ -114,14 +114,13 @@ class AcademicCalendarPdfController extends Controller
                     $monthDays[$dayNumber] = [
                         'code' => ($start ? 'IP' : 'TP').($isSchoolDay ? '*' : ''),
                         'class' => $periodColor ?? $periodColors->get(($start ?? $end)->id),
-                        'event_code' => in_array($calendarDay?->type, [CalendarDay::TYPE_CLASS_COUNCIL, CalendarDay::TYPE_PARENT_MEETING], true)
-                            ? CalendarDay::PRINT_CODES[$calendarDay->type] : null,
+                        'event_code' => $calendarDay?->eventCode(),
                     ];
 
                     continue;
                 }
 
-                $monthDays[$dayNumber] = $this->dayCell($calendarDay, $date, $periodColor);
+                $monthDays[$dayNumber] = $this->dayCell($calendarDay, $date, $isSchoolDay, $periodColor);
             }
 
             $months[] = [
@@ -160,7 +159,7 @@ class AcademicCalendarPdfController extends Controller
     /**
      * @return array{code: string, class: string}
      */
-    private function dayCell(?CalendarDay $calendarDay, Carbon $date, ?string $periodColor): array
+    private function dayCell(?CalendarDay $calendarDay, Carbon $date, bool $isSchoolDay, ?string $periodColor): array
     {
         if ($calendarDay === null) {
             return [
@@ -169,7 +168,7 @@ class AcademicCalendarPdfController extends Controller
             ];
         }
 
-        if ($calendarDay->type === CalendarDay::TYPE_WEEKEND && $periodColor === null) {
+        if ($calendarDay->type === CalendarDay::TYPE_WEEKEND && ! $isSchoolDay) {
             return [
                 'code' => $date->isSaturday() ? 'S' : ($date->isSunday() ? 'D' : 'O'),
                 'class' => $date->isWeekend() ? 'weekend' : 'other',
@@ -177,9 +176,8 @@ class AcademicCalendarPdfController extends Controller
         }
 
         return [
-            'code' => $periodColor ? $calendarDay->printCode() : rtrim($calendarDay->printCode(), '*'),
-            'class' => $periodColor && in_array($calendarDay->type, [CalendarDay::TYPE_SCHOOL_DAY, CalendarDay::TYPE_WEEKEND], true)
-                ? $periodColor : $this->dayClass($calendarDay),
+            'code' => $isSchoolDay ? $calendarDay->printCode() : rtrim($calendarDay->printCode(), '*'),
+            'class' => $periodColor ?? ($isSchoolDay && $calendarDay->eventCode() === '' ? 'school-day' : $this->dayClass($calendarDay)),
         ];
     }
 

@@ -1176,7 +1176,7 @@ button.sge-calendar-day:focus {
     --sge-calendar-mark-color: var(--sge-chart-outro);
 }
 
-.sge-calendar-day:where(:not(.is-outside-month, .is-outside-year)):is(
+.sge-calendar-day:where(:not(.is-in-period, .is-outside-month, .is-outside-year)):is(
     .sge-calendar-day-feriado, .sge-calendar-day-ferias_finais, .sge-calendar-day-recesso,
     .sge-calendar-day-formacao, .sge-calendar-day-conselho_classe, .sge-calendar-day-reuniao_pais,
     .sge-calendar-day-memoria, .sge-calendar-day-outro
@@ -1184,7 +1184,7 @@ button.sge-calendar-day:focus {
     background: color-mix(in srgb, var(--sge-calendar-mark-color) 30%, var(--sge-paper));
 }
 
-.sge-calendar-day.sge-calendar-day-ferias_finais:where(:not(.is-outside-month, .is-outside-year)) {
+.sge-calendar-day.sge-calendar-day-ferias_finais:where(:not(.is-in-period, .is-outside-month, .is-outside-year)) {
     background-image: repeating-linear-gradient(135deg,
         transparent 0 .35rem,
         color-mix(in srgb, var(--sge-calendar-mark-color) 18%, transparent) .35rem .43rem
