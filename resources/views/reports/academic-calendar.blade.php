@@ -46,6 +46,7 @@
         .panel-title { color: #6B3D2E; font-weight: 600; text-transform: uppercase; font-size: 11px; margin-bottom: 2px; }
         .legend { width: 43%; }
         .legend-table td { padding: 0 2px; border-bottom: .4px solid #eadfd8; }
+        .legend-table .meeting-label { white-space: nowrap; }
         .legend .code { width: 7%; font-weight: 600; text-align: center; border: .45px solid #b99686; }
         .summary-note { margin-top: 3px; }
         .special-dates { margin-top: 4px; table-layout: fixed; border: .6px solid #d8c8bf; line-height: 1.05; }
@@ -74,10 +75,9 @@
             'councils' => 'Conselhos de classe',
             'parent_meetings' => 'Reuniões de pais e mestres',
         ];
-        $compactLegend = array_replace($legend, [
+        $shortLegendLabels = [
             'IP' => 'Início do período', 'TP' => 'Fim do período', 'M' => 'Memória',
-            '' => 'Sem marcação',
-        ]);
+        ];
         $legendColors = [
             '*' => 'school-day', 'S' => 'weekend', 'D' => 'weekend', 'F' => 'holiday', 'FF' => 'vacation',
             'RE' => 'recess', 'EP' => 'training', 'CC' => 'council', 'RP' => 'parent-meeting',
@@ -154,19 +154,30 @@
                 <div class="panel">
                     <div class="panel-title">Legenda</div>
                     <table class="legend-table">
-                        @foreach (array_chunk($compactLegend, 3, true) as $legendChunk)
+                        @foreach (array_chunk(array_diff_key($legend, ['RP' => true]), 3, true) as $legendChunk)
                             <tr>
                                 @foreach ($legendChunk as $code => $label)
                                     <td class="code {{ $legendColors[$code] ?? '' }}">{{ $code }}</td>
-                                    <td>{{ $label }}</td>
+                                    <td>{{ $shortLegendLabels[$code] ?? $label }}</td>
                                 @endforeach
                                 @if (count($legendChunk) < 3)
                                     <td colspan="{{ (3 - count($legendChunk)) * 2 }}"></td>
                                 @endif
                             </tr>
                         @endforeach
+                        @if (isset($legend['RP']))
+                            <tr>
+                                <td class="code {{ $legendColors['RP'] }}">RP</td>
+                                <td class="meeting-label" colspan="5">{{ $legend['RP'] }}</td>
+                            </tr>
+                        @endif
                     </table>
-                    <div class="summary-note">O * marca dia letivo também junto às siglas. Cores dos períodos no quadro ao lado.</div>
+                    @if (isset($legend['*']) || $periodSummary)
+                        <div class="summary-note">
+                            @if (isset($legend['*'])) O * marca dia letivo também junto às siglas. @endif
+                            @if ($periodSummary) Cores dos períodos no quadro ao lado. @endif
+                        </div>
+                    @endif
                 </div>
             </td>
             <td class="meta">

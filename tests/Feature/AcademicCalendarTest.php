@@ -862,6 +862,9 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame(2, $xpath->query('//details[@data-calendar-group="bridges"]//time')->length);
         $this->assertStringContainsString('Fundação da escola', $xpath->evaluate('string(//details[@data-calendar-group="memories"]//li)'));
         $this->assertStringContainsString('III Bimestre', $xpath->evaluate('string(//details[@data-calendar-group="periods"]//li)'));
+        $legendItems = $xpath->query('//div[contains(@class, "sge-calendar-legend")]//strong');
+        $legendCodes = array_map(fn (\DOMElement $item): string => $item->textContent, iterator_to_array($legendItems));
+        $this->assertSame(['*', 'S', 'D', 'F', 'RE', 'CC', 'IP', 'TP', 'M'], $legendCodes);
     }
 
     public function test_dashboard_shows_announcements_and_calendar_days(): void
@@ -3067,6 +3070,7 @@ class AcademicCalendarTest extends TestCase
         $year->days()->create(['date' => '2027-05-08', 'type' => CalendarDay::TYPE_SCHOOL_DAY, 'counts_as_school_day' => true]);
         $year->days()->create(['date' => '2027-05-09', 'type' => CalendarDay::TYPE_FINAL_VACATION, 'counts_as_school_day' => false]);
         $year->days()->create(['date' => '2027-05-10', 'type' => CalendarDay::TYPE_RECESS, 'counts_as_school_day' => false]);
+        $year->days()->create(['date' => '2027-04-01', 'type' => CalendarDay::TYPE_PARENT_MEETING, 'counts_as_school_day' => false]);
 
         $boxes = [];
         $captions = [];
@@ -3120,7 +3124,9 @@ class AcademicCalendarTest extends TestCase
         $this->assertContains('conselhos de classe', $captions['panel-title']);
         $this->assertContains('reuniões de pais e mestres', $captions['panel-title']);
         $this->assertSame('Recesso escolar', $captions['legend']['RE']);
-        $this->assertArrayHasKey('RP', $captions['legend']);
+        $this->assertSame('Reunião de pais e mestres', $captions['legend']['RP']);
+        $this->assertArrayNotHasKey('CC', $captions['legend']);
+        $this->assertArrayNotHasKey('EP', $captions['legend']);
         foreach (array_keys($captions['legend']) as $code) {
             $this->assertMatchesRegularExpression('/^(?:[A-Z]{1,2}|\*)?$/D', $code);
         }

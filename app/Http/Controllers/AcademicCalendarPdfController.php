@@ -26,6 +26,8 @@ class AcademicCalendarPdfController extends Controller
 
         $academicYear->load(['school', 'days', 'periods']);
         $calendar = $this->calendar($academicYear);
+        $cells = collect($calendar['months'])->pluck('days')->collapse();
+        $codes = $cells->pluck('code')->concat($cells->pluck('event_code')->filter());
         $issuedDocument = $this->issuedDocument($request, $academicYear, $calendar['schoolDays'], $calendar['schoolWeeks']);
         $signatureDate = $academicYear->approved_at ?? now();
 
@@ -34,7 +36,7 @@ class AcademicCalendarPdfController extends Controller
             'issuedDocument' => $issuedDocument,
             'verificationUrl' => route('documents.verify', $issuedDocument->verification_code),
             'calendar' => $calendar['months'],
-            'legend' => CalendarDay::printLegend(),
+            'legend' => CalendarDay::printLegend($codes),
             'letterhead' => PdfLetterhead::forCourses($academicYear->school, $academicYear->courses, $academicYear->reference_year),
             'signatureDate' => $signatureDate,
             'directorName' => $this->directorName($academicYear, $signatureDate),

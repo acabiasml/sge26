@@ -1456,6 +1456,7 @@ class AdminScreensTest extends TestCase
             ->assertSee('data-calendar-mark="IP">IP*</span>', false)
             ->assertSee('data-calendar-mark="CC">CC</span>', false)
             ->assertSee('data-calendar-mark="RE">RE</span>', false)
+            ->assertDontSee('data-calendar-mark="FF"', false)
             ->assertViewHas('calendarGrid', fn (array $grid): bool => $grid['school_days_count'] === 1);
 
         $this->get(route('dashboard.indicators', ['calendar_month' => $month->format('Y-m')]))

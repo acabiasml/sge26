@@ -33,17 +33,33 @@
 
     @include('dashboard._combined-calendar')
 
-    <div class="sge-home-calendar-footer">
-        <div role="group" class="sge-calendar-legend" aria-label="{{ __('dashboard.calendar_legend') }}">
-            <span><strong>L</strong> {{ __('dashboard.school_day') }}</span>
-            <span><strong class="sge-dot sge-dot-orange"></strong> {{ __('dashboard.birthday') }}</span>
-            <span><strong class="sge-calendar-code-mark" data-calendar-mark="FF">FF</strong> {{ __('Férias') }}</span>
-            <span><strong class="sge-calendar-code-mark" data-calendar-mark="RE">RE</strong> {{ __('Recesso escolar') }}</span>
+    @php
+        $calendarCodes = $calendarGrid['weeks']->collapse()->pluck('codes')->collapse();
+        $calendarLegend = array_intersect_key(\App\Models\CalendarDay::printLegend($calendarCodes), ['FF' => true, 'RE' => true]);
+        $hasSchoolDays = $calendarGrid['school_days_count'] > 0;
+        $hasBirthdays = $calendarGrid['birthdays_count'] > 0;
+    @endphp
+
+    @if ($calendarLegend || $hasSchoolDays || $hasBirthdays || $rolling)
+        <div class="sge-home-calendar-footer">
+            @if ($calendarLegend || $hasSchoolDays || $hasBirthdays)
+                <div role="group" class="sge-calendar-legend" aria-label="{{ __('dashboard.calendar_legend') }}">
+                    @if ($hasSchoolDays)
+                        <span><strong>L</strong> {{ __('dashboard.school_day') }}</span>
+                    @endif
+                    @if ($hasBirthdays)
+                        <span><strong class="sge-dot sge-dot-orange"></strong> {{ __('dashboard.birthday') }}</span>
+                    @endif
+                    @foreach ($calendarLegend as $code => $label)
+                        <span><strong class="sge-calendar-code-mark" data-calendar-mark="{{ $code }}">{{ $code }}</strong> {{ __($label) }}</span>
+                    @endforeach
+                </div>
+            @endif
+            @if ($rolling)
+                <a href="{{ route('dashboard.calendar', ['calendar_month' => $calendarMonth->format('Y-m')]) }}">{{ __('dashboard.view_calendar') }}</a>
+            @endif
         </div>
-        @if ($rolling)
-            <a href="{{ route('dashboard.calendar', ['calendar_month' => $calendarMonth->format('Y-m')]) }}">{{ __('dashboard.view_calendar') }}</a>
-        @endif
-    </div>
+    @endif
 
     <div class="sge-dashboard-subgrid sge-home-calendar-details">
         <section aria-labelledby="visible-calendars-heading">

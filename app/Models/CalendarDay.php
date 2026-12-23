@@ -120,11 +120,21 @@ class CalendarDay extends Model
     }
 
     /**
+     * @param  iterable<string>  $codes
      * @return array<string, string>
      */
-    public static function printLegend(): array
+    public static function printLegend(iterable $codes): array
     {
-        return [
+        $usedCodes = [];
+        foreach ($codes as $code) {
+            $usedCodes[$code] = true;
+            if ($code !== '*' && str_ends_with($code, '*')) {
+                $usedCodes['*'] = true;
+                $usedCodes[rtrim($code, '*')] = true;
+            }
+        }
+
+        return array_intersect_key([
             '*' => 'Dia letivo',
             'S' => 'Sábado',
             'D' => 'Domingo',
@@ -138,7 +148,8 @@ class CalendarDay extends Model
             'TP' => 'Término de período avaliativo',
             'M' => 'Memória institucional',
             'O' => 'Outro',
-        ];
+            '' => 'Sem marcação',
+        ], $usedCodes);
     }
 
     public static function labelWithPrintCode(string $type): string

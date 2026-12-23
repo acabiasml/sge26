@@ -1213,6 +1213,10 @@ button.sge-calendar-day:focus {
     gap: .45rem;
 }
 
+.sge-calendar-legend > span:has([data-calendar-mark="RP"]) {
+    white-space: nowrap;
+}
+
 .progress {
     background-color: var(--sge-border);
     border-radius: 999px;
