@@ -8,5 +8,5 @@
 @endpush
 
 @section('content')
-    @include('dashboard._calendar-panel', ['calendarRoute' => 'dashboard.calendar', 'calendarQuery' => []])
+    @include('dashboard._calendar-panel', ['rolling' => false])
 @endsection

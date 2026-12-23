@@ -1324,7 +1324,7 @@ class AdminScreensTest extends TestCase
         $this->actingAs($admin)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Calendários letivos do mês')
+            ->assertSee('Calendário escolar')
             ->assertSee('Educação Básica 2026')
             ->assertSee('Liceu Pedagógico São Francisco de Assis')
             ->assertSee('Aula regular')
@@ -1337,8 +1337,9 @@ class AdminScreensTest extends TestCase
             ->assertDontSee('background-color: var(--sge-chart-conselho-classe)', false);
     }
 
-    public function test_dashboard_can_navigate_months_and_does_not_double_count_the_same_school_date(): void
+    public function test_full_calendar_can_navigate_months_and_does_not_double_count_the_same_school_date(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-11 12:00:00', 'America/Cuiaba'));
         $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
         $firstSchool = School::query()->create(['name' => 'Escola Um', 'active' => true]);
         $secondSchool = School::query()->create(['name' => 'Escola Dois', 'active' => true]);
@@ -1357,7 +1358,7 @@ class AdminScreensTest extends TestCase
         }
 
         $this->actingAs($admin)
-            ->get(route('dashboard', ['calendar_month' => $selectedMonth->format('Y-m')]))
+            ->get(route('dashboard.calendar', ['calendar_month' => $selectedMonth->format('Y-m')]))
             ->assertOk()
             ->assertSee(ucfirst($selectedMonth->translatedFormat('F/Y')))
             ->assertSee('1 dia letivo')
@@ -1378,22 +1379,16 @@ class AdminScreensTest extends TestCase
             'active' => true,
         ]);
 
-        foreach (['dashboard', 'dashboard.calendar'] as $route) {
-            $response = $this->actingAs($admin)->get(route($route))
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $response = $this->actingAs($admin)->get(route('dashboard.calendar'))
                 ->assertOk()
                 ->assertViewHas('calendarMonth', fn ($month) => $month->format('Y-m') === '2026-11')
                 ->assertViewHas('calendarPreviousMonth', fn ($month) => $month?->format('Y-m') === '2026-10')
                 ->assertViewHas('calendarNextMonth', fn ($month) => $month?->format('Y-m') === '2026-12')
-                ->assertSee(route($route, ['calendar_month' => '2026-12']).'#calendar-heading', false);
+                ->assertSee(route('dashboard.calendar', ['calendar_month' => '2026-12']).'#calendar-heading', false);
             $this->assertMatchesRegularExpression('/datetime="2026-11-11"\s+aria-current="date"/', $response->getContent());
         }
 
-        $this->get(route('dashboard', ['calendar_month' => '2026-10', 'acesso' => 'recent']))
-            ->assertOk()
-            ->assertViewHas('calendarNextMonth', fn ($month) => $month?->format('Y-m') === '2026-11')
-            ->assertSee(route('dashboard', ['acesso' => 'recent', 'calendar_month' => '2026-11']).'#calendar-heading')
-            ->assertSee(route('dashboard.calendar', ['calendar_month' => '2026-10']))
-            ->assertDontSee('aria-current="date"', false);
         $this->get(route('dashboard.calendar', ['calendar_month' => '2026-12']))
             ->assertOk()
             ->assertViewHas('calendarMonth', fn ($month) => $month->format('Y-m') === '2026-12')
@@ -1450,7 +1445,7 @@ class AdminScreensTest extends TestCase
         $this->actingAs($admin)
             ->get(route('dashboard.calendar', ['calendar_month' => $month->format('Y-m')]))
             ->assertOk()
-            ->assertViewHas('monthSchoolDayCount', 1);
+            ->assertViewHas('calendarGrid', fn (array $grid): bool => $grid['school_days_count'] === 1);
 
         $this->get(route('dashboard.indicators', ['calendar_month' => $month->format('Y-m')]))
             ->assertOk()
@@ -2148,51 +2143,68 @@ class AdminScreensTest extends TestCase
             ->assertDontSee('Ficha individual');
     }
 
-    public function test_dashboard_lists_all_birthdays_from_the_current_week(): void
+    public function test_dashboard_centers_five_weeks_and_lists_ten_days_of_birthdays_and_events_across_new_year(): void
     {
-        $originalTimezone = date_default_timezone_get();
-        Carbon::setTestNowAndTimezone('2026-07-20 10:00:00', 'America/Sao_Paulo');
+        $this->travelTo(Carbon::parse('2026-12-23 23:30:00', 'America/Cuiaba'));
+        $school = School::query()->create(['name' => 'Escola da agenda', 'active' => true]);
+        $otherSchool = School::query()->create(['name' => 'Outra escola da agenda', 'active' => true]);
+        $manager = $this->userWithRole(PersonSchoolRole::ROLE_MANAGER, $school->id);
+        $manager->person->update(['birth_date' => '1980-06-01']);
 
-        try {
-            $admin = $this->userWithRole(PersonSchoolRole::ROLE_ADMINISTRATOR);
-
-            Person::query()->create([
-                'full_name' => 'Aniversário Antigo do Mês',
-                'birth_date' => '2000-07-01',
+        foreach (['12-22', '12-23', '12-27', '01-01', '01-02'] as $birthday) {
+            $person = Person::query()->create([
+                'full_name' => 'Aniversário '.$birthday,
+                'birth_date' => '2000-'.$birthday,
                 'active' => true,
             ]);
-
-            Person::query()->create([
-                'full_name' => 'Aniversário da Semana Seguinte',
-                'birth_date' => '2000-07-26',
-                'active' => true,
-            ]);
-
-            foreach (range(19, 25) as $day) {
-                Person::query()->create([
-                    'full_name' => 'Aniversariante da Semana '.$day,
-                    'birth_date' => sprintf('2000-07-%02d', $day),
-                    'active' => true,
-                ]);
-            }
-
-            $response = $this->actingAs($admin)
-                ->get(route('dashboard'))
-                ->assertOk()
-                ->assertSee('Aniversariantes desta semana')
-                ->assertSee('19/07 a 25/07');
-
-            $this->assertSame(2, substr_count($response->getContent(), 'Aniversário Antigo do Mês'));
-            $this->assertSame(2, substr_count($response->getContent(), 'Aniversário da Semana Seguinte'));
-
-            foreach (range(19, 25) as $day) {
-                $response->assertSee('Aniversariante da Semana '.$day);
-                $this->assertSame(3, substr_count($response->getContent(), 'Aniversariante da Semana '.$day));
-            }
-        } finally {
-            Carbon::setTestNow();
-            date_default_timezone_set($originalTimezone);
+            $person->schoolRoles()->create(['school_id' => $school->id, 'role' => PersonSchoolRole::ROLE_STUDENT, 'active' => true]);
         }
+
+        $year = $school->academicYears()->create(['name' => 'Calendário de dezembro', 'reference_year' => 2026, 'starts_at' => '2026-01-01', 'ends_at' => '2026-12-31', 'active' => true]);
+        $nextYear = $school->academicYears()->create(['name' => 'Calendário de janeiro', 'reference_year' => 2027, 'starts_at' => '2027-01-01', 'ends_at' => '2027-12-31', 'active' => true]);
+        $otherYear = $otherSchool->academicYears()->create(['name' => 'Calendário de outra escola', 'reference_year' => 2026, 'starts_at' => '2026-01-01', 'ends_at' => '2026-12-31', 'active' => true]);
+        $year->periods()->create(['name' => 'Último bimestre', 'position' => 4, 'starts_at' => '2026-10-01', 'ends_at' => '2026-12-23']);
+
+        foreach ([
+            [$year, '2026-12-22', CalendarDay::TYPE_HOLIDAY, 'Data anterior'],
+            [$year, '2026-12-23', CalendarDay::TYPE_CLASS_COUNCIL, 'Conselho de hoje'],
+            [$year, '2026-12-24', CalendarDay::TYPE_FINAL_VACATION, 'Férias coletivas'],
+            [$year, '2026-12-25', CalendarDay::TYPE_FINAL_VACATION, 'Férias coletivas'],
+            [$year, '2026-12-26', CalendarDay::TYPE_WEEKEND, 'Fim de semana'],
+            [$year, '2026-12-28', CalendarDay::TYPE_TRAINING, 'Planejamento docente'],
+            [$year, '2026-12-29', CalendarDay::TYPE_MEMORY, 'Memória da escola'],
+            [$year, '2026-12-30', CalendarDay::TYPE_OTHER, 'Evento da comunidade'],
+            [$nextYear, '2027-01-01', CalendarDay::TYPE_PARENT_MEETING, 'Reunião de janeiro'],
+            [$nextYear, '2027-01-02', CalendarDay::TYPE_OTHER, 'Data posterior'],
+            [$otherYear, '2026-12-24', CalendarDay::TYPE_HOLIDAY, 'Data de outra escola'],
+        ] as [$calendar, $date, $type, $title]) {
+            $calendar->days()->create(['date' => $date, 'type' => $type, 'title' => $title, 'counts_as_school_day' => false]);
+        }
+
+        $response = $this->actingAs($manager)
+            ->get(route('dashboard', ['calendar_month' => '2026-10']))
+            ->assertOk()
+            ->assertSeeInOrder(['Aniversariantes nos próximos 10 dias', '23/12 a 01/01', 'Outras datas do calendário'])
+            ->assertSee(route('dashboard.calendar', ['calendar_month' => '2026-12']))
+            ->assertDontSee('Data de outra escola');
+
+        $weeks = $response->viewData('calendarGrid')['weeks'];
+        $this->assertCount(5, $weeks);
+        $this->assertSame('2026-12-06', $weeks[0]->first()['date']->toDateString());
+        $this->assertSame('2026-12-20', $weeks[2]->first()['date']->toDateString());
+        $this->assertSame('2027-01-09', $weeks[4]->last()['date']->toDateString());
+        $this->assertTrue($weeks[3]->contains(fn (array $day) => $day['date']->toDateString() === '2027-01-01' && $day['has_birthdays']));
+        $this->assertMatchesRegularExpression('/datetime="2026-12-23"\s+aria-current="date"/', $response->getContent());
+        $this->assertSame(['Aniversário 12-23', 'Aniversário 12-27', 'Aniversário 01-01'], $response->viewData('upcomingBirthdays')->pluck('full_name')->all());
+
+        $events = $response->viewData('upcomingEvents');
+        $this->assertSame(['Conselho de hoje', 'Término de Último Bimestre', 'Férias coletivas', 'Planejamento docente', 'Memória da escola', 'Evento da comunidade', 'Reunião de janeiro'], $events->pluck('title')->all());
+        $this->assertSame('2026-12-25', $events[2]['end']->toDateString());
+
+        $this->get(route('dashboard.calendar', ['calendar_month' => '2026-11']))
+            ->assertOk()
+            ->assertViewHas('agendaEndsAt', fn ($date): bool => $date->toDateString() === '2027-01-01')
+            ->assertSee('Reunião de janeiro');
     }
 
     public function test_dashboard_limits_month_calendars_to_manager_schools(): void
@@ -2371,7 +2383,7 @@ class AdminScreensTest extends TestCase
     {
         return CalendarDay::query()->create([
             'academic_year_id' => $academicYear->id,
-            'date' => now()->startOfMonth()->toDateString(),
+            'date' => today('America/Cuiaba')->toDateString(),
             'type' => CalendarDay::TYPE_SCHOOL_DAY,
             'counts_as_school_day' => true,
             'title' => $title,

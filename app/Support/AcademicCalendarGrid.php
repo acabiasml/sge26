@@ -73,40 +73,50 @@ class AcademicCalendarGrid
     {
         $monthStart = $month->copy()->startOfMonth();
         $monthEnd = $month->copy()->endOfMonth();
-        $gridStart = $monthStart->copy()->startOfWeek(Carbon::SUNDAY);
-        $gridEnd = $monthEnd->copy()->endOfWeek(Carbon::SATURDAY);
+
+        return self::combinedRange($academicYears, $birthdays, $monthStart, $monthEnd) + [
+            'label' => ucfirst($monthStart->translatedFormat('F/Y')),
+        ];
+    }
+
+    public static function combinedRange(Collection $academicYears, Collection $birthdays, Carbon $startsAt, Carbon $endsAt): array
+    {
+        $gridStart = $startsAt->copy()->startOfWeek(Carbon::SUNDAY);
+        $gridEnd = $endsAt->copy()->endOfWeek(Carbon::SATURDAY);
         $weeks = collect();
         $week = collect();
 
         $daysByDate = $academicYears
-            ->flatMap(fn (AcademicYear $academicYear): Collection => $academicYear->days->map(function (CalendarDay $day) use ($academicYear): array {
+            ->flatMap(function (AcademicYear $academicYear): Collection {
                 $periods = $academicYear->periods->sortBy('position')->values();
-                $periodIndex = self::periodIndexForDate($periods, $day->date, $day);
-                $periodMarker = self::periodMarkerForDate($periods, $day->date);
 
-                return [
-                    'academic_year' => $academicYear,
-                    'school' => $academicYear->school,
-                    'day' => $day,
-                    'period_index' => $periodIndex,
-                    'period_class' => $periodIndex ? 'sge-calendar-period-'.$periodIndex : null,
-                    'period_marker' => $periodMarker,
-                ];
-            }))
+                return $academicYear->days->map(function (CalendarDay $day) use ($academicYear, $periods): array {
+                    $periodIndex = self::periodIndexForDate($periods, $day->date, $day);
+
+                    return [
+                        'academic_year' => $academicYear,
+                        'school' => $academicYear->school,
+                        'day' => $day,
+                        'period_index' => $periodIndex,
+                        'period_class' => $periodIndex ? 'sge-calendar-period-'.$periodIndex : null,
+                        'period_marker' => self::periodMarkerForDate($periods, $day->date),
+                    ];
+                });
+            })
             ->groupBy(fn (array $entry): string => $entry['day']->date->toDateString());
 
         $birthdaysByDate = $birthdays
             ->filter(fn (Person $person): bool => filled($person->birth_date))
-            ->groupBy(fn (Person $person): string => $month->copy()->day((int) $person->birth_date->format('d'))->toDateString());
+            ->groupBy(fn (Person $person): string => $person->birth_date->format('m-d'));
 
         foreach (CarbonPeriod::create($gridStart, $gridEnd) as $date) {
             $dayEntries = $daysByDate->get($date->toDateString(), collect());
-            $birthdayEntries = $birthdaysByDate->get($date->toDateString(), collect());
+            $birthdayEntries = $birthdaysByDate->get($date->format('m-d'), collect());
             $codes = self::combinedCodes($date, $dayEntries);
 
             $week->push([
                 'date' => $date->copy(),
-                'in_month' => $date->betweenIncluded($monthStart, $monthEnd),
+                'in_range' => $date->betweenIncluded($startsAt, $endsAt),
                 'day_entries' => $dayEntries,
                 'birthdays' => $birthdayEntries,
                 'codes' => $codes,
@@ -124,7 +134,6 @@ class AcademicCalendarGrid
         }
 
         return [
-            'label' => ucfirst($monthStart->translatedFormat('F/Y')),
             'weeks' => $weeks,
             'school_days_count' => $academicYears
                 ->flatMap(fn (AcademicYear $academicYear): Collection => $academicYear->days->where('counts_as_school_day', true))

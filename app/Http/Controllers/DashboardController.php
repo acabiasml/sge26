@@ -14,6 +14,7 @@ use App\Models\StudentEnrollment;
 use App\Models\SupportConversation;
 use App\Models\User;
 use App\Support\AcademicCalendarGrid;
+use App\Support\AcademicCalendarSummary;
 use App\Support\DiaryPeriodStatus;
 use App\Support\TeacherAccess;
 use App\Support\TeacherLastAccessOverview;
@@ -45,15 +46,16 @@ class DashboardController extends Controller
             }
         }
 
-        $today = today('America/Cuiaba');
         $role = $user->currentView();
         $schoolIds = $this->calendarSchools($user);
+        $today = today('America/Cuiaba');
+        $calendar = $this->homeCalendarData($schoolIds, $today);
         $periodYears = $canManagePeople ? $this->yearsInProgress($schoolIds, $today) : collect();
         $contextYears = $canManagePeople ? $periodYears : $this->yearsInProgress($schoolIds, $today);
         $currentPeriod = $contextYears->count() === 1 ? $contextYears->first()->periods->first() : null;
         $contextSchools = $schoolIds === null ? collect() : School::query()->whereKey($schoolIds)->orderBy('name')->get(['id', 'name']);
 
-        return view('dashboard', $this->calendarData($request, $schoolIds) + [
+        return view('dashboard', $calendar + $this->calendarAgenda($schoolIds, $today) + [
             'role' => $role,
             'today' => $today,
             'contextSchools' => $contextSchools,
@@ -65,7 +67,6 @@ class DashboardController extends Controller
             'teacherOverview' => $role === PersonSchoolRole::ROLE_TEACHER ? $this->teacherOverview($user, $today) : null,
             'teacherLastAccess' => $canManagePeople ? app(TeacherLastAccessOverview::class)->build($user, $request) : null,
             'enrollment' => $role === PersonSchoolRole::ROLE_STUDENT ? $this->studentEnrollment($user) : null,
-            'upcomingEvents' => $this->upcomingEvents($schoolIds, $today),
             'announcements' => Announcement::query()->visibleTo($user)->unreadBy($user)->with('school')
                 ->orderByDesc('highlight')->latest('starts_at')->limit(3)->get(),
         ]);
@@ -73,7 +74,10 @@ class DashboardController extends Controller
 
     public function calendar(Request $request): View
     {
-        return view('dashboard.calendar', $this->calendarData($request, $this->calendarSchools($request->user())));
+        $schoolIds = $this->calendarSchools($request->user());
+        $calendar = $this->calendarData($request, $schoolIds);
+
+        return view('dashboard.calendar', $calendar + $this->calendarAgenda($schoolIds, $calendar['calendarToday']));
     }
 
     public function indicators(Request $request): View
@@ -91,7 +95,7 @@ class DashboardController extends Controller
         return view('dashboard.indicators', [
             'roleChart' => $this->roleChart($roleCounts),
             'studentsBySchoolChart' => $this->studentsBySchoolChart($schoolIds),
-            'calendarTypeChart' => $this->calendarTypeChart($calendar['combinedCalendarMonth']),
+            'calendarTypeChart' => $this->calendarTypeChart($calendar['calendarGrid']),
             'calendarMonth' => $calendar['calendarMonth'],
         ]);
     }
@@ -153,38 +157,81 @@ class DashboardController extends Controller
             ->latest('enrolled_at')->latest('id')->first();
     }
 
-    private function upcomingEvents(?array $schoolIds, CarbonInterface $today): Collection
+    private function calendarAgenda(?array $schoolIds, CarbonInterface $today): array
     {
-        return CalendarDay::query()->with('academicYear.school')
-            ->whereDate('date', '>=', $today)->whereDate('date', '<=', $today->copy()->addDays(30))
-            ->whereNotIn('type', [CalendarDay::TYPE_SCHOOL_DAY, CalendarDay::TYPE_WEEKEND])
-            ->whereHas('academicYear', fn (Builder $year) => $year->where('active', true)
-                ->when($schoolIds !== null, fn (Builder $query) => $query->whereIn('school_id', $schoolIds)))
-            ->orderBy('date')->orderBy('academic_year_id')->limit(4)->get();
+        $endsAt = $today->copy()->addDays(9);
+
+        return [
+            'agendaStartsAt' => $today,
+            'agendaEndsAt' => $endsAt,
+            'upcomingBirthdays' => $this->birthdaysBetween($schoolIds, $today, $endsAt),
+            'upcomingEvents' => $this->academicCalendarsBetween($schoolIds, $today, $endsAt)
+                ->flatMap(fn (AcademicYear $year): Collection => $this->calendarEvents($year, $today, $endsAt))
+                ->sortBy([['start', 'asc'], ['school', 'asc'], ['title', 'asc']])
+                ->values(),
+        ];
+    }
+
+    private function calendarEvents(AcademicYear $year, CarbonInterface $startsAt, CarbonInterface $endsAt): Collection
+    {
+        $groups = collect(AcademicCalendarSummary::forYear($year)['groups']);
+        $events = $groups->except('periods')->pluck('items')->collapse();
+
+        foreach ($groups['periods']['items'] as $period) {
+            foreach (['start' => __('Início de '), 'end' => __('Término de ')] as $boundary => $label) {
+                $date = $period[$boundary];
+                if ($date->toDateString() >= $startsAt->toDateString() && $date->toDateString() <= $endsAt->toDateString()) {
+                    $events->push(['title' => $label.$period['title'], 'start' => $date, 'end' => $date]);
+                }
+            }
+        }
+
+        $periodNames = array_column($groups['periods']['items'], 'title');
+        foreach ($year->days->whereIn('type', [CalendarDay::TYPE_SCHOOL_DAY, CalendarDay::TYPE_WEEKEND]) as $day) {
+            $label = $day->title ?: $day->description;
+            if (filled($label) && $day->isCustom($periodNames)) {
+                $events->push(['title' => $label, 'start' => $day->date, 'end' => $day->date]);
+            } elseif ($day->counts_as_school_day && $day->date->isWeekend()) {
+                $events->push(['title' => __('Dia letivo'), 'start' => $day->date, 'end' => $day->date]);
+            }
+        }
+
+        return $events->map(fn (array $event): array => $event + [
+            'school' => $year->school->name,
+            'calendar' => $year->name,
+        ]);
     }
 
     private function calendarData(Request $request, ?array $schoolIds): array
     {
         $today = today('America/Cuiaba');
-        $weekStartsAt = $today->copy()->startOfWeek(CarbonInterface::SUNDAY);
-        $weekEndsAt = $today->copy()->endOfWeek(CarbonInterface::SATURDAY);
         [$month, $minimum, $maximum] = $this->calendarMonth($request, $schoolIds, $today);
         $birthdays = $this->birthdays($schoolIds, $month->month);
-        $calendars = $this->monthAcademicCalendars($schoolIds, $month);
-        $combined = AcademicCalendarGrid::combinedMonth($calendars, $birthdays, $month);
-
+        $calendars = $this->academicCalendarsBetween($schoolIds, $month, $month->copy()->endOfMonth());
         return [
-            'monthSchoolDayCount' => $combined['school_days_count'],
-            'birthdays' => $birthdays,
-            'weekBirthdays' => $this->birthdaysBetween($schoolIds, $weekStartsAt, $weekEndsAt),
-            'birthdayWeekStartsAt' => $weekStartsAt,
-            'birthdayWeekEndsAt' => $weekEndsAt,
-            'monthAcademicCalendars' => $calendars,
-            'combinedCalendarMonth' => $combined,
+            'calendarYears' => $calendars,
+            'calendarGrid' => AcademicCalendarGrid::combinedMonth($calendars, $birthdays, $month),
             'calendarMonth' => $month,
             'calendarToday' => $today,
             'calendarPreviousMonth' => $month->copy()->subMonth()->gte($minimum) ? $month->copy()->subMonth() : null,
             'calendarNextMonth' => $month->copy()->addMonth()->lte($maximum) ? $month->copy()->addMonth() : null,
+        ];
+    }
+
+    private function homeCalendarData(?array $schoolIds, Carbon $today): array
+    {
+        $startsAt = $today->copy()->startOfWeek(CarbonInterface::SUNDAY)->subWeeks(2);
+        $endsAt = $startsAt->copy()->addDays(34);
+        $calendars = $this->academicCalendarsBetween($schoolIds, $startsAt, $endsAt);
+        $birthdays = $this->birthdaysBetween($schoolIds, $startsAt, $endsAt);
+
+        return [
+            'calendarGrid' => AcademicCalendarGrid::combinedRange($calendars, $birthdays, $startsAt, $endsAt) + [
+                'label' => $startsAt->format('d/m').' '.__('a').' '.$endsAt->format('d/m'),
+            ],
+            'calendarYears' => $calendars,
+            'calendarMonth' => $today->copy()->startOfMonth(),
+            'calendarToday' => $today,
         ];
     }
 
@@ -308,7 +355,7 @@ class DashboardController extends Controller
     {
         $counts = $month['weeks']
             ->flatMap(fn (Collection $week): Collection => $week)
-            ->filter(fn (array $day): bool => $day['in_month'] && $day['day_entries']->isNotEmpty())
+            ->filter(fn (array $day): bool => $day['in_range'] && $day['day_entries']->isNotEmpty())
             ->groupBy('primary_type')
             ->map->count()
             ->sortDesc();
@@ -379,23 +426,23 @@ class DashboardController extends Controller
      * @param  list<int>|null  $schoolIds
      * @return Collection<int, AcademicYear>
      */
-    private function monthAcademicCalendars(?array $schoolIds, Carbon $month): Collection
+    private function academicCalendarsBetween(?array $schoolIds, CarbonInterface $startsAt, CarbonInterface $endsAt): Collection
     {
-        $monthStart = $month->copy()->startOfMonth()->toDateString();
-        $monthEnd = $month->copy()->endOfMonth()->toDateString();
+        $start = $startsAt->toDateString();
+        $end = $endsAt->toDateString();
 
         return AcademicYear::query()
             ->with([
                 'school',
                 'periods',
                 'days' => fn ($query) => $query
-                    ->whereDate('date', '>=', $monthStart)
-                    ->whereDate('date', '<=', $monthEnd)
+                    ->whereDate('date', '>=', $start)
+                    ->whereDate('date', '<=', $end)
                     ->orderBy('date'),
             ])
             ->where('academic_years.active', true)
-            ->whereDate('academic_years.starts_at', '<=', $monthEnd)
-            ->whereDate('academic_years.ends_at', '>=', $monthStart)
+            ->whereDate('academic_years.starts_at', '<=', $end)
+            ->whereDate('academic_years.ends_at', '>=', $start)
             ->when($schoolIds !== null, fn (Builder $query) => $query->whereIn('academic_years.school_id', $schoolIds))
             ->join('schools', 'academic_years.school_id', '=', 'schools.id')
             ->orderBy('schools.name')

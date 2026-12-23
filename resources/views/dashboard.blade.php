@@ -7,10 +7,6 @@
     <link href="{{ asset('template/css/sge-dashboard-access.css') }}?v={{ filemtime(public_path('template/css/sge-dashboard-access.css')) }}" rel="stylesheet">
 @endpush
 
-@push('scripts')
-    <script src="{{ asset('template/js/sge-dashboard-calendar.js') }}?v={{ filemtime(public_path('template/js/sge-dashboard-calendar.js')) }}" defer></script>
-@endpush
-
 @section('content')
     @php
         $user = auth()->user();
@@ -20,7 +16,6 @@
         $dateLocale = app()->getLocale() === 'it' ? 'j F' : 'j \d\e F';
         $manage = $user->canManagePeople();
         $admin = $user->isAdministrator();
-        $hasWorkPanels = $manage || $teacherOverview !== null;
     @endphp
 
     <div class="sge-home">
@@ -46,14 +41,7 @@
 
         <div class="sge-home-content">
             <div class="sge-home-agenda">
-                @include('dashboard._calendar-panel', [
-                    'calendarRoute' => 'dashboard',
-                    'calendarQuery' => $manage ? request()->only(['docente', 'unidade', 'acesso', 'teacher_access_page']) : [],
-                ])
-
-                @if ($hasWorkPanels)
-                    @include('dashboard._upcoming-events')
-                @endif
+                @include('dashboard._calendar-panel', ['rolling' => true])
 
                 @if ($manage)
                     @include('dashboard._announcements')
@@ -172,9 +160,6 @@
                     @include('dashboard._announcements')
                 @endunless
 
-                @unless ($hasWorkPanels)
-                    @include('dashboard._upcoming-events')
-                @endunless
             </div>
         </div>
     </div>
