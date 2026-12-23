@@ -1037,16 +1037,37 @@ button.sge-calendar-day:focus {
 }
 
 .sge-calendar-date {
+    background: var(--sge-paper);
+    border: 1px solid var(--sge-border);
+    border-radius: .32rem;
+    color: var(--sge-ink);
     font-size: .82rem;
     font-weight: 700;
     line-height: 1;
+    padding: .15rem .32rem;
 }
 
 .sge-calendar-code {
+    display: flex;
+    flex-wrap: wrap;
     font-family: var(--sge-font-heading);
     font-size: .88rem;
     font-weight: 700;
+    gap: .12rem;
+    justify-content: center;
     line-height: 1;
+    max-width: 100%;
+}
+
+.sge-calendar-code-mark {
+    --sge-calendar-mark-color: initial;
+    background: color-mix(in srgb, var(--sge-calendar-mark-color) 36%, var(--sge-paper));
+    border-block-end: .13rem solid var(--sge-calendar-mark-color);
+    border-radius: .28rem;
+    color: var(--sge-ink);
+    display: inline-block;
+    padding: .12rem .23rem;
+    white-space: nowrap;
 }
 
 .sge-calendar-birthday-dot {
@@ -1091,29 +1112,6 @@ button.sge-calendar-day:focus {
     background: color-mix(in srgb, var(--sge-green) 18%, transparent);
 }
 
-.sge-calendar-day-feriado {
-    background: color-mix(in srgb, var(--sge-orange) 18%, transparent);
-}
-
-.sge-calendar-day-ferias_finais,
-.sge-calendar-day-recesso {
-    background: color-mix(in srgb, var(--sge-brown) 17%, transparent);
-}
-
-.sge-calendar-day-formacao,
-.sge-calendar-day-conselho_classe {
-    background: color-mix(in srgb, var(--sge-blue) 18%, transparent);
-}
-
-.sge-calendar-day-reuniao_pais {
-    background: color-mix(in srgb, var(--sge-green) 20%, transparent);
-}
-
-.sge-calendar-day-memoria,
-.sge-calendar-day-outro {
-    background: color-mix(in srgb, var(--sge-orange) 24%, transparent);
-}
-
 .sge-calendar-period-1 {
     background: color-mix(in srgb, var(--sge-green) 26%, transparent);
 }
@@ -1127,15 +1125,15 @@ button.sge-calendar-day:focus {
 }
 
 .sge-calendar-period-4 {
-    background: color-mix(in srgb, var(--sge-blue) 22%, transparent);
+    background: color-mix(in srgb, var(--sge-calendar-recess, var(--sge-chart-recesso)) 24%, var(--sge-paper));
 }
 
 .sge-calendar-period-5 {
-    background: color-mix(in srgb, var(--sge-orange) 24%, transparent);
+    background: color-mix(in srgb, var(--sge-calendar-vacation, var(--sge-chart-ferias-finais)) 23%, var(--sge-paper));
 }
 
 .sge-calendar-period-6 {
-    background: color-mix(in srgb, var(--sge-blue) 24%, transparent);
+    background: color-mix(in srgb, var(--sge-chart-formacao) 27%, var(--sge-paper));
 }
 
 .sge-calendar-period-7 {
@@ -1144,6 +1142,53 @@ button.sge-calendar-day:focus {
 
 .sge-calendar-period-8 {
     background: color-mix(in srgb, var(--sge-brown-soft) 24%, transparent);
+}
+
+.sge-calendar-day-feriado, .sge-calendar-code-mark[data-calendar-mark="F"] {
+    --sge-calendar-mark-color: var(--sge-chart-feriado);
+}
+
+.sge-calendar-day-ferias_finais, .sge-calendar-code-mark[data-calendar-mark="FF"] {
+    --sge-calendar-mark-color: var(--sge-calendar-vacation, var(--sge-chart-ferias-finais));
+}
+
+.sge-calendar-day-recesso, .sge-calendar-code-mark[data-calendar-mark="RE"] {
+    --sge-calendar-mark-color: var(--sge-calendar-recess, var(--sge-chart-recesso));
+}
+
+.sge-calendar-day-formacao, .sge-calendar-code-mark[data-calendar-mark="EP"] {
+    --sge-calendar-mark-color: var(--sge-chart-formacao);
+}
+
+.sge-calendar-day-conselho_classe, .sge-calendar-code-mark[data-calendar-mark="CC"] {
+    --sge-calendar-mark-color: var(--sge-chart-conselho-classe);
+}
+
+.sge-calendar-day-reuniao_pais, .sge-calendar-code-mark[data-calendar-mark="RP"] {
+    --sge-calendar-mark-color: var(--sge-chart-reuniao-pais);
+}
+
+.sge-calendar-day-memoria, .sge-calendar-code-mark[data-calendar-mark="M"] {
+    --sge-calendar-mark-color: var(--sge-calendar-memory, var(--sge-chart-letivo));
+}
+
+.sge-calendar-day-outro, .sge-calendar-code-mark[data-calendar-mark="O"] {
+    --sge-calendar-mark-color: var(--sge-chart-outro);
+}
+
+.sge-calendar-day:where(:not(.is-outside-month, .is-outside-year)):is(
+    .sge-calendar-day-feriado, .sge-calendar-day-ferias_finais, .sge-calendar-day-recesso,
+    .sge-calendar-day-formacao, .sge-calendar-day-conselho_classe, .sge-calendar-day-reuniao_pais,
+    .sge-calendar-day-memoria, .sge-calendar-day-outro
+) {
+    background: color-mix(in srgb, var(--sge-calendar-mark-color) 30%, var(--sge-paper));
+}
+
+.sge-calendar-day.sge-calendar-day-ferias_finais:where(:not(.is-outside-month, .is-outside-year)) {
+    background-image: repeating-linear-gradient(135deg,
+        transparent 0 .35rem,
+        color-mix(in srgb, var(--sge-calendar-mark-color) 18%, transparent) .35rem .43rem
+    );
 }
 
 .sge-calendar-day.is-outside-month,
@@ -1160,14 +1205,6 @@ button.sge-calendar-day:focus {
 .sge-calendar-month-combined .sge-calendar-day {
     aspect-ratio: 1 / .72;
     min-height: 4.4rem;
-}
-
-.sge-calendar-month-combined .sge-calendar-code {
-    font-size: .88rem;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .sge-calendar-legend {

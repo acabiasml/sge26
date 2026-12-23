@@ -1,5 +1,6 @@
 /* The established Beabá and gov.br palettes use Aurora's dark surfaces with their own colors. */
 html[data-theme="aurora-dark"][data-theme-family="beaba"] {
+    --sge-calendar-vacation: color-mix(in srgb, var(--aurora-danger) 70%, var(--aurora-info));
     --aurora-canvas: #191615;
     --aurora-panel: #29221f;
     --aurora-raised: #372c27;
@@ -24,6 +25,7 @@ html[data-theme="aurora-dark"][data-theme-family="beaba"] .sidebar.bg-gradient-p
 }
 
 html[data-theme="aurora-dark"][data-theme-family="govbr"] {
+    --sge-calendar-recess: var(--aurora-info);
     --sge-font-sans: Rawline, "Atkinson Hyperlegible Next", Arial, sans-serif;
     --sge-font-heading: var(--sge-font-sans);
     --aurora-canvas: #101820;

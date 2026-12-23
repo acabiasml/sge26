@@ -178,7 +178,8 @@ class AcademicCalendarPdfController extends Controller
 
         return [
             'code' => $periodColor ? $calendarDay->printCode() : rtrim($calendarDay->printCode(), '*'),
-            'class' => $periodColor ?? $this->dayClass($calendarDay),
+            'class' => $periodColor && in_array($calendarDay->type, [CalendarDay::TYPE_SCHOOL_DAY, CalendarDay::TYPE_WEEKEND], true)
+                ? $periodColor : $this->dayClass($calendarDay),
         ];
     }
 
@@ -187,10 +188,12 @@ class AcademicCalendarPdfController extends Controller
         return match ($calendarDay->type) {
             CalendarDay::TYPE_SCHOOL_DAY => $calendarDay->date->isSaturday() ? 'weekend' : 'empty',
             CalendarDay::TYPE_HOLIDAY => 'holiday',
-            CalendarDay::TYPE_FINAL_VACATION, CalendarDay::TYPE_RECESS => 'recess',
+            CalendarDay::TYPE_FINAL_VACATION => 'vacation',
+            CalendarDay::TYPE_RECESS => 'recess',
             CalendarDay::TYPE_TRAINING => 'training',
             CalendarDay::TYPE_CLASS_COUNCIL => 'council',
             CalendarDay::TYPE_PARENT_MEETING => 'parent-meeting',
+            CalendarDay::TYPE_MEMORY => 'memory',
             default => 'other',
         };
     }

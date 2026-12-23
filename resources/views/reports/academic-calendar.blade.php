@@ -15,17 +15,20 @@
         .document-meta { font-size: 11px; }
         table { width: 100%; border-collapse: collapse; }
         .calendar-wrap { border: 1px solid #6B3D2E; padding: 2px; }
-        .calendar th { background: #6B3D2E; color: #fff; border: .45px solid #6B3D2E; padding: 2px 1px; text-align: center; }
+        .calendar th { background: #e0eaf4; color: #172c45; border: .45px solid #8b9db4; padding: 2px 1px; text-align: center; }
         .calendar td { border: .45px solid #b99686; padding: 0 1px; text-align: center; line-height: 1; font-weight: 600; }
-        .calendar .month { text-align: left; font-weight: 600; color: #6B3D2E; width: 9%; white-space: nowrap; background: #fffaf1; padding-left: 4px; }
+        .calendar .month { text-align: left; font-weight: 600; width: 9%; white-space: nowrap; padding-left: 4px; }
+        .calendar td.month { background: #fffaf1; color: #6B3D2E; }
         .calendar .day-number { width: 2.9%; }
         .school-day { background: #d8edcc; color: #11270b; }
         .weekend { background: #ffffff; color: #1f1b18; }
         .holiday { background: #b43631; color: #ffffff; }
-        .recess { background: #7b4a3a; color: #ffffff; }
+        .vacation { background: #8b2e5d; color: #ffffff; }
+        .recess { background: #775010; color: #ffffff; }
         .training { background: #155b82; color: #ffffff; }
         .council { background: #743e83; color: #ffffff; }
         .parent-meeting { background: #155f57; color: #ffffff; }
+        .memory { background: #3f4c83; color: #ffffff; }
         .other { background: #e6dccf; color: #2f241f; }
         .empty { background: #f4eee8; color: #534741; }
         .period-color-1 { background: #7FB069; color: #11270b; }
@@ -76,9 +79,9 @@
             '' => 'Sem marcação',
         ]);
         $legendColors = [
-            '*' => 'school-day', 'S' => 'weekend', 'D' => 'weekend', 'F' => 'holiday', 'FF' => 'recess',
+            '*' => 'school-day', 'S' => 'weekend', 'D' => 'weekend', 'F' => 'holiday', 'FF' => 'vacation',
             'RE' => 'recess', 'EP' => 'training', 'CC' => 'council', 'RP' => 'parent-meeting',
-            'M' => 'other', 'O' => 'other', '' => 'empty',
+            'M' => 'memory', 'O' => 'other', '' => 'empty',
         ];
     @endphp
 

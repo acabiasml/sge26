@@ -37,6 +37,8 @@
         <div role="group" class="sge-calendar-legend" aria-label="{{ __('dashboard.calendar_legend') }}">
             <span><strong>L</strong> {{ __('dashboard.school_day') }}</span>
             <span><strong class="sge-dot sge-dot-orange"></strong> {{ __('dashboard.birthday') }}</span>
+            <span><strong class="sge-calendar-code-mark" data-calendar-mark="FF">FF</strong> {{ __('Férias') }}</span>
+            <span><strong class="sge-calendar-code-mark" data-calendar-mark="RE">RE</strong> {{ __('Recesso escolar') }}</span>
         </div>
         @if ($rolling)
             <a href="{{ route('dashboard.calendar', ['calendar_month' => $calendarMonth->format('Y-m')]) }}">{{ __('dashboard.view_calendar') }}</a>

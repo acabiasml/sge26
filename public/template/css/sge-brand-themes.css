@@ -1,5 +1,6 @@
 /* Brand-inspired palettes. Typography and document/PDF styling remain unchanged. */
 html[data-theme="instagram-light"] {
+    --sge-calendar-memory: var(--aurora-info);
     --sge-chart-letivo: var(--aurora-accent);
     --sge-chart-conselho-classe: var(--aurora-danger);
     --sge-chart-recesso: #7438a3;
@@ -26,6 +27,7 @@ html[data-theme="instagram-light"] {
     --aurora-shadow: none;
 }
 html[data-theme="instagram-dark"] {
+    --sge-calendar-memory: var(--aurora-info);
     --sge-chart-letivo: var(--aurora-accent);
     --sge-chart-conselho-classe: var(--aurora-danger);
     --sge-chart-recesso: #d6afff;
@@ -52,6 +54,7 @@ html[data-theme="instagram-dark"] {
     --aurora-shadow: none;
 }
 html[data-theme="tiktok-light"] {
+    --sge-calendar-memory: var(--aurora-ink);
     --sge-chart-letivo: var(--aurora-accent);
     --sge-chart-recesso: #7136a7;
     --sge-chart-conselho-classe: var(--aurora-danger);
@@ -78,6 +81,7 @@ html[data-theme="tiktok-light"] {
     --aurora-shadow: none;
 }
 html[data-theme="tiktok-dark"] {
+    --sge-calendar-vacation: color-mix(in srgb, var(--aurora-info) 42%, var(--aurora-danger));
     --sge-chart-letivo: var(--aurora-accent);
     --sge-chart-recesso: #d8acff;
     --aurora-canvas: #090d0f;
@@ -103,6 +107,9 @@ html[data-theme="tiktok-dark"] {
     --aurora-shadow: none;
 }
 html[data-theme="gmail-light"] {
+    --sge-calendar-vacation: color-mix(in srgb, var(--aurora-info) 38%, var(--aurora-danger));
+    --sge-calendar-recess: var(--aurora-info);
+    --sge-calendar-memory: var(--aurora-strong);
     --sge-chart-letivo: var(--aurora-accent);
     --sge-chart-recesso: #a02722;
     --sge-chart-conselho-classe: var(--aurora-violet);
@@ -129,6 +136,7 @@ html[data-theme="gmail-light"] {
     --aurora-shadow: none;
 }
 html[data-theme="gmail-dark"] {
+    --sge-calendar-vacation: color-mix(in srgb, var(--aurora-info) 42%, var(--aurora-danger));
     --sge-chart-letivo: var(--aurora-accent);
     --sge-chart-recesso: #cfbaff;
     --aurora-canvas: #17191d;

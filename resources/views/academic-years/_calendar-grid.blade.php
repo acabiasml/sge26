@@ -38,12 +38,12 @@
                                 aria-label="{{ $label }}"
                             >
                                 <span class="sge-calendar-date">{{ $entry['date']->format('j') }}</span>
-                                <span class="sge-calendar-code">{{ $entry['code'] ?: '-' }}</span>
+                                <span class="sge-calendar-code"><span class="sge-calendar-code-mark" data-calendar-mark="{{ rtrim($entry['code'], '*') }}">{{ $entry['code'] ?: '-' }}</span></span>
                             </button>
                         @else
                             <div class="{{ $classes }}" title="{{ $label }}">
                                 <span class="sge-calendar-date">{{ $entry['date']->format('j') }}</span>
-                                <span class="sge-calendar-code">{{ $entry['code'] ?: '-' }}</span>
+                                <span class="sge-calendar-code"><span class="sge-calendar-code-mark" data-calendar-mark="{{ rtrim($entry['code'], '*') }}">{{ $entry['code'] ?: '-' }}</span></span>
                             </div>
                         @endif
                     @endforeach

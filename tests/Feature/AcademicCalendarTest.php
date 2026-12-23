@@ -3057,6 +3057,8 @@ class AcademicCalendarTest extends TestCase
         }
         $year->days()->create(['date' => '2027-05-03', 'type' => CalendarDay::TYPE_SCHOOL_DAY, 'counts_as_school_day' => true]);
         $year->days()->create(['date' => '2027-05-08', 'type' => CalendarDay::TYPE_SCHOOL_DAY, 'counts_as_school_day' => true]);
+        $year->days()->create(['date' => '2027-05-09', 'type' => CalendarDay::TYPE_FINAL_VACATION, 'counts_as_school_day' => false]);
+        $year->days()->create(['date' => '2027-05-10', 'type' => CalendarDay::TYPE_RECESS, 'counts_as_school_day' => false]);
 
         $boxes = [];
         $captions = [];
@@ -3091,6 +3093,9 @@ class AcademicCalendarTest extends TestCase
                 if ($node->tagName === 'td' && str_starts_with($class, 'code ')) {
                     $captions['legend'][Str::squish($node->textContent)] = Str::squish($node->nextElementSibling->textContent);
                 }
+                if (in_array($class, ['day-number', 'vacation', 'recess', 'code vacation', 'code recess'], true)) {
+                    $captions['colors'][$class] = $frame->get_style()->background_color;
+                }
             }]]);
 
             return $pdf;
@@ -3111,6 +3116,10 @@ class AcademicCalendarTest extends TestCase
         foreach (array_keys($captions['legend']) as $code) {
             $this->assertMatchesRegularExpression('/^(?:[A-Z]{1,2}|\*)?$/D', $code);
         }
+        $this->assertNotSame($captions['colors']['day-number'], $captions['colors']['vacation']);
+        $this->assertNotSame($captions['colors']['recess'], $captions['colors']['vacation']);
+        $this->assertSame($captions['colors']['vacation'], $captions['colors']['code vacation']);
+        $this->assertSame($captions['colors']['recess'], $captions['colors']['code recess']);
         $this->assertSame(4, $captions['special-date-columns']);
         $this->assertSame([1], $captions['school-saturday']);
         $this->assertSame([1, 1], $captions['school-day-marks']);

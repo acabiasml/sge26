@@ -19,7 +19,11 @@
                 <div class="{{ $classes }}" title="{{ $entry['date']->format('d/m/Y') }} - {{ $entry['label'] }}">
                     <time class="sge-calendar-date" datetime="{{ $entry['date']->toDateString() }}" @if ($isToday) aria-current="date" @endif>{{ $entry['date']->format($rolling && $entry['date']->day === 1 ? 'j/m' : 'j') }}</time>
                     <span class="sge-calendar-code">
-                        {{ $entry['codes']->isNotEmpty() ? $entry['codes']->join('/') : '-' }}
+                        @forelse ($entry['codes'] as $code)
+                            <span class="sge-calendar-code-mark" data-calendar-mark="{{ rtrim($code, '*') }}">{{ $code }}</span>
+                        @empty
+                            -
+                        @endforelse
                     </span>
 
                     @if ($entry['counts_as_school_day'])
