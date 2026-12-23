@@ -27,7 +27,10 @@ class AcademicCalendarPdfController extends Controller
         $academicYear->load(['school', 'days', 'periods']);
         $calendar = $this->calendar($academicYear);
         $cells = collect($calendar['months'])->pluck('days')->collapse();
-        $codes = $cells->pluck('code')->concat($cells->pluck('event_code')->filter());
+        $codes = $cells->reject(fn (array $cell): bool => isset($cell['weekend_code']) && $cell['code'] === '')
+            ->pluck('code')
+            ->concat($cells->pluck('weekend_code')->filter())
+            ->concat($cells->pluck('event_code')->filter());
         $issuedDocument = $this->issuedDocument($request, $academicYear, $calendar['schoolDays'], $calendar['schoolWeeks']);
         $signatureDate = $academicYear->approved_at ?? now();
 
@@ -112,9 +115,21 @@ class AcademicCalendarPdfController extends Controller
 
                 $start = $periodStarts->get($dateKey);
                 $end = $periodEnds->get($dateKey);
-                if ($start || $end) {
+                $periodCode = $start ? 'IP' : ($end ? 'TP' : null);
+                if ($date->isWeekend()) {
                     $monthDays[$dayNumber] = [
-                        'code' => ($start ? 'IP' : 'TP').($isSchoolDay ? '*' : ''),
+                        'weekend_code' => $date->isSaturday() ? 'S' : 'D',
+                        'code' => ($periodCode ?? $calendarDay?->eventCode() ?? '').($isSchoolDay ? '*' : ''),
+                        'class' => 'weekend',
+                        'event_code' => $periodCode ? $calendarDay?->eventCode() : null,
+                    ];
+
+                    continue;
+                }
+
+                if ($periodCode) {
+                    $monthDays[$dayNumber] = [
+                        'code' => $periodCode.($isSchoolDay ? '*' : ''),
                         'class' => $periodColor ?? $periodColors->get(($start ?? $end)->id),
                         'event_code' => $calendarDay?->eventCode(),
                     ];
@@ -122,7 +137,7 @@ class AcademicCalendarPdfController extends Controller
                     continue;
                 }
 
-                $monthDays[$dayNumber] = $this->dayCell($calendarDay, $date, $isSchoolDay, $periodColor);
+                $monthDays[$dayNumber] = $this->weekdayCell($calendarDay, $isSchoolDay, $periodColor);
             }
 
             $months[] = [
@@ -161,32 +176,28 @@ class AcademicCalendarPdfController extends Controller
     /**
      * @return array{code: string, class: string}
      */
-    private function dayCell(?CalendarDay $calendarDay, Carbon $date, bool $isSchoolDay, ?string $periodColor): array
+    private function weekdayCell(?CalendarDay $calendarDay, bool $isSchoolDay, ?string $periodColor): array
     {
         if ($calendarDay === null) {
-            return [
-                'code' => $date->isSaturday() ? 'S' : ($date->isSunday() ? 'D' : ''),
-                'class' => $date->isWeekend() ? 'weekend' : 'empty',
-            ];
+            return ['code' => '', 'class' => 'empty'];
         }
 
         if ($calendarDay->type === CalendarDay::TYPE_WEEKEND && ! $isSchoolDay) {
-            return [
-                'code' => $date->isSaturday() ? 'S' : ($date->isSunday() ? 'D' : 'O'),
-                'class' => $date->isWeekend() ? 'weekend' : 'other',
-            ];
+            return ['code' => 'O', 'class' => 'other'];
         }
 
+        $eventCode = $calendarDay->eventCode();
+
         return [
-            'code' => $isSchoolDay ? $calendarDay->printCode() : rtrim($calendarDay->printCode(), '*'),
-            'class' => $periodColor ?? ($isSchoolDay && $calendarDay->eventCode() === '' ? 'school-day' : $this->dayClass($calendarDay)),
+            'code' => $eventCode.($isSchoolDay ? '*' : ''),
+            'class' => $periodColor ?? ($isSchoolDay && $eventCode === '' ? 'school-day' : $this->dayClass($calendarDay)),
         ];
     }
 
     private function dayClass(CalendarDay $calendarDay): string
     {
         return match ($calendarDay->type) {
-            CalendarDay::TYPE_SCHOOL_DAY => $calendarDay->date->isSaturday() ? 'weekend' : 'empty',
+            CalendarDay::TYPE_SCHOOL_DAY => 'empty',
             CalendarDay::TYPE_HOLIDAY => 'holiday',
             CalendarDay::TYPE_FINAL_VACATION => 'vacation',
             CalendarDay::TYPE_RECESS => 'recess',

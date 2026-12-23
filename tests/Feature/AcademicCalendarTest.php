@@ -1007,15 +1007,22 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame('TP*', $gridEntries->get('2026-01-23')['code']);
         $this->assertSame('RP', $gridEntries->get('2026-01-23')['event_code']);
         foreach ($expectedCodes as $day => $code) {
-            $this->assertSame($code, $cells[$day]['code']);
+            $pdfCode = match ($code) {
+                'S' => '',
+                'S*' => '*',
+                default => $code,
+            };
+            $this->assertSame($pdfCode, $cells[$day]['code']);
             $entry = $gridEntries->get(sprintf('2026-01-%02d', $day));
             if ($entry['in_academic_year']) {
                 $this->assertSame($code, $entry['code']);
             }
         }
-        $this->assertSame('period-color-1', $cells[10]['class']);
-        $this->assertSame($cells[10]['class'], $cells[12]['class']);
-        $this->assertSame($cells[10]['class'], $cells[23]['class']);
+        $this->assertSame('weekend', $cells[10]['class']);
+        $this->assertSame('S', $cells[10]['weekend_code']);
+        $this->assertSame('S', $cells[31]['weekend_code']);
+        $this->assertSame('period-color-1', $cells[12]['class']);
+        $this->assertSame($cells[12]['class'], $cells[23]['class']);
         $this->assertSame('parent-meeting', $cells[26]['class']);
         $this->assertSame(6, $calendar['schoolDays']);
         $this->assertSame(6, $year->schoolDayCount());
@@ -3052,7 +3059,7 @@ class AcademicCalendarTest extends TestCase
             $start = \Illuminate\Support\Carbon::create(2027, 3 * $period - 2, 1);
             $year->periods()->create([
                 'name' => $period.'º Bimestre',
-                'starts_at' => $start,
+                'starts_at' => $period === 1 ? $start->copy()->addDay() : $start,
                 'ends_at' => $start->copy()->addMonths(3)->subDay(),
                 'position' => $period,
             ]);
@@ -3070,7 +3077,10 @@ class AcademicCalendarTest extends TestCase
         $year->days()->create(['date' => '2027-05-08', 'type' => CalendarDay::TYPE_SCHOOL_DAY, 'counts_as_school_day' => true]);
         $year->days()->create(['date' => '2027-05-09', 'type' => CalendarDay::TYPE_FINAL_VACATION, 'counts_as_school_day' => false]);
         $year->days()->create(['date' => '2027-05-10', 'type' => CalendarDay::TYPE_RECESS, 'counts_as_school_day' => false]);
+        $year->days()->create(['date' => '2027-05-11', 'type' => CalendarDay::TYPE_FINAL_VACATION, 'counts_as_school_day' => false]);
         $year->days()->create(['date' => '2027-04-01', 'type' => CalendarDay::TYPE_PARENT_MEETING, 'counts_as_school_day' => false]);
+        $year->days()->create(['date' => '2027-04-11', 'type' => CalendarDay::TYPE_MEMORY, 'counts_as_school_day' => false]);
+        $year->days()->create(['date' => '2027-01-02', 'type' => CalendarDay::TYPE_HOLIDAY, 'counts_as_school_day' => false]);
 
         $boxes = [];
         $captions = [];
@@ -3089,8 +3099,13 @@ class AcademicCalendarTest extends TestCase
                 if (in_array($class, ['calendar-wrap', 'special-dates', 'summary', 'signature-space', 'signature-line', 'signature-date', 'document-footer'], true)) {
                     $boxes[$class] = $frame->get_border_box();
                 }
-                if ($node->tagName === 'td' && $class === 'period-color-2' && Str::squish($node->textContent) === 'S*') {
-                    $captions['school-saturday'][] = $canvas->get_page_number();
+                if ($node->tagName === 'td' && $class === 'weekend' && ($annotation = $node->getElementsByTagName('sup')->item(0))) {
+                    $captions['weekend-marks'][Str::squish($node->textContent)] = Str::squish($annotation->textContent);
+                    $captions['colors']['weekend'] = $frame->get_style()->background_color;
+                }
+                if ($node->tagName === 'td' && $class === 'month') {
+                    $captions['month-widths'][] = $frame->get_border_box()['w'];
+                    $captions['month-lines'][] = count(array_filter($frame->get_line_boxes(), fn ($line): bool => $line->get_frames() !== []));
                 }
                 if ($node->tagName === 'td' && $node->parentNode?->parentNode?->parentNode?->getAttribute('class') === 'calendar'
                     && str_contains($node->textContent, '*')) {
@@ -3135,7 +3150,13 @@ class AcademicCalendarTest extends TestCase
         $this->assertSame($captions['colors']['vacation'], $captions['colors']['code vacation']);
         $this->assertSame($captions['colors']['recess'], $captions['colors']['code recess']);
         $this->assertSame(4, $captions['special-date-columns']);
-        $this->assertSame([1], $captions['school-saturday']);
+        $this->assertSame('*', $captions['weekend-marks']['S*']);
+        $this->assertSame('M', $captions['weekend-marks']['DM']);
+        $this->assertSame('FF', $captions['weekend-marks']['DFF']);
+        $this->assertSame('IP F', $captions['weekend-marks']['SIP F']);
+        $this->assertSame('#ffffffff', strtolower($captions['colors']['weekend']['hex']));
+        $this->assertLessThan(55, max($captions['month-widths']));
+        $this->assertSame([1], array_values(array_unique($captions['month-lines'])));
         $this->assertSame([1, 1], $captions['school-day-marks']);
         $this->assertGreaterThanOrEqual(45, $boxes['signature-space']['h']);
         $this->assertGreaterThanOrEqual($boxes['signature-date']['y'] + $boxes['signature-date']['h'], $boxes['signature-space']['y']);

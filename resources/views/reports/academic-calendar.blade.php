@@ -17,11 +17,14 @@
         .calendar-wrap { border: 1px solid #6B3D2E; padding: 2px; }
         .calendar th { background: #e0eaf4; color: #172c45; border: .45px solid #8b9db4; padding: 2px 1px; text-align: center; }
         .calendar td { border: .45px solid #b99686; padding: 0 1px; text-align: center; line-height: 1; font-weight: 600; }
-        .calendar .month { text-align: left; font-weight: 600; width: 9%; white-space: nowrap; padding-left: 4px; }
+        .calendar .month { text-align: left; font-weight: 600; width: 1px; white-space: nowrap; padding-left: 3px; padding-right: 3px; }
         .calendar td.month { background: #fffaf1; color: #6B3D2E; }
-        .calendar .day-number { width: 2.9%; }
+        .calendar .day-number { min-width: 2.4em; }
         .school-day { background: #d8edcc; color: #11270b; }
         .weekend { background: #ffffff; color: #1f1b18; }
+        .calendar .weekend { white-space: nowrap; }
+        .weekend-annotation { font-size: .72em; line-height: .8; vertical-align: super; }
+        .weekend-annotation.compound { font-size: .62em; }
         .holiday { background: #b43631; color: #ffffff; }
         .vacation { background: #8b2e5d; color: #ffffff; }
         .recess { background: #775010; color: #ffffff; }
@@ -109,7 +112,11 @@
                         <td class="month">{{ $month['name'] }}</td>
                         @foreach ($month['days'] as $cell)
                             <td class="{{ $cell['class'] }}">
-                                {{ $cell['code'] }}@if (! empty($cell['event_code']))<br>{{ $cell['event_code'] }}@endif
+                                @isset($cell['weekend_code'])
+                                    {{ $cell['weekend_code'] }}@if ($cell['code'] !== '')<sup class="weekend-annotation{{ empty($cell['event_code']) ? '' : ' compound' }}">{{ $cell['code'] }}@if (! empty($cell['event_code'])) {{ $cell['event_code'] }}@endif</sup>@endif
+                                @else
+                                    {{ $cell['code'] }}@if (! empty($cell['event_code']))<br>{{ $cell['event_code'] }}@endif
+                                @endisset
                             </td>
                         @endforeach
                     </tr>
