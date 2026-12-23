@@ -72,12 +72,12 @@
             'parent_meetings' => 'Reuniões de pais e mestres',
         ];
         $compactLegend = array_replace($legend, [
-            'IP' => 'Início do período', 'TP' => 'Fim do período', 'M' => 'Memória', 'RE' => 'Recesso',
+            'IP' => 'Início do período', 'TP' => 'Fim do período', 'M' => 'Memória',
             '' => 'Sem marcação',
         ]);
         $legendColors = [
             '*' => 'school-day', 'S' => 'weekend', 'D' => 'weekend', 'F' => 'holiday', 'FF' => 'recess',
-            'RE' => 'recess', 'EP' => 'training', 'CC' => 'council', 'RPM' => 'parent-meeting',
+            'RE' => 'recess', 'EP' => 'training', 'CC' => 'council', 'RP' => 'parent-meeting',
             'M' => 'other', 'O' => 'other', '' => 'empty',
         ];
     @endphp

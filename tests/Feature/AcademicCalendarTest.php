@@ -969,7 +969,7 @@ class AcademicCalendarTest extends TestCase
             12 => [CalendarDay::TYPE_SCHOOL_DAY, true, '*'],
             17 => [CalendarDay::TYPE_WEEKEND, true, 'S*'],
             24 => [CalendarDay::TYPE_WEEKEND, false, 'S'],
-            26 => [CalendarDay::TYPE_PARENT_MEETING, false, 'RPM'],
+            26 => [CalendarDay::TYPE_PARENT_MEETING, false, 'RP'],
             31 => [CalendarDay::TYPE_CLASS_COUNCIL, true, 'CC*'],
         ] as $day => [$type, $schoolDay, $code]) {
             $year->days()->create([
@@ -995,7 +995,7 @@ class AcademicCalendarTest extends TestCase
         $cells = $calendar['months'][0]['days'];
         $this->assertSame('IP*', $cells[5]['code']);
         $this->assertSame('TP*', $cells[23]['code']);
-        $this->assertSame('RPM', $cells[23]['event_code']);
+        $this->assertSame('RP', $cells[23]['event_code']);
         $this->assertSame('IP*', $gridEntries->get('2026-01-05')['code']);
         $this->assertSame('TP*', $gridEntries->get('2026-01-23')['code']);
         foreach ($expectedCodes as $day => $code) {
@@ -3088,6 +3088,9 @@ class AcademicCalendarTest extends TestCase
                 if ($node->tagName === 'th' && Str::lower(Str::squish($node->textContent)) === 'datas especiais do calendário') {
                     $captions['special-date-columns'] = (int) $node->getAttribute('colspan');
                 }
+                if ($node->tagName === 'td' && str_starts_with($class, 'code ')) {
+                    $captions['legend'][Str::squish($node->textContent)] = Str::squish($node->nextElementSibling->textContent);
+                }
             }]]);
 
             return $pdf;
@@ -3103,6 +3106,11 @@ class AcademicCalendarTest extends TestCase
         $this->assertContains('períodos · 2 dias letivos · 1 semana letiva', $captions['panel-title']);
         $this->assertContains('conselhos de classe', $captions['panel-title']);
         $this->assertContains('reuniões de pais e mestres', $captions['panel-title']);
+        $this->assertSame('Recesso escolar', $captions['legend']['RE']);
+        $this->assertArrayHasKey('RP', $captions['legend']);
+        foreach (array_keys($captions['legend']) as $code) {
+            $this->assertMatchesRegularExpression('/^(?:[A-Z]{1,2}|\*)?$/D', $code);
+        }
         $this->assertSame(4, $captions['special-date-columns']);
         $this->assertSame([1], $captions['school-saturday']);
         $this->assertSame([1, 1], $captions['school-day-marks']);
