@@ -15,11 +15,11 @@
         .document-meta { font-size: 11px; }
         table { width: 100%; border-collapse: collapse; }
         .calendar-wrap { border: 1px solid #6B3D2E; padding: 2px; }
+        .calendar { table-layout: fixed; }
         .calendar th { background: #e0eaf4; color: #172c45; border: .45px solid #8b9db4; padding: 2px 1px; text-align: center; }
         .calendar td { border: .45px solid #b99686; padding: 0 1px; text-align: center; line-height: 1; font-weight: 600; }
-        .calendar .month { text-align: left; font-weight: 600; width: 1px; white-space: nowrap; padding-left: 3px; padding-right: 3px; }
+        .calendar .month { text-align: left; font-weight: 600; width: {{ $academicYear->starts_at->year === $academicYear->ends_at->year ? 6 : 10 }}%; white-space: nowrap; padding-left: 3px; padding-right: 3px; }
         .calendar td.month { background: #fffaf1; color: #6B3D2E; }
-        .calendar .day-number { min-width: 2.4em; }
         .school-day { background: #d8edcc; color: #11270b; }
         .weekend { background: #ffffff; color: #1f1b18; }
         .calendar .weekend { white-space: nowrap; }

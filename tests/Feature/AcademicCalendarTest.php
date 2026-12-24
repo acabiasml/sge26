@@ -3096,8 +3096,12 @@ class AcademicCalendarTest extends TestCase
                 }
 
                 $class = $node->getAttribute('class');
-                if (in_array($class, ['calendar-wrap', 'special-dates', 'summary', 'signature-space', 'signature-line', 'signature-date', 'document-footer'], true)) {
+                if (in_array($class, ['calendar-wrap', 'calendar', 'special-dates', 'summary', 'signature-space', 'signature-line', 'signature-date', 'document-footer'], true)) {
                     $boxes[$class] = $frame->get_border_box();
+                }
+                if ($class === 'day-number') {
+                    $captions['days'][(int) $node->textContent] = $frame->get_border_box();
+                    $captions['page-width'] = $canvas->get_width();
                 }
                 if ($node->tagName === 'td' && $class === 'weekend' && ($annotation = $node->getElementsByTagName('sup')->item(0))) {
                     $captions['weekend-marks'][Str::squish($node->textContent)] = Str::squish($annotation->textContent);
@@ -3134,6 +3138,13 @@ class AcademicCalendarTest extends TestCase
             ->getContent();
 
         $this->assertSame(1, preg_match_all('~/Type\s*/Page\b~', $pdf), json_encode($boxes));
+        $this->assertSame(range(1, 31), array_keys($captions['days']));
+        $right = static fn (array $box): float => $box['x'] + $box['w'];
+        $this->assertLessThan($captions['page-width'], $right($boxes['calendar-wrap']));
+        $this->assertGreaterThanOrEqual($boxes['calendar-wrap']['x'], $boxes['calendar']['x']);
+        $this->assertLessThanOrEqual($right($boxes['calendar-wrap']), $right($boxes['calendar']));
+        $this->assertLessThanOrEqual($right($boxes['calendar-wrap']), $right($captions['days'][31]));
+        $this->assertEqualsWithDelta($captions['days'][1]['w'], $captions['days'][31]['w'], 0.1);
         $this->assertArrayNotHasKey('calendar-subtitle', $captions);
         $this->assertContains('períodos · 2 dias letivos · 1 semana letiva', $captions['panel-title']);
         $this->assertContains('conselhos de classe', $captions['panel-title']);

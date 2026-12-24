@@ -90,7 +90,12 @@ $app->extend('dompdf.wrapper', function ($pdf) use (&$administrationRows, &$matr
         if ($class === 'component-cell' && in_array($name = Str::squish($node->textContent), ['Administração Aplicada ao Setor Moveleiro', 'Filosofia', 'Geografia'], true)) {
             $rowHeights[$name] = round($frame->get_border_box()['h'], 1);
         }
-        if (in_array($class, ['signature-date', 'signature-line', 'document-footer'], true)) {
+        if ($class === 'day-number' && trim($node->textContent) === '31') {
+            $box = $frame->get_border_box();
+            $signatureBoxes['day-31-right'] = $box['x'] + $box['w'];
+            $signatureBoxes['page-width'] = $canvas->get_width();
+        }
+        if (in_array($class, ['signature-date', 'signature-line', 'document-footer', 'calendar-wrap', 'calendar'], true)) {
             $signatureBoxes[$class][$canvas->get_page_number()] = $frame->get_border_box();
         }
         if ($node->tagName !== 'tr'
@@ -151,10 +156,19 @@ try {
         $calendarSignatureSpace = $calendarDate && $calendarLine
             ? round($calendarLine['y'] - $calendarDate['y'] - $calendarDate['h'], 1) : null;
         $expectedDates = collect(AcademicCalendarSummary::forYear($year)['groups'])->except('periods')->sum(fn (array $group): int => count($group['items']));
+        $grid = $signatureBoxes['calendar'][1] ?? null;
+        $wrap = $signatureBoxes['calendar-wrap'][1] ?? null;
+        $lastDay = $signatureBoxes['day-31-right'] ?? null;
+        if (! $grid || ! $wrap || ! $lastDay || $grid['x'] < $wrap['x']
+            || max($grid['x'] + $grid['w'], $lastDay) > $wrap['x'] + $wrap['w']
+            || $wrap['x'] + $wrap['w'] >= $signatureBoxes['page-width']) {
+            throw new RuntimeException('A grade do calendário deve mostrar os 31 dias dentro das margens do PDF.');
+        }
         $calendarReport = [
             'escola' => $year->school->name,
             'ano_letivo' => $year->id,
             'paginas_calendario' => $calendarPages,
+            'margem_direita_dia_31_pt' => round($signatureBoxes['page-width'] - $lastDay, 1),
             'datas_especiais_cadastradas' => $expectedDates,
             'datas_especiais_impressas' => count($calendarDates),
             'colunas_datas_especiais' => $calendarDateColumns,
