@@ -1292,7 +1292,7 @@ class AdminScreensTest extends TestCase
         $document = new \DOMDocument;
         @$document->loadHTML('<?xml encoding="UTF-8">'.$profile->getContent());
         $xpath = new \DOMXPath($document);
-        $this->assertSame(1, $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " nav-item ")]/a[@href="'.route('data-quality.index').'"]')->length);
+        $this->assertSame(1, $xpath->query('//nav[@id="accordionSidebar"]//div[@id="collapseSchoolArchive"]//a[@href="'.route('data-quality.index').'"]')->length);
 
         $this->get(route('data-quality.index', ['school_id' => $laura->id]))
             ->assertOk()
