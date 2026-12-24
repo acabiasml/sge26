@@ -1,6 +1,17 @@
 <?php
 
 return [
+    'records' => 'Anagrafiche', 'shortcuts' => 'Scorciatoie', 'search' => 'Cerca nel menu',
+    'no_results' => 'Nessuna voce trovata. Prova un’altra parola.',
+    'search_terms' => [
+        'students' => 'alunni studenti classe trasferimento', 'grades' => 'voti frequenza assenze lezioni valutazioni',
+        'absence' => 'assenze certificati frequenza', 'transfers' => 'trasferimento carriera',
+        'people' => 'alunni studenti genitori docenti utenti', 'classes' => 'classi periodi didattici',
+        'courses' => 'tecnici liberi piano offerta', 'registry' => 'registro diplomi', 'quality' => 'dati incompleti',
+        'issue' => 'emettere stampare pagella diploma certificato dichiarazione carriera scolastica',
+        'sign' => 'firmare', 'profile' => 'profilo password account', 'editor' => 'editor lettera',
+        'support' => 'aiuto supporto assistenza chat', 'audit' => 'log errori operazioni',
+    ],
     'courses' => 'Corsi',
     'technical_programs' => 'Corsi tecnici',
     'areas_components' => 'Aree e discipline',

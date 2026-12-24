@@ -122,6 +122,34 @@ html[data-theme="beaba"] #accordionSidebar { --sge-scrollbar-ink: var(--sge-crea
         scrollbar-color: auto;
     }
 }
+#accordionSidebar .sge-menu-search {
+    position: relative;
+    flex: none;
+    margin: 0 .5rem .25rem;
+}
+#accordionSidebar .sge-menu-search i {
+    position: absolute;
+    inset: 50% auto auto .85rem;
+    transform: translateY(-50%);
+    color: var(--sge-text);
+    pointer-events: none;
+}
+#accordionSidebar #sidebarSearch {
+    width: 100%;
+    height: 2.75rem;
+    padding: .5rem .75rem .5rem 2.5rem;
+    background: var(--sge-paper);
+    color: var(--sge-text);
+    border: 1px solid var(--sge-border);
+    border-radius: var(--identity-button-radius, .65rem);
+    font: inherit;
+}
+#accordionSidebar #sidebarSearch::placeholder { color: var(--sge-text); opacity: .78; }
+#accordionSidebar .sge-search-empty {
+    padding: 1rem;
+    color: var(--identity-nav-ink, var(--aurora-nav-ink, var(--sge-cream)));
+}
+#accordionSidebar .sidebar-divider { margin: .55rem 1rem; }
 #accordionSidebar .sge-sidebar-links { width: 100%; flex-shrink: 0; }
 #accordionSidebar .nav-item { width: 100%; }
 #accordionSidebar .nav-item .nav-link {
@@ -130,7 +158,8 @@ html[data-theme="beaba"] #accordionSidebar { --sge-scrollbar-ink: var(--sge-crea
     gap: .7rem;
     width: 100%;
     box-sizing: border-box;
-    padding: .85rem 1rem;
+    padding: .625rem 1rem;
+    min-height: 2.75rem;
     text-align: left;
 }
 #accordionSidebar .nav-item .nav-link i {
@@ -153,9 +182,19 @@ html[data-theme="beaba"] #accordionSidebar { --sge-scrollbar-ink: var(--sge-crea
     float: none;
     margin-left: auto;
     flex-shrink: 0;
+    content: "";
+    width: .48rem;
+    height: .48rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+#accordionSidebar .nav-item .nav-link.collapsed[data-toggle="collapse"]::after {
+    transform: rotate(-45deg);
 }
 #accordionSidebar .sidebar-heading {
-    padding: 1rem 1rem .4rem;
+    margin: 0;
+    padding: .7rem 1.25rem .25rem;
     text-align: left;
     white-space: normal;
 }
@@ -203,6 +242,7 @@ html[data-theme="beaba"] #accordionSidebar { --sge-scrollbar-ink: var(--sge-crea
     text-transform: none;
     white-space: nowrap;
 }
+html[data-theme="govbr"] #accordionSidebar :is(.sge-sidebar-close, .sge-search-empty) { color: var(--sge-text); }
 .btn.sge-sidebar-close {
     width: 2.75rem;
     height: 2.75rem;
@@ -260,14 +300,14 @@ html[data-theme="beaba"] #accordionSidebar { --sge-scrollbar-ink: var(--sge-crea
         z-index: 1030;
         transition: width .26s cubic-bezier(.2, .8, .2, 1);
     }
-    #accordionSidebar .sge-sidebar-links { margin-block: auto; }
+
     #accordionSidebar .nav-item > .nav-link span {
-        white-space: nowrap;
+        overflow-wrap: anywhere;
         transition: opacity .18s ease;
     }
     #accordionSidebar .nav-item > .nav-link { overflow: hidden; }
     #accordionSidebar .nav-item :is(.collapse, .collapsing) { width: 15rem; }
-    #accordionSidebar .nav-item > .nav-link { padding-inline: 1.375rem 1rem; min-height: 3.125rem; }
+    #accordionSidebar .nav-item > .nav-link { padding-inline: 1.25rem .85rem; }
     #accordionSidebar .sidebar-heading { white-space: nowrap; width: 16rem; }
     html[data-sidebar-collapsed] .sge-sidebar-shell {
         width: 5rem;
@@ -296,6 +336,18 @@ html[data-theme="beaba"] #accordionSidebar { --sge-scrollbar-ink: var(--sge-crea
     html[data-sidebar-collapsed]:not([data-sidebar-expanded]) #accordionSidebar .nav-item > .nav-link::after,
     html[data-sidebar-collapsed]:not([data-sidebar-expanded]) #accordionSidebar .nav-item :is(.collapse, .collapsing) {
         display: none !important;
+    }
+    html[data-sidebar-collapsed]:not([data-sidebar-expanded]) #accordionSidebar #sidebarSearch {
+        padding: 0;
+        color: transparent;
+        cursor: pointer;
+    }
+    html[data-sidebar-collapsed]:not([data-sidebar-expanded]) #accordionSidebar #sidebarSearch::placeholder {
+        opacity: 0;
+    }
+    html[data-sidebar-collapsed]:not([data-sidebar-expanded]) #accordionSidebar .sge-menu-search i {
+        left: 50%;
+        transform: translate(-50%, -50%);
     }
     html[data-sidebar-collapsed]:not([data-sidebar-expanded]) #accordionSidebar .sidebar-heading {
         visibility: hidden;

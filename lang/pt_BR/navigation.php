@@ -1,6 +1,17 @@
 <?php
 
 return [
+    'records' => 'Cadastros', 'shortcuts' => 'Atalhos', 'search' => 'Buscar no menu',
+    'no_results' => 'Nenhum acesso encontrado. Tente outra palavra.',
+    'search_terms' => [
+        'students' => 'aluno estudante turma ingresso transferência', 'grades' => 'notas frequência chamada faltas aulas avaliações',
+        'absence' => 'faltas atestados frequência', 'transfers' => 'transferência histórico de origem',
+        'people' => 'alunos estudantes responsáveis professores usuários', 'classes' => 'turmas períodos letivos',
+        'courses' => 'técnicos livres matriz oferta', 'registry' => 'registro diplomas', 'quality' => 'pendências dados',
+        'issue' => 'emitir imprimir boletim diploma certificado declaração histórico escolar relatório',
+        'sign' => 'assinar', 'profile' => 'perfil senha conta', 'editor' => 'editor ofício',
+        'support' => 'ajuda suporte atendimento chat', 'audit' => 'logs falhas operações',
+    ],
     'courses' => 'Cursos',
     'technical_programs' => 'Cursos técnicos',
     'areas_components' => 'Áreas e componentes',
