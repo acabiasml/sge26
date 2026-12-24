@@ -8,6 +8,7 @@
     $programTabs = [
         'curso' => ['label'=>'Dados do curso','icon'=>'fa-graduation-cap','fields'=>['school_id','name','graduate_title','knowledge_area_id','offer_modes']],
         'autorizacao' => ['label'=>'Autorização','icon'=>'fa-stamp','fields'=>['authorization_act','official_gazette_reference','regulatory_process','regulatory_opinion','authorization_starts_at','authorization_ends_at']],
+        ...($program->exists ? ['turmas' => ['label'=>'Documentos por turma','icon'=>'fa-folder-open']] : []),
         'documentos' => ['label'=>'Documentos','icon'=>'fa-file-alt','fields'=>['legal_basis','registry_resolution','source_project']],
         'modulos' => ['label'=>'Módulos e componentes','icon'=>'fa-book','fields'=>['modules']],
     ];
@@ -44,6 +45,26 @@
 @foreach(['authorization_starts_at'=>'Início da autorização','authorization_ends_at'=>'Fim da autorização'] as $field=>$label)<div class="col-md-6 form-group"><label for="{{ $field }}">{{ $label }}</label><input class="form-control" id="{{ $field }}" type="date" name="{{ $field }}" value="{{ old($field,$program->{$field}?->format('Y-m-d')) }}"></div>@endforeach
 </div></div></div>
 </section>
+@if($program->exists)
+<section id="section-turmas" data-academic-panel="turmas" role="tabpanel">
+    <div class="card sge-panel-card mb-4">
+        <div class="card-body">
+            <h2 class="h6 font-weight-bold">Documentos por turma</h2>
+            <p>Guarde o ato autorizativo e, quando necessário, o comprovante de continuidade uma única vez por oferta e turma.</p>
+            @php($hasClasses = false)
+            @foreach($program->matrices as $matrix)
+                @foreach($matrix->classes as $group)
+                    @php($hasClasses = true)
+                    <a class="d-block py-2 border-top" href="{{ route('technical-programs.documents', [$program, $matrix, $group]) }}">
+                        <strong>{{ $group->name }}</strong> · {{ $matrix->academicYear->referenceYearsLabel() }} · {{ $matrix->name }}
+                    </a>
+                @endforeach
+            @endforeach
+            @unless($hasClasses)<p class="text-muted mb-0">Vincule a oferta deste curso a uma turma para arquivar os documentos.</p>@endunless
+        </div>
+    </div>
+</section>
+@endif
 <section id="section-documentos" data-academic-panel="documentos" role="tabpanel">
 <div class="card shadow sge-panel-card mb-4"><div class="card-header py-3"><h2 class="h6 m-0 font-weight-bold text-primary">Dados do curso para documentos</h2></div><div class="card-body">
 @foreach(['legal_basis'=>'Fundamento legal','registry_resolution'=>'Norma do registro de certificados e diplomas','source_project'=>'Projeto / documento de referência'] as $field=>$label)<div class="form-group"><label for="{{ $field }}">{{ $label }}</label><textarea id="{{ $field }}" name="{{ $field }}" class="form-control" rows="3" maxlength="2000">{{ old($field,$program->{$field}) }}</textarea></div>@endforeach

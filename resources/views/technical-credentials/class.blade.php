@@ -59,7 +59,7 @@
     @else
         @if($issuing)
             <h2 class="h5">{{ $labels[$step] }} · Disponíveis para registro ({{ $ready->count() }})</h2>
-            <p>{{ $kind === 'history' ? 'Confira a CIN ou outro documento oficial com foto válido e, para maiores de 18 anos, o título de eleitor. Registre o histórico do curso completo e arquive a via assinada.' : 'Após arquivar o histórico assinado, confira a CIN ou outro documento oficial com foto válido em cada ficha. Na matrícula subsequente, a secretaria já conferiu o Ensino Médio.' }}</p>
+            <p>{{ $kind === 'history' ? 'Confira a CIN ou outro documento oficial com foto válido e, para maiores de 18 anos, o título de eleitor. Registre o histórico do curso completo e arquive a via assinada.' : 'Os históricos assinados são vinculados automaticamente. Confira a CIN ou outro documento oficial com foto válido em cada ficha.' }}</p>
             @if($ready->count())
                 @include('technical-credentials.class-options')
             @else
@@ -68,6 +68,7 @@
         @else
             <div class="tc-toolbar">
                 <h2 class="h5 mb-0">Situação da turma</h2>
+                <a href="{{ route('technical-programs.documents', [$course->technicalProgram, $course, $class]) }}">Documentos da turma · {{ isset($offerFiles['authorization_act']) ? 'ato arquivado' : 'anexar ato' }}</a>
                 <a href="{{ $link('historicos') }}">Históricos disponíveis ({{ $rows->where('history_ready', true)->count() }}) →</a>
             </div>
             <p class="mt-2">Históricos assinados <strong>{{ $rows->where('signed', true)->count() }}</strong> · Prontos para diploma <strong>{{ $rows->where('diploma_ready', true)->count() }}</strong> · Diplomas registrados <strong>{{ $rows->whereNotNull('diploma')->count() }}</strong></p>

@@ -8,6 +8,7 @@ use App\Models\StudentEnrollment;
 use App\Support\CredentialRegistry;
 use App\Support\SchoolRecordPdf;
 use App\Support\TechnicalCredentialEligibility;
+use App\Support\TechnicalCredentialEvidence;
 use App\Support\TechnicalDocumentReview;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -34,10 +35,11 @@ class TechnicalClassController extends Controller
         $kind = $step === 'diplomas' ? 'diploma' : 'history';
         $books = $this->registry->digitalBooks($request->user(), $school, $kind)->whereNull('scope')->get();
         $today = now('America/Cuiaba')->toDateString();
+        $offerFiles = app(TechnicalCredentialEvidence::class)->current($class, $course);
         $view = $step === 'lista' ? 'class-list' : 'class';
 
         return response()->view('technical-credentials.'.$view,
-            compact('school', 'class', 'course', 'rows', 'step', 'books', 'today', 'kind'))
+            compact('school', 'class', 'course', 'rows', 'step', 'books', 'today', 'kind', 'offerFiles'))
             ->header('Cache-Control', 'private, no-store');
     }
 

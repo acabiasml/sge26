@@ -25,11 +25,8 @@
             <label>Local de emissão<input name="issued_place" class="form-control" value="{{ collect([$school->district, $school->city.'-'.$school->state])->filter()->join(', ') }}" required maxlength="150"></label>
             <label>Data de emissão<input name="issued_date" class="form-control" type="date" max="{{ $today }}" value="{{ $today }}" required></label>
             <label>Data de registro<input name="registration_date" class="form-control" type="date" value="{{ $today }}" max="{{ $today }}" required></label>
-            <label>Ato autorizativo da turma (PDF)<input type="file" name="authorization_pdf" class="form-control-file" accept="application/pdf" required></label>
-            @if($today > $course->technicalProgram->authorization_ends_at?->toDateString())
-                <label>Continuidade dos estudos (PDF)<input type="file" name="continuation_proof" class="form-control-file" accept="application/pdf"></label>
-            @endif
         </div>
+        @include('technical-credentials.offer-files', ['offerClass' => $class])
         <label class="d-block mt-2"><input type="checkbox" name="evidence_reviewed" value="1" required> Conferi os comprovantes de cada estudante e o ato desta oferta.</label>
     @endif
 </form>

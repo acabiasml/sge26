@@ -25,11 +25,14 @@
         get('[data-next]').disabled = page >= pages - 1;
     }
     if (search) {
+        const saved = get('[data-updated-offer]');
+        if (saved) page = Math.floor(items.indexOf(saved) / perPage);
         search.addEventListener('input', () => { page = 0; display(); });
         filter?.addEventListener('change', () => { page = 0; display(); });
         get('[data-prev]').onclick = () => { page--; display(); };
         get('[data-next]').onclick = () => { page++; display(); };
         display();
+        if (saved) saved.scrollIntoView({block: 'center'});
     }
     if (register) {
         const available = () => all('[data-select]:not(:disabled)');

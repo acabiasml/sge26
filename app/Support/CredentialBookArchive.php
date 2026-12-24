@@ -42,7 +42,18 @@ final class CredentialBookArchive
                 }
                 $opened = true;
                 $hashes = [];
+                $archive = app(TechnicalCredentialEvidence::class);
                 foreach ($book->registrations as $entry) {
+                    foreach ($entry->snapshot['offer_files'] ?? [] as $reference) {
+                        if (isset($reference['registry_id']) && $book->files->contains('id', $reference['registry_id'])) {
+                            continue; // O anexo anterior já integra os arquivos deste livro.
+                        }
+                        $shared = 'ofertas/'.$reference['sha256'].'.pdf';
+                        if (! isset($hashes[$shared])) {
+                            $zip->addFromString($shared, $archive->bytes($book->school_id, $reference));
+                            $hashes[$shared] = $reference['sha256'];
+                        }
+                    }
                     $name = 'originais/'.$entry->number.'.pdf';
                     $bytes = $this->registry->bytes($entry->document->file_path, $entry->document_sha256);
                     $zip->addFromString($name, $bytes);

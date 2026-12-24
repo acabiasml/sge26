@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicCourse;
 use App\Models\FreeCourse;
+use App\Models\SchoolClass;
 use App\Models\HistoryCurriculumComponent;
 use App\Models\KnowledgeArea;
 use App\Models\School;
 use App\Models\TechnicalProgram;
 use App\Support\HistoryCurriculumCatalog;
+use App\Support\TechnicalCredentialEvidence;
 use App\Support\TechnicalProgramMatrix;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -60,9 +63,41 @@ class TechnicalProgramController extends Controller
         }
         $ids = $request->user()->isAdministrator() ? School::pluck('id')->all() : $request->user()->manageableSchoolIds();
 
+        if ($program->exists) {
+            $program->load(['matrices' => fn ($q) => $q->whereHas('academicYear', fn ($year) => $year->where('school_id', $program->school_id))
+                ->with(['academicYear', 'classes'])->latest('id')]);
+        }
+
         return view('technical-programs.form', ['program' => $program, 'schools' => School::whereIn('id', $ids)->orderBy('name')->get(),
             'areas' => KnowledgeArea::where('active', true)->orderBy('name')->get(),
             'catalog' => HistoryCurriculumComponent::with('area')->where('education_stage', 'tecnico')->where('formation', 'Formação Técnica Profissional')->orderBy('name')->get()]);
+    }
+
+    public function documents(Request $request, TechnicalProgram $program, AcademicCourse $course, SchoolClass $class, TechnicalCredentialEvidence $archive)
+    {
+        abort_unless($request->user()->canManageSchool($program->school_id), 403);
+        abort_unless($course->technical_program_id === $program->id, 404);
+        $offerFiles = $archive->current($class, $course);
+        $scope = $archive->scopeKey($course);
+
+        return response()->view('technical-programs.documents', compact('program', 'course', 'class', 'offerFiles', 'scope'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function storeDocument(Request $request, TechnicalProgram $program, AcademicCourse $course, SchoolClass $class, TechnicalCredentialEvidence $archive)
+    {
+        abort_unless($request->user()->canManageSchool($program->school_id), 403);
+        abort_unless($course->technical_program_id === $program->id, 404);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(TechnicalCredentialEvidence::LABELS))],
+            'scope' => ['required', 'string', 'size:64'],
+            'pdf' => ['required', 'file', 'mimes:pdf', 'max:20480'],
+            'document_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.now('America/Cuiaba')->toDateString()],
+        ]);
+        $archive->save($request->user(), $class, $course, $data['kind'], $data['pdf'], $data['scope'], $data['document_date']);
+
+        return redirect()->route('technical-programs.documents', [$program, $course, $class])
+            ->with('status', 'PDF disponível para toda a turma nesta oferta.');
     }
 
     public function store(Request $request)

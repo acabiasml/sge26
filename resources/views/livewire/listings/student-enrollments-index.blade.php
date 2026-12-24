@@ -16,7 +16,12 @@
                     @forelse ($listingRows as $enrollment)
                         <tr>
                             <td>{{ $enrollment->student?->full_name }}</td>
-                            <td>{{ $enrollment->courses->pluck('name')->join(' + ') ?: '-' }}</td>
+                            <td>
+                                {{ $enrollment->courses->pluck('name')->join(' + ') ?: '-' }}
+                                @foreach($enrollment->courses->where('stage', 'tecnico')->whereNotNull('technical_program_id') as $technicalCourse)
+                                    @include('student-enrollments.technical-offer', ['editable' => $enrollment->isActive()])
+                                @endforeach
+                            </td>
                             <td>
                                 {{ $enrollment->enrolled_at?->format('d/m/Y') ?? '-' }}
                                 @if ($enrollment->transferred_at)

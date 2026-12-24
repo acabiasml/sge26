@@ -264,6 +264,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function (): void {
     Route::get('cursos-tecnicos/create', [TechnicalProgramController::class, 'create'])->name('technical-programs.create');
     Route::post('cursos-tecnicos', [TechnicalProgramController::class, 'store'])->name('technical-programs.store');
     Route::get('cursos-tecnicos/{program}/edit', [TechnicalProgramController::class, 'edit'])->name('technical-programs.edit');
+    Route::get('cursos-tecnicos/{program}/ofertas/{course}/turmas/{class}/documentos', [TechnicalProgramController::class, 'documents'])->name('technical-programs.documents');
+    Route::post('cursos-tecnicos/{program}/ofertas/{course}/turmas/{class}/documentos', [TechnicalProgramController::class, 'storeDocument'])->name('technical-programs.documents.store');
     Route::put('cursos-tecnicos/{program}', [TechnicalProgramController::class, 'update'])->name('technical-programs.update');
     Route::prefix('emissao-de-documentos/turmas-tecnicas')->name('technical-class.')->controller(TechnicalClassController::class)->group(function (): void {
         Route::get('/', 'index')->name('index');

@@ -7,7 +7,7 @@
         'signed' => $row['history'] && !$row['signed'], 'diploma' => $row['diploma_ready'],
     ])));
 @endphp
-<div class="tc-item" data-item data-name="{{ $name }}" data-flags="{{ $flags }}">
+<div class="tc-item" @if(session('updated_offer') === $enrollment->id) data-updated-offer @endif data-item data-name="{{ $name }}" data-flags="{{ $flags }}">
 @if($issuing)
     <form method="post" enctype="multipart/form-data" action="{{ route('technical-class.issue', [$class, $course, $enrollment, $kind]) }}" onsubmit="return false">
         <div class="tc-toolbar">
@@ -56,9 +56,8 @@
         </span>
     </div>
     @if($row['checklist'])<div>{{ implode(' · ', $row['checklist']) }}</div>@endif
-    @if(!$row['offer_form'])
-        <a class="small" href="{{ route('technical-credentials.prepare', [$enrollment, 'course_id' => $course->id, 'kind' => 'diploma']) }}#offer-form">Definir a forma de oferta</a>
-    @elseif($row['verified_at_enrollment'])
+    @include('student-enrollments.technical-offer', ['technicalCourse' => $course, 'suggestion' => $row['offer_form'], 'editable' => $enrollment->isActive() && !$row['diploma']])
+    @if($row['verified_at_enrollment'])
         <div class="small">Ensino Médio já conferido pela secretaria na matrícula subsequente.</div>
     @elseif($row['secondary']['date'] ?? null)
         <div class="small">Ensino Médio · aprovação plena verificada · conclusão considerada em {{ \Carbon\Carbon::parse($row['secondary']['date'])->format('d/m/Y') }}</div>

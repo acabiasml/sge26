@@ -45,13 +45,16 @@ final class TechnicalEnrollmentOffer
         return $registered ?: ($enrollment->enrolled_at ? $this->suggest($enrollment->student, $enrollment->enrolled_at->toDateString(), $enrollment->schoolClass->academicYear->ends_at?->toDateString()) : null);
     }
 
-    public function record(StudentEnrollment $enrollment, array $forms, bool $required = true): void
+    public function record(StudentEnrollment $enrollment, array $forms, bool $required = true, bool $onlySubmitted = false): void
     {
         $enrollment->loadMissing('courses', 'student');
         $integrated = $enrollment->courses->contains('stage', 'medio');
         $suggested = $integrated ? 'concomitante' : ($enrollment->enrolled_at ? $this->suggest($enrollment->student, $enrollment->enrolled_at->toDateString(), $enrollment->schoolClass->academicYear->ends_at?->toDateString()) : null);
         $updates = [];
         foreach ($enrollment->courses->where('stage', 'tecnico') as $course) {
+            if ($onlySubmitted && ! array_key_exists($course->id, $forms)) {
+                continue;
+            }
             $value = $integrated ? (in_array('integrado', $course->technicalProgram?->offer_modes ?? [], true) ? 'integrado' : 'concomitante') : ($forms[$course->id] ?? ($course->pivot?->technical_offer_form ?: $suggested));
             if (! $value && ! $required) {
                 continue;

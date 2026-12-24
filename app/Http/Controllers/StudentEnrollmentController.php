@@ -79,7 +79,7 @@ class StudentEnrollmentController extends Controller
             'class' => $class->load([
                 'courses' => fn ($courses) => $courses->orderBy('name'),
                 'enrollments' => fn ($query) => $query->where('status', '!=', StudentEnrollment::STATUS_CANCELLED)
-                    ->with(['student', 'courses.components', 'reclassifiedFrom.schoolClass', 'reclassificationRegistration.book']),
+                    ->with(['student', 'courses.components', 'courses.technicalProgram', 'reclassifiedFrom.schoolClass', 'reclassificationRegistration.book']),
             ]),
             'availableCourses' => $availableCourses,
             'reclassificationProcesses' => ReclassificationProcess::approved($academicYear->school_id)
@@ -227,11 +227,16 @@ class StudentEnrollmentController extends Controller
     {
         abort_unless($request->user()->canManageSchool($enrollment->schoolClass->academicYear->school_id), 403);
         $data = $request->validate(['technical_offer_forms' => ['required', 'array'], 'technical_offer_forms.*' => ['required', Rule::in(['concomitante', 'subsequente', 'integrado'])]]);
-        app(TechnicalEnrollmentOffer::class)->record($enrollment, $data['technical_offer_forms']);
+        $technicalIds = $enrollment->courses->where('stage', 'tecnico')->pluck('id')->all();
+        if (! $enrollment->isActive() || $enrollment->courses->contains('stage', 'medio')
+            || array_diff(array_keys($data['technical_offer_forms']), $technicalIds)) {
+            throw ValidationException::withMessages(['technical_offer_forms' => 'Confira os cursos vinculados à matrícula ativa. Na matrícula conjunta com o Ensino Médio, a forma de oferta é automática.']);
+        }
+        app(TechnicalEnrollmentOffer::class)->record($enrollment, $data['technical_offer_forms'], onlySubmitted: true);
         AuditLog::create(['school_id' => $enrollment->schoolClass->academicYear->school_id, 'auditable_type' => StudentEnrollment::class,
             'auditable_id' => $enrollment->id, 'actor_user_id' => $request->user()->id, 'action' => 'updated', 'metadata' => ['technical_offer_forms' => $data['technical_offer_forms']]]);
 
-        return back()->with('status', 'Forma de oferta técnica da matrícula atualizada.');
+        return back()->with('updated_offer', $enrollment->id)->with('status', 'Forma de oferta atualizada na matrícula de '.$enrollment->student->full_name.'.');
     }
 
     public function transfer(Request $request, StudentEnrollment $enrollment): RedirectResponse

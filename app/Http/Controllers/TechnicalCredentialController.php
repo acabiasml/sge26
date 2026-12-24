@@ -14,6 +14,7 @@ use App\Support\SchoolRecordPdf;
 use App\Support\SchoolSignatureStaff;
 use App\Support\StudentDocumentPageLayout;
 use App\Support\TechnicalCredentialEligibility;
+use App\Support\TechnicalCredentialEvidence;
 use App\Support\TechnicalDocumentReview;
 use App\Support\TechnicalEnrollmentOffer;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -27,6 +28,8 @@ use Illuminate\Validation\ValidationException;
 
 class TechnicalCredentialController extends Controller
 {
+    public function __construct(private TechnicalCredentialEvidence $archive) {}
+
     private const SISTEC_MINIMUM_PERIOD_FROM = '2027-02-01';
 
     private function context(Request $request, StudentEnrollment $enrollment): array
@@ -104,6 +107,8 @@ class TechnicalCredentialController extends Controller
 
         return view('technical-credentials.prepare', ['enrollment' => $enrollment, 'course' => $course, 'courses' => $courses,
             'requiresBook' => true, 'school' => $school,
+            'registeredHistory' => app(TechnicalDocumentReview::class)->documents($enrollment, $course, 'student-academic-history')->first(),
+            'offerFiles' => $this->archive->current($enrollment->schoolClass, $course),
             'books' => app(CredentialRegistry::class)->digitalBooks($request->user(), $school, $kind)->get(),
             'kind' => $kind, 'program' => $course->technicalProgram, 'state' => $state, 'missing' => app(TechnicalDocumentReview::class)->readiness($enrollment, $course),
             'moduleIssueActions' => $this->moduleIssueActions($state['modules'], $enrollment, $course),
@@ -131,7 +136,8 @@ class TechnicalCredentialController extends Controller
             'history_code' => ['nullable', 'string', 'max:60'],
             'history_pdf' => ['nullable', 'file', 'mimes:pdf', 'max:20480'],
             'evidence_reviewed' => ['required', 'accepted'],
-            'authorization_pdf' => [Rule::requiredIf($kind === 'diploma'), 'nullable', 'file', 'mimes:pdf', 'max:20480'],
+            'offer_hashes' => ['nullable', 'array'],
+            'offer_hashes.*' => ['string', 'size:64'],
             'sistec_enrolled_on' => [Rule::requiredIf($kind === 'diploma' && $request->input('issued_date') >= self::SISTEC_MINIMUM_PERIOD_FROM), 'nullable', 'date_format:Y-m-d', 'before_or_equal:issued_date'],
             'sistec_completed_on' => ['required_with:sistec_enrolled_on', 'nullable', 'date_format:Y-m-d', 'after_or_equal:sistec_enrolled_on', 'before_or_equal:issued_date'],
             'sistec_proof' => ['required', 'file', 'mimes:pdf', 'max:20480'],
@@ -163,10 +169,6 @@ class TechnicalCredentialController extends Controller
         if ($message = app(TechnicalDocumentReview::class)->offeringAuthorizationMessage($enrollment, $course, $offerForm)) {
             throw ValidationException::withMessages(['authorization_pdf' => $message]);
         }
-        if ($data['issued_date'] > $program->authorization_ends_at->toDateString()) {
-            $request->validate(['continuation_proof' => ['required', 'file', 'mimes:pdf', 'max:20480']]);
-            $evidence['authorized_continuation'] = $request->file('continuation_proof')->get();
-        }
         if ($kind === 'diploma') {
             if (filled($data['sistec_completed_on'] ?? null) && $data['sistec_completed_on'] < $completion) {
                 throw ValidationException::withMessages(['sistec_completed_on' => 'A data registrada no SISTEC precisa ser posterior ou igual à conclusão acadêmica.']);
@@ -176,19 +178,25 @@ class TechnicalCredentialController extends Controller
                 $request->validate(['sistec_exception' => ['required', 'file', 'mimes:pdf', 'max:20480']]);
                 $evidence['sistec_exception'] = $request->file('sistec_exception')->get();
             }
-            $evidence['authorization_act'] = $request->file('authorization_pdf')->get();
             if (! $state['verified_at_enrollment']) {
                 $evidence['high_school_certificate'] = $request->file('high_school_certificate')->get();
             }
         }
+        $registeredHistory = app(TechnicalDocumentReview::class)->documents($enrollment, $course, 'student-academic-history')->first();
+        if ($registeredHistory?->registration?->finalCopy() && blank($data['history_code'] ?? null)) {
+            $data['history_code'] = $registeredHistory->verification_code;
+        }
         if (filled($data['history_code'] ?? null)) {
             $historyEntry = app(SchoolRecordPdf::class)->signedHistory($data['history_code'], $enrollment->person_id, $school->id, AcademicCourse::STAGE_TECHNICAL, $course->id);
-            if (! ($historyEntry->snapshot['course_transcript'] ?? false)
+            if (($historyEntry->snapshot['enrollment_id'] ?? null) !== $enrollment->id
+                || ! ($historyEntry->snapshot['course_transcript'] ?? false)
                 || (isset($historyEntry->snapshot['module_key']) && $historyEntry->snapshot['module_key'] !== ($module['key'] ?? null))) {
-                throw ValidationException::withMessages(['history_code' => 'Use o histórico para certificação que abrange este módulo ou o curso completo.']);
+                throw ValidationException::withMessages(['history_code' => 'Use o histórico assinado desta matrícula para o módulo selecionado ou o curso completo.']);
             }
         } else {
-            $request->validate(['history_pdf' => ['required', 'file', 'mimes:pdf', 'max:20480']]);
+            $request->validate(['history_pdf' => ['required', 'file', 'mimes:pdf', 'max:20480']], [
+                'history_pdf.required' => 'Arquive a via assinada no registro do histórico desta matrícula ou informe o histórico do acervo externo.',
+            ]);
             $evidence['signed_course_history'] = $request->file('history_pdf')->get();
         }
         $staff = SchoolSignatureStaff::forSchool($school, $data['issued_date']);
@@ -205,6 +213,7 @@ class TechnicalCredentialController extends Controller
             }
             $data['registered_by'] = $registrar->full_name;
         }
+        $offerFiles = $this->archive->forIssue($enrollment->schoolClass, $course, $kind, $data['issued_date'], $data['offer_hashes'] ?? []);
         $student = $enrollment->student;
         $type = $kind === 'certificate' ? 'technical-intermediate-certificate' : 'technical-course-diploma';
         $registryKey = null;
@@ -222,9 +231,11 @@ class TechnicalCredentialController extends Controller
             'student' => $student->only(['full_name', 'birth_date', 'nationality', 'birth_city', 'birth_state', 'mother_name', 'father_name']) + ['photo_identification' => $student->schoolPhotoIdentification()],
             'school_name' => $school->name, 'school_cnpj' => $school->cnpj,
             'history_registration_id' => $historyEntry?->id,
+            'school_class_id' => $enrollment->school_class_id,
+            'offer_files' => $offerFiles,
             'authorization_dates' => ['starts_at' => $program->authorization_starts_at?->toDateString(), 'ends_at' => $program->authorization_ends_at?->toDateString()],
             'registration' => collect($data)->except(['course_id', 'kind', 'module_key', 'registry_book_id', 'issuance_token',
-                'history_code', 'history_pdf', 'authorization_pdf', 'sistec_proof', 'high_school_certificate', 'evidence_reviewed', 'title_gender'])->all()];
+                'history_code', 'history_pdf', 'offer_hashes', 'sistec_proof', 'high_school_certificate', 'evidence_reviewed', 'title_gender'])->all()];
         if ($kind === 'diploma' && $state['verified_at_enrollment']) {
             $payload['high_school_review'] = ['source' => 'matricula_subsequente'];
         } elseif ($secondaryDate) {

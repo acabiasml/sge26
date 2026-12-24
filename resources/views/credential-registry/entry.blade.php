@@ -54,6 +54,14 @@
 @endif
 @endunless
 @endif
+@if(!empty($entry->snapshot['offer_files']))
+<div class="card mb-3"><div class="card-body">
+    <h2 class="h6">Documentos da oferta usados neste registro</h2>
+    @foreach($entry->snapshot['offer_files'] as $key => $reference)
+        <a class="d-block" href="{{ \App\Support\TechnicalCredentialEvidence::url($reference) }}">{{ \App\Support\TechnicalCredentialEvidence::LABELS[$key] }} (PDF)</a>
+    @endforeach
+</div></div>
+@endif
 <details class="card mb-3"><summary class="card-header">{{ __('Arquivos e versões preservadas') }}</summary><div class="card-body"><ul class="list-group">@foreach($files as $file)<li class="list-group-item"><a href="{{ route('credential-registry.files',$file) }}">{{ $file->kind }} #{{ $file->id }}</a> · {{ $file->created_at->format('d/m/Y H:i') }}<small class="d-block text-break">SHA-256: {{ $file->sha256 }}</small></li>@endforeach</ul>{{ $files->links() }}</div></details>
 <details class="card mb-3"><summary class="card-header">{{ __('Averbações e auditoria') }}</summary><div class="card-body"><form method="POST" action="{{ route('credential-registry.annotate',$entry) }}">@csrf<label for="annotation">{{ __('Nova averbação (sem modificar o original)') }}</label><textarea id="annotation" class="form-control mb-2" name="text" maxlength="5000" required></textarea><button class="btn btn-outline-primary">{{ __('Acrescentar averbação') }}</button></form><livewire:screen-listing screen="credential-entry-events" :context="['entry' => $entry->id]" /></div></details>
 @if(auth()->user()->isAdministrator() && !$entry->document->revoked_at)<details class="card"><summary class="card-header text-danger">{{ __('Cancelar registro') }}</summary><div class="card-body"><p>{{ __('O cancelamento não libera o número nem remove o documento. Em caso de correção, emita outra versão oficial.') }}</p><form method="POST" action="{{ route('credential-registry.cancel',$entry) }}" data-confirm-message="{{ __('Cancelar este registro mantendo o acervo e sua numeração?') }}">@csrf<label for="cancel-reason">{{ __('Justificativa') }}</label><textarea id="cancel-reason" class="form-control mb-2" name="reason" minlength="10" maxlength="2000" required></textarea><button class="btn btn-outline-danger">{{ __('Cancelar e preservar original') }}</button></form></div></details>@endif

@@ -53,7 +53,7 @@ p{margin:.5em 0}table{width:100%;border-collapse:collapse}th,td{text-align:left;
 @if($rows->contains(fn ($row) => !empty($row['secondary']['date'])))
 <p>Para a aprovação plena verificada no 3º ano, a data considerada nesta conferência fica 15 dias antes do fim do último período.</p>
 @endif
-<p>Registre o histórico do curso completo, recolha as assinaturas e arquive a via assinada. Na oferta concomitante, confira a conclusão do Ensino Médio e anexe o certificado em PDF. Na subsequente, vale a conferência feita na matrícula. Para cada diploma, confira o código e o comprovante do SISTEC e a titulação. Separe o ato autorizativo publicado em PDF para a turma.</p>
-@if($today > $course->technicalProgram->authorization_ends_at?->toDateString())<p>Confira também o comprovante de continuidade dos estudos.</p>@endif
+<p>Registre o histórico do curso completo, recolha as assinaturas e arquive a via assinada. Na oferta concomitante, confira a conclusão do Ensino Médio e anexe o certificado em PDF. Na subsequente, vale a conferência feita na matrícula. Para cada diploma, confira o código e o comprovante do SISTEC e a titulação. Ato autorizativo da turma · {{ isset($offerFiles['authorization_act']) ? 'arquivado' : 'anexar em Documentos por turma no cadastro do curso' }}.</p>
+@if($today > $course->technicalProgram->authorization_ends_at?->toDateString())<p>Continuidade dos estudos · {{ isset($offerFiles['authorized_continuation']) ? 'comprovante arquivado' : 'anexar o comprovante em Documentos por turma' }}.</p>@endif
 <p><small>Uso interno. A lista reflete os dados do Beabá na data da consulta. Confirme os documentos já recebidos pela secretaria.</small></p>
 </body></html>

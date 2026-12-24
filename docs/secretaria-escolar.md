@@ -66,3 +66,10 @@ A mantenedora deve copiar os backups para destino institucional fora do servidor
 - Altere um item anual do checklist e confira dois anos diferentes. Cadastre um PDF de diário ligado ao componente e confira a contagem de diários sem PDF.
 - Confira a referência do livro físico e a sequência do livro digital em uma transferência expedida. Compare com a movimentação na matrícula e o lançamento de transferência recebida.
 - Gere a exportação anual e a cópia criptografada em ambiente de teste. Valide os hashes, o acesso autenticado e a leitura da cópia com a chave do ambiente.
+
+## Documentos da oferta técnica e da matrícula
+
+1. Em **Cursos técnicos → Editar → Documentos por turma**, escolha a turma e a oferta do ano letivo. Confira a autorização e arquive o ato publicado. Se a emissão ocorrer após a vigência original, arquive também o comprovante de continuidade dos estudos. A Central de Emissão tem um atalho para essa mesma tela.
+2. Em **Matrículas da turma → Matrículas**, localize o estudante e abra **Forma de oferta**. Essa opção também está na conferência da turma. Confirme a subsequente apenas quando a secretaria tiver verificado a conclusão do Ensino Médio no ingresso. A oferta integrada depende da matrícula conjunta com o Ensino Médio e da autorização do curso.
+3. Em **Central de Emissão → Turma e diário → Históricos e diplomas por turma**, registre o histórico completo de cada estudante. Recolha as assinaturas e arquive a via assinada no registro do histórico. Os fluxos individual e em lote localizam a via desta matrícula. A opção de PDF externo na emissão individual atende aos históricos mantidos fora do Beabá.
+4. Confira o PDF da turma e os comprovantes individuais antes de registrar os diplomas. O registro guarda a referência à versão utilizada. Ao mudar o ato, a publicação ou a vigência, confira novamente os anexos no cadastro da oferta. Os PDFs das versões anteriores permanecem acessíveis nos registros que os utilizaram.

@@ -18,7 +18,9 @@ use App\Models\School;
 use App\Models\SchoolClassComponent;
 use App\Models\TechnicalProgram;
 use App\Models\User;
+use App\Support\CredentialBookArchive;
 use App\Support\CredentialRegistry;
+use App\Support\TechnicalCredentialEvidence;
 use App\Support\HistoryCurriculumMerger;
 use App\Support\HistoryCurriculumRenamer;
 use App\Support\TechnicalEnrollmentOffer;
@@ -662,7 +664,9 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertDatabaseCount('issued_documents', 1);
         $this->assertDatabaseCount('credential_registrations', 1);
         $this->assertSame('SISTEC-TESTE-0001', $entry->sistec_code);
-        $this->assertSame(4, $entry->files()->count());
+        $this->assertSame(3, $entry->files()->count());
+        $this->assertArrayHasKey('authorization_act', $entry->snapshot['offer_files']);
+        $this->assertDatabaseCount('school_archive_versions', 1);
         $this->assertSame('1', $entry->snapshot['registration']['registry_number']);
         $this->assertSame('Diretora de Teste', $entry->snapshot['registration']['director_name']);
         $this->assertTrue($registry->integrity($book->fresh()));
@@ -744,6 +748,117 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertDatabaseCount('issued_documents', 0);
     }
 
+    public function test_two_diplomas_share_the_same_act_and_backup_but_never_a_students_history(): void
+    {
+        $s = $this->scenario();
+        $this->completeHighSchool($s);
+        $book = $this->diplomaBook($s);
+        $data = $this->diplomaFields($s, $book->id);
+        $this->actingAs($s['user'])->post($this->storeUrl($s), $data)->assertRedirectContains('/livro-digital/registros/');
+        $first = $book->registrations()->sole();
+
+        $second = $s['student']->replicate(['cpf', 'institutional_email']);
+        $second->full_name = 'Outro Estudante de Teste';
+        $second->cpf = '52998224725';
+        $second->save();
+        $enrollment = $s['class']->enrollments()->create(['person_id' => $second->id, 'enrolled_at' => '2025-02-01', 'status' => 'matriculado', 'type' => 'regular']);
+        $enrollment->courses()->attach($s['course'], ['technical_offer_form' => 'subsequente']);
+        foreach ($s['assessments'] as $assessment) {
+            $assessment->results()->create(['student_enrollment_id' => $enrollment->id, 'score' => 8]);
+        }
+        foreach (DiaryAttendanceRecord::where('school_class_id', $s['class']->id)->get() as $record) {
+            $record->entries()->create(['student_enrollment_id' => $enrollment->id, 'status' => 'presente', 'attended_lessons' => 2, 'lesson_presence' => [true, true]]);
+        }
+        $fields = $this->diplomaFields($s, $book->id);
+        unset($fields['history_pdf'], $fields['high_school_certificate']);
+        $fields['sistec_code'] = 'SISTEC-TESTE-0002';
+        $url = route('technical-credentials.store', $enrollment);
+        $this->post($url, $fields)->assertSessionHasErrors('history_pdf');
+        $fields['history_pdf'] = UploadedFile::fake()->createWithContent('externo.pdf', "%PDF-1.4\nOutra via externa");
+        $this->post($url, $fields)->assertRedirectContains('/livro-digital/registros/');
+        $last = $book->registrations()->latest('id')->first();
+        $this->assertSame(2, $book->registrations()->count());
+        $this->assertEquals($first->snapshot['offer_files'], $last->snapshot['offer_files']);
+        $this->assertDatabaseCount('school_archive_versions', 1);
+        $this->assertSame(0, $book->files()->where('kind', 'authorization_act')->count());
+        $this->assertSame(2, $book->files()->where('kind', 'signed_course_history')->count());
+        $backup = app(CredentialBookArchive::class)->backup($book, $s['user']);
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open(Storage::disk('local')->path($backup->file_path)));
+        $shared = collect(range(0, $zip->numFiles - 1))->filter(fn ($i) => str_starts_with($zip->getNameIndex($i), 'ofertas/'));
+        $this->assertCount(1, $shared);
+        $zip->close();
+    }
+
+    public function test_offer_documents_are_versioned_once_per_class_and_offer_and_linked_to_the_individual_diploma(): void
+    {
+        $s = $this->scenario();
+        $book = $this->diplomaBook($s, false);
+        $s['student']->update(['school_voter_registration' => '123456789012']);
+        $s['program']->update(['professional_profile' => 'Perfil do curso.', 'professional_practice' => 'Prática profissional.']);
+        $params = [$s['program'], $s['course'], $s['class']];
+        $url = route('technical-programs.documents', $params);
+        $this->actingAs($s['user'])->get(route('technical-programs.edit', $s['program']))->assertOk()
+            ->assertSee('Documentos por turma')->assertSee($url, false);
+        $scope = $this->get($url)->assertOk()->viewData('scope');
+        $upload = fn ($content) => $this->post(route('technical-programs.documents.store', $params), [
+            'scope' => $scope, 'document_date' => '2025-01-28', 'kind' => 'authorization_act',
+            'pdf' => UploadedFile::fake()->createWithContent('ato.pdf', "%PDF-1.4\n".$content),
+        ]);
+        $upload('Ato original')->assertRedirect($url);
+        $upload('Ato original')->assertRedirect($url);
+        $this->assertDatabaseCount('school_archive_versions', 1);
+        $reference = $this->get($url)->assertSee('Conferir PDF')->viewData('offerFiles')['authorization_act'];
+        $this->get(route('technical-class.show', [$s['class'], $s['course']]))->assertOk()
+            ->assertSee('ato arquivado')->assertSee('Salvar na matrícula');
+        $this->get(route('classes.enrollments.index', $s['class']))->assertOk()
+            ->assertSee('Salvar na matrícula')->assertSee(route('enrollments.technical-offer', $s['enrollment']), false);
+        $this->patch(route('enrollments.technical-offer', $s['enrollment']), [
+            'technical_offer_forms' => [$s['course']->id => 'subsequente'],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('subsequente', $s['enrollment']->fresh()->courses->first()->pivot->technical_offer_form);
+
+        $registry = app(CredentialRegistry::class);
+        $historyBook = $registry->open($s['user'], ['school_id' => $s['school']->id, 'kind' => 'history', 'identifier' => 'H/2026',
+            'reference_year' => 2026, 'first_number' => 1, 'first_folio' => 1, 'opened_on' => '2026-01-01', 'opening_term' => 'Abertura do livro de teste.']);
+        $this->postJson(route('technical-class.issue', [$s['class'], $s['course'], $s['enrollment'], 'history']),
+            ['confirm_batch' => 1, 'signature_mode' => 'digital', 'registry_book_id' => $historyBook->id, 'issuance_token' => (string) Str::uuid()])->assertOk();
+        $history = IssuedDocument::sole();
+        $fields = $this->diplomaFields($s, $book->id);
+        unset($fields['history_pdf'], $fields['high_school_certificate']);
+        $this->post($this->storeUrl($s), $fields)->assertSessionHasErrors('history_pdf');
+        $registry->storeFile($historyBook, $history->registration, $s['user'], 'physical_signed', "%PDF-1.4\nVia assinada");
+        $this->get($this->prepareUrl($s))->assertOk()->assertSee('Histórico assinado vinculado automaticamente')
+            ->assertDontSee('name="history_pdf"', false)->assertDontSee('name="authorization_pdf"', false)
+            ->assertSee('uso automático');
+        $this->post($this->storeUrl($s), $fields + ['offer_hashes' => ['authorization_act' => str_repeat('0', 64)]])
+            ->assertSessionHasErrors('authorization_pdf');
+        $this->post($this->storeUrl($s), $fields)->assertRedirectContains('/livro-digital/registros/');
+        $entry = IssuedDocument::where('type', 'technical-course-diploma')->sole()->registration;
+        $this->assertSame($history->registration->id, $entry->snapshot['history_registration_id']);
+        $this->assertEquals($reference, $entry->snapshot['offer_files']['authorization_act']);
+        $this->assertFalse($entry->files()->whereIn('kind', ['signed_course_history', 'authorization_act'])->exists());
+        $this->assertDatabaseCount('school_archive_versions', 1);
+        $upload('Nova versão')->assertRedirect($url);
+        $this->assertDatabaseCount('school_archive_versions', 2);
+        $service = app(TechnicalCredentialEvidence::class);
+        $this->assertSame("%PDF-1.4\nAto original", $service->bytes($s['school']->id, $entry->snapshot['offer_files']['authorization_act']));
+        $this->assertSame(2, $this->get($url)->viewData('offerFiles')['authorization_act']['number']);
+        $backup = app(CredentialBookArchive::class)->backup($book, $s['user']);
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open(Storage::disk('local')->path($backup->file_path)));
+        $this->assertSame("%PDF-1.4\nAto original", $zip->getFromName('ofertas/'.$reference['sha256'].'.pdf'));
+        $zip->close();
+        $this->get(route('credential-registry.entry', $entry))->assertOk()->assertSee($service->url($reference), false);
+        $other = $s['year']->classes()->create(['name' => 'Outra turma', 'active' => true]);
+        $other->courses()->attach($s['course']);
+        $this->assertSame([], $service->current($other, $s['course']));
+        $s['program']->update(['authorization_act' => 'Ato novo']);
+        $this->assertSame([], $this->get($url)->viewData('offerFiles'));
+        $upload('Desatualizado')->assertSessionHasErrors('pdf');
+        $this->assertDatabaseCount('school_archive_versions', 2);
+    }
+
     public function test_technical_class_registers_only_complete_histories_then_requires_signature_before_diploma_and_print(): void
     {
         $s = $this->scenario();
@@ -775,7 +890,8 @@ class TechnicalCredentialsTest extends TestCase
         $s['student']->update(['school_cin_confirmed' => false, 'school_voter_registration' => null]);
         $this->get($url)->assertOk()->assertSee('Pronto para diploma')->assertDontSee('Título de eleitor')->assertDontSee('CIN ou documento oficial com foto válido');
         $this->get($url.'?etapa=diplomas')->assertOk()->assertSee('Código SISTEC')->assertSee('Registrar diplomas selecionados')
-            ->assertDontSee('name="high_school_certificate"', false);
+            ->assertDontSee('name="high_school_certificate"', false)
+            ->assertDontSee('name="authorization_pdf"', false)->assertSee('uso automático');
         $this->postJson($diploma, $fields)->assertOk()->assertJsonStructure(['entry']);
         $this->postJson($diploma, $fields)->assertUnprocessable();
         $diplomaDoc = IssuedDocument::where('type', 'technical-course-diploma')->sole();
@@ -836,9 +952,16 @@ class TechnicalCredentialsTest extends TestCase
         $this->assertDatabaseCount('issued_documents', 0);
     }
 
-    private function diplomaBook(array $s): CredentialBook
+    private function diplomaBook(array $s, bool $withAct = true): CredentialBook
     {
         $s['program']->update(['authorization_starts_at' => '2025-01-28', 'authorization_ends_at' => '2029-01-28', 'official_gazette_reference' => 'DOE fictício nº 28.918']);
+
+        if ($withAct) {
+            $archive = app(TechnicalCredentialEvidence::class);
+            $course = $s['course']->fresh();
+            $archive->save($s['user'], $s['class'], $course, 'authorization_act',
+                UploadedFile::fake()->createWithContent('ato.pdf', "%PDF-1.4\nAto oficial"), $archive->scopeKey($course), '2025-01-28');
+        }
 
         return app(CredentialRegistry::class)->open($s['user'], ['school_id' => $s['school']->id, 'kind' => 'diploma',
             'identifier' => 'D/2026', 'reference_year' => 2026, 'first_number' => 1, 'first_folio' => 1,
@@ -849,7 +972,7 @@ class TechnicalCredentialsTest extends TestCase
     {
         $data = $this->fields($s) + ['registry_book_id' => $bookId, 'evidence_reviewed' => true,
             'title_gender' => 'masculine', 'issuance_token' => (string) Str::uuid()];
-        foreach (['authorization_pdf', 'sistec_proof', 'high_school_certificate', 'history_pdf'] as $field) {
+        foreach (['sistec_proof', 'high_school_certificate', 'history_pdf'] as $field) {
             $data[$field] = UploadedFile::fake()->createWithContent($field.'.pdf', "%PDF-1.4\nComprovante de teste ".$field);
         }
 
