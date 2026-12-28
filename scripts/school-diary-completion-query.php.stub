@@ -1,12 +1,89 @@
 <?php
+use App\Models\AuditLog;
+use App\Models\DiaryAttendanceRecord;
+use App\Models\DiaryContent;
+use App\Models\DiaryExcludedDate;
+use App\Models\SchoolClassComponent;
+use App\Support\DiaryPeriodStatus;
+use Illuminate\Support\Facades\DB;
 
-// Somente leitura, limitado ao Liceu; saída agregada sem notas ou estudantes.
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-Illuminate\Support\Facades\DB::statement('SET TRANSACTION READ ONLY');
-Illuminate\Support\Facades\DB::beginTransaction();
+
+DB::statement('SET TRANSACTION READ ONLY');
+DB::beginTransaction();
 try {
-    $school = App\Models\School::where('id', 1)->where('legacy_source', 'beaba')->firstOrFail();
-    echo json_encode(app(App\Support\SchoolDiaryCompletionAudit::class)->forSchool($school, 2022, 2025), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-} finally { Illuminate\Support\Facades\DB::rollBack(); }
+    $date = '2026-04-01';
+    $snapshot = ['as_of' => now('America/Cuiaba')->toIso8601String()];
+    $assignments = SchoolClassComponent::whereIn('id', [189, 220])
+        ->whereHas('schoolClass.academicYear', fn ($q) => $q->where('school_id', 1)->where('reference_year', 2026))
+        ->whereHas('component', fn ($q) => $q->where('name', 'Língua Inglesa'))
+        ->with(['component', 'schoolClass.academicYear.periods', 'schoolClass.schedules.slots'])->get();
+    foreach ($assignments as $assignment) {
+        $class = $assignment->schoolClass;
+        $year = $class->academicYear;
+        $component = $assignment->component;
+        $scope = ['school_class_id' => $class->id, 'curriculum_component_id' => $component->id];
+        $records = DiaryAttendanceRecord::where($scope)->orderBy('class_date')->get();
+        $contents = DiaryContent::where($scope)->orderBy('class_date')->get()->filter(fn ($row) =>
+            trim(html_entity_decode(strip_tags((string) $row->content))) !== '');
+        $summary = ['class' => $class->name, 'subject' => $component->name];
+        foreach ($year->periods as $period) {
+            $a = $records->where('academic_period_id', $period->id);
+            $c = $contents->where('academic_period_id', $period->id);
+            $dates = fn ($rows) => $rows->map(fn ($r) => $r->class_date->toDateString())->unique()->values();
+            $aDates = $dates($a->where('lesson_count', '>', 0));
+            $cDates = $dates($c);
+            $summary['periods'][] = [
+                'period' => $period->position,
+                'weekly' => $component->weeklyLessonsForPeriod($period),
+                'lessons' => $a->sum('lesson_count'),
+                'dates_with_frequency' => $aDates->count(),
+                'dates_with_content' => $cDates->count(),
+                'missing_contents' => $aDates->diff($cDates)->values(),
+                'missing_attendance' => $cDates->diff($aDates)->values(),
+                'pdf_record_dates' => $dates($a)->count(),
+            ];
+        }
+        $summary['schedules'] = $class->schedules->map(fn ($s) => [
+            'start' => $s->starts_at->toDateString(), 'end' => $s->ends_at?->toDateString(),
+            'weekdays' => $s->slots->where('type', 'aula')->where('school_class_component_id', $assignment->id)->pluck('weekday'),
+        ]);
+        if ($assignment->id === 189) {
+            $summary['school_day'] = $year->days()->whereDate('date', $date)->first()?->counts_as_school_day;
+            $summary['removed_from'] = DiaryExcludedDate::where('school_class_component_id', $assignment->id)->whereDate('class_date', $date)->pluck('academic_period_id');
+            $summary['content_periods'] = $contents->filter(fn ($r) => $r->class_date->toDateString() === $date)->pluck('academic_period_id');
+            $summary['first_period_check'] = app(DiaryPeriodStatus::class)->pending($assignment, $year->periods->firstWhere('position', 1));
+            $matching = DiaryAttendanceRecord::where($scope)->whereDate('class_date', $date)->with('entries')->get();
+            $summary['attendance'] = $matching->map(fn ($r) => [
+                'period' => $r->academic_period_id, 'lessons' => $r->lesson_count,
+                'entries' => $r->entries->count(), 'marked_present' => $r->entries->filter(fn ($e) => $e->lesson_presence[0] ?? ($e->attended_lessons > 0))->count(),
+                'created' => $r->created_at?->toIso8601String(), 'updated' => $r->updated_at?->toIso8601String(),
+            ]);
+            $summary['nearby'] = $records->filter(fn ($r) => $r->class_date->betweenIncluded('2026-03-24', '2026-04-10'))
+                ->map(fn ($r) => [$r->class_date->toDateString(), $r->academic_period_id, $r->lesson_count])->values();
+            foreach ([DiaryAttendanceRecord::class, DiaryContent::class] as $model) {
+                $ids = $model::where($scope)->whereDate('class_date', $date)->pluck('id');
+                $logs = AuditLog::where('school_id', 1)->where('auditable_type', (new $model)->getMorphClass())
+                    ->where(function ($q) use ($ids, $class, $component, $date) {
+                        $q->whereIn('auditable_id', $ids);
+                        foreach (['old_values', 'new_values'] as $field) {
+                            $q->orWhere(fn ($v) => $v->where($field.'->school_class_id', $class->id)
+                                ->where($field.'->curriculum_component_id', $component->id)
+                                ->where($field.'->class_date', 'like', $date.'%'));
+                        }
+                    })->orderBy('id')->get();
+                $summary['history'][class_basename($model)] = $logs->map(fn ($log) => [
+                    'action' => $log->action, 'when' => $log->created_at?->toIso8601String(),
+                    'old' => array_intersect_key($log->old_values ?? [], array_flip(['lesson_count','academic_period_id','class_date'])),
+                    'new' => array_intersect_key($log->new_values ?? [], array_flip(['lesson_count','academic_period_id','class_date'])),
+                ]);
+            }
+        }
+        $snapshot['diaries'][] = $summary;
+    }
+    echo json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} finally {
+    DB::rollBack();
+}
