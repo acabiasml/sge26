@@ -2,9 +2,8 @@
 use App\Models\AuditLog;
 use App\Models\DiaryAttendanceRecord;
 use App\Models\DiaryContent;
-use App\Models\DiaryExcludedDate;
 use App\Models\SchoolClassComponent;
-use App\Support\DiaryPeriodStatus;
+use App\Models\IssuedDocument;
 use Illuminate\Support\Facades\DB;
 
 require 'vendor/autoload.php';
@@ -15,73 +14,78 @@ DB::statement('SET TRANSACTION READ ONLY');
 DB::beginTransaction();
 try {
     $date = '2026-04-01';
-    $snapshot = ['as_of' => now('America/Cuiaba')->toIso8601String()];
-    $assignments = SchoolClassComponent::whereIn('id', [189, 220])
-        ->whereHas('schoolClass.academicYear', fn ($q) => $q->where('school_id', 1)->where('reference_year', 2026))
-        ->whereHas('component', fn ($q) => $q->where('name', 'Língua Inglesa'))
-        ->with(['component', 'schoolClass.academicYear.periods', 'schoolClass.schedules.slots'])->get();
-    foreach ($assignments as $assignment) {
-        $class = $assignment->schoolClass;
-        $year = $class->academicYear;
-        $component = $assignment->component;
-        $scope = ['school_class_id' => $class->id, 'curriculum_component_id' => $component->id];
-        $records = DiaryAttendanceRecord::where($scope)->orderBy('class_date')->get();
-        $contents = DiaryContent::where($scope)->orderBy('class_date')->get()->filter(fn ($row) =>
-            trim(html_entity_decode(strip_tags((string) $row->content))) !== '');
-        $summary = ['class' => $class->name, 'subject' => $component->name];
-        foreach ($year->periods as $period) {
-            $a = $records->where('academic_period_id', $period->id);
-            $c = $contents->where('academic_period_id', $period->id);
-            $dates = fn ($rows) => $rows->toBase()->map(fn ($r) => $r->class_date->toDateString())->unique()->values();
-            $aDates = $dates($a->where('lesson_count', '>', 0));
-            $cDates = $dates($c);
-            $summary['periods'][] = [
-                'period' => $period->position,
-                'weekly' => $component->weeklyLessonsForPeriod($period),
-                'lessons' => $a->sum('lesson_count'),
-                'dates_with_frequency' => $aDates->count(),
-                'dates_with_content' => $cDates->count(),
-                'missing_contents' => $aDates->diff($cDates)->values(),
-                'missing_attendance' => $cDates->diff($aDates)->values(),
-                'pdf_record_dates' => $dates($a)->count(),
-            ];
-        }
-        $summary['schedules'] = $class->schedules->map(fn ($s) => [
-            'start' => $s->starts_at->toDateString(), 'end' => $s->ends_at?->toDateString(),
-            'weekdays' => $s->slots->where('type', 'aula')->where('school_class_component_id', $assignment->id)->pluck('weekday'),
-        ]);
-        if ($assignment->id === 189) {
-            $summary['school_day'] = $year->days()->whereDate('date', $date)->first()?->counts_as_school_day;
-            $summary['removed_from'] = DiaryExcludedDate::where('school_class_component_id', $assignment->id)->whereDate('class_date', $date)->pluck('academic_period_id');
-            $summary['content_periods'] = $contents->filter(fn ($r) => $r->class_date->toDateString() === $date)->pluck('academic_period_id');
-            $summary['first_period_check'] = app(DiaryPeriodStatus::class)->pending($assignment, $year->periods->firstWhere('position', 1));
-            $matching = DiaryAttendanceRecord::where($scope)->whereDate('class_date', $date)->with('entries')->get();
-            $summary['attendance'] = $matching->map(fn ($r) => [
-                'period' => $r->academic_period_id, 'lessons' => $r->lesson_count,
-                'entries' => $r->entries->count(), 'marked_present' => $r->entries->filter(fn ($e) => $e->lesson_presence[0] ?? ($e->attended_lessons > 0))->count(),
-                'created' => $r->created_at?->toIso8601String(), 'updated' => $r->updated_at?->toIso8601String(),
-            ]);
-            $summary['nearby'] = $records->filter(fn ($r) => $r->class_date->betweenIncluded('2026-03-24', '2026-04-10'))
-                ->map(fn ($r) => [$r->class_date->toDateString(), $r->academic_period_id, $r->lesson_count])->values();
-            foreach ([DiaryAttendanceRecord::class, DiaryContent::class] as $model) {
-                $ids = $model::where($scope)->whereDate('class_date', $date)->pluck('id');
-                $logs = AuditLog::where('school_id', 1)->where('auditable_type', (new $model)->getMorphClass())
-                    ->where(function ($q) use ($ids, $class, $component, $date) {
-                        $q->whereIn('auditable_id', $ids);
-                        foreach (['old_values', 'new_values'] as $field) {
-                            $q->orWhere(fn ($v) => $v->where($field.'->school_class_id', $class->id)
-                                ->where($field.'->curriculum_component_id', $component->id)
-                                ->where($field.'->class_date', 'like', $date.'%'));
-                        }
-                    })->orderBy('id')->get();
-                $summary['history'][class_basename($model)] = $logs->map(fn ($log) => [
-                    'action' => $log->action, 'when' => $log->created_at?->toIso8601String(),
-                    'old' => array_intersect_key($log->old_values ?? [], array_flip(['lesson_count','academic_period_id','class_date'])),
-                    'new' => array_intersect_key($log->new_values ?? [], array_flip(['lesson_count','academic_period_id','class_date'])),
-                ]);
+    $assignment = SchoolClassComponent::whereKey(189)->whereHas('schoolClass.academicYear',
+        fn ($q) => $q->where('school_id', 1)->where('reference_year', 2026))
+        ->whereHas('component', fn ($q) => $q->where('name', 'Língua Inglesa'))->firstOrFail();
+    $class = $assignment->schoolClass;
+    $component = $assignment->component;
+    $scope = ['school_class_id' => $class->id, 'curriculum_component_id' => $component->id];
+    $records = DiaryAttendanceRecord::where($scope)->where('academic_period_id', 17)->orderBy('class_date')->get();
+    $contents = DiaryContent::where($scope)->where('academic_period_id', 17)->orderBy('class_date')->get();
+    $target = $contents->first(fn ($r) => $r->class_date->toDateString() === $date);
+    $normalize = fn ($s) => trim(preg_replace('/\s+/u', ' ', mb_strtolower(strip_tags((string) $s))));
+    $snapshot = [
+        'as_of' => now('America/Cuiaba')->toIso8601String(),
+        'target' => $target?->only(['legacy_source', 'legacy_id', 'created_at', 'updated_at']),
+        'class' => $class->name,
+        'subject' => $component->name,
+        'attendance_today_for_date' => DiaryAttendanceRecord::where($scope)->whereDate('class_date', $date)->count(),
+        'component_origin' => $component->only(['legacy_source','legacy_id']),
+        'first_period' => $contents->map(function ($c) use ($normalize,$target,$records) {
+            $a = $records->first(fn ($r) => $r->class_date->eq($c->class_date));
+            return [$c->class_date->toDateString(), $c->legacy_id, $a?->legacy_id, $a?->lesson_count,
+                $normalize($c->content) === $normalize($target?->content)];
+        }),
+        'pdfs' => IssuedDocument::where('school_id', 1)->whereIn('type', ['teacher-diary','attendance-sheet'])
+            ->where('payload->school_class_id', $class->id)->where('payload->component_id', $component->id)
+            ->orderByDesc('issued_at')->limit(10)->get()->map(fn ($doc) =>
+                [$doc->type, $doc->issued_at, $doc->payload['periods'] ?? $doc->payload['month'] ?? null]),
+        'same_day_english' => DiaryAttendanceRecord::whereDate('class_date', $date)
+            ->whereHas('schoolClass.academicYear',fn ($q) => $q->where('school_id', 1)->where('reference_year', 2026))
+            ->where('curriculum_component_id', '!=', $component->id)
+            ->whereHas('component',fn ($q) => $q->where('name','Língua Inglesa'))
+            ->get()->map(fn ($r) => [$r->schoolClass->name, $r->lesson_count]),
+    ];
+    $audit = AuditLog::where('auditable_type', (new DiaryAttendanceRecord)->getMorphClass())
+        ->where(fn ($q) => $q->where('old_values->class_date','like',$date.'%')->orWhere('new_values->class_date','like',$date.'%'))
+        ->get()->filter(function ($log) use ($scope) {
+            $values = ($log->new_values ?? []) + ($log->old_values ?? []);
+            return (int) ($values['school_class_id'] ?? 0) === $scope['school_class_id']
+                && (int) ($values['curriculum_component_id'] ?? 0) === $scope['curriculum_component_id'];
+        });
+    $snapshot['attendance_audit'] = $audit->map(fn ($log) => [$log->action, $log->created_at,
+        $log->old_values['lesson_count'] ?? null, $log->new_values['lesson_count'] ?? null])->values();
+    $path = storage_path('app/private/u810745753_beaba.sql');
+    $snapshot['source_available'] = is_readable($path);
+    if (is_readable($path)) {
+        $componentIds = collect([$component->legacy_id])->filter()->map(fn ($id) => (int) $id)->all();
+        $knownIds = $records->pluck('legacy_id')->merge($contents->pluck('legacy_id'))->filter()->map(fn ($id) => (int) $id)->all();
+        $matched = [];
+        $stream = fopen($path, 'rb');
+        $inside = false;
+        $seen = 0;
+        while (($line = fgets($stream)) !== false) {
+            if (preg_match('/^INSERT INTO `diarios` \((.*?)\) VALUES\s*(.*)$/', trim($line), $header)) {
+                $columns = array_map(fn ($name) => trim($name, " `"), explode(',', $header[1]));
+                $inside = true;
+                $line = $header[2];
             }
+            if (!$inside || trim($line) === '') { continue; }
+            $inside = !str_ends_with(trim($line), ';');
+            if (!str_contains($line, '2026-')) { continue; }
+            $fields = str_getcsv(trim(trim($line), "(),; \r\n"), ',', "'", '\\');
+            if (count($fields) !== count($columns)) { continue; }
+            $row = array_combine($columns, array_map('trim', $fields));
+            $day = substr($row['data'] ?? '', 0, 10);
+            if ($day < '2026-02-01' || $day > '2026-04-10') { continue; }
+            $seen++;
+            if (!in_array((int) $row['componentes_id'], $componentIds, true) && !in_array((int) $row['id'], $knownIds, true)) { continue; }
+            $matched[] = [$day, (int) $row['id'], (int) $row['componentes_id'], (int) ($row['geminada'] ?? 1),
+                $normalize($row['conteudo'] ?? '') === $normalize($target?->content)];
         }
-        $snapshot['diaries'][] = $summary;
+        fclose($stream);
+        $snapshot['source_rows_read'] = $seen;
+        $snapshot['legacy_first_period'] = $matched;
     }
     echo json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 } finally {
