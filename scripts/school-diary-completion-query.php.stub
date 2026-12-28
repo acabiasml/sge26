@@ -32,7 +32,7 @@ try {
         foreach ($year->periods as $period) {
             $a = $records->where('academic_period_id', $period->id);
             $c = $contents->where('academic_period_id', $period->id);
-            $dates = fn ($rows) => $rows->map(fn ($r) => $r->class_date->toDateString())->unique()->values();
+            $dates = fn ($rows) => $rows->toBase()->map(fn ($r) => $r->class_date->toDateString())->unique()->values();
             $aDates = $dates($a->where('lesson_count', '>', 0));
             $cDates = $dates($c);
             $summary['periods'][] = [
