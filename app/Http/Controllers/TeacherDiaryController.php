@@ -411,6 +411,7 @@ class TeacherDiaryController extends Controller
                 ->where('school_class_id', $schoolClass->id)
                 ->where('curriculum_component_id', $component->id)
                 ->where('academic_period_id', $period->id)
+                ->where('lesson_count', '>', 0)
                 ->orderBy('class_date')
                 ->get();
             $contents = DiaryContent::query()
@@ -431,6 +432,7 @@ class TeacherDiaryController extends Controller
                 'assessments' => $assessments,
                 'attendance' => $attendance,
                 'contents' => $contents,
+                'dateIssues' => app(DiaryPeriodStatus::class)->dateIssues($attendance, $contents),
                 'averages' => $this->averages($enrollments, $assessments),
                 'confirmation' => $confirmation,
             ];
@@ -1336,14 +1338,10 @@ class TeacherDiaryController extends Controller
      */
     private function periodPending(Collection $enrollments, Collection $assessments, Collection $attendance, Collection $contents): array
     {
-        $attendanceDates = collect($attendance->map(fn (DiaryAttendanceRecord $record): string => $record->class_date->toDateString())->all())->unique()->sort()->values();
-        $contentDates = collect($contents->map(fn (DiaryContent $content): string => $content->class_date->toDateString())->all())->unique()->sort()->values();
-        $missingGrades = app(DiaryPeriodStatus::class)->missingGrades($enrollments, $assessments);
+        $status = app(DiaryPeriodStatus::class);
 
-        return [
-            'attendance_without_content' => $attendanceDates->diff($contentDates)->all(),
-            'content_without_attendance' => $contentDates->diff($attendanceDates)->all(),
-            'missing_grades' => $missingGrades,
+        return $status->dateIssues($attendance, $contents) + [
+            'missing_grades' => $status->missingGrades($enrollments, $assessments),
         ];
     }
 

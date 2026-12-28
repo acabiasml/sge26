@@ -56,19 +56,29 @@ class DiaryPeriodStatus
             ->where('academic_period_id', $period->id)
             ->get();
 
-        $attendanceDates = $attendance->map(fn (DiaryAttendanceRecord $record): string => $record->class_date->toDateString())->unique()->sort()->values();
-        $contentDates = $contents->map(fn (DiaryContent $content): string => $content->class_date->toDateString())->unique()->sort()->values();
-        $missingGrades = $this->missingGrades($enrollments, $assessments);
-        $pending = [
-            'attendance_without_content' => array_values(array_diff($attendanceDates->all(), $contentDates->all())),
-            'content_without_attendance' => array_values(array_diff($contentDates->all(), $attendanceDates->all())),
-            'missing_grades' => $missingGrades,
-        ];
+        $pending = $this->dateIssues($attendance, $contents);
+        $pending['missing_grades'] = $this->missingGrades($enrollments, $assessments);
         $pending['is_pending'] = $pending['attendance_without_content'] !== []
             || $pending['content_without_attendance'] !== []
             || $pending['missing_grades'] > 0;
 
         return $pending;
+    }
+
+    /** @return array{attendance_without_content:list<string>,content_without_attendance:list<string>} */
+    public function dateIssues(Collection $attendance, Collection $contents, ?string $through = null): array
+    {
+        $dates = static fn (Collection $rows) => $rows->toBase()
+            ->map(fn ($row) => $row->class_date->toDateString())
+            ->filter(fn (string $day) => $through === null || $day <= $through)
+            ->unique()->sort();
+        $attendanceDates = $dates($attendance->where('lesson_count', '>', 0));
+        $contentDates = $dates($contents->filter(fn (DiaryContent $row) => filled($row->content)));
+
+        return [
+            'attendance_without_content' => $attendanceDates->diff($contentDates)->values()->all(),
+            'content_without_attendance' => $contentDates->diff($attendanceDates)->values()->all(),
+        ];
     }
 
     /**

@@ -65,7 +65,7 @@
     @php
         $period = $report['period'];
         $attendanceColumns = $report['attendance']->flatMap(function ($attendance) {
-            return collect(range(0, max(1, (int) $attendance->lesson_count) - 1))->map(fn ($lessonIndex) => [
+            return collect(range(0, $attendance->lesson_count - 1))->map(fn ($lessonIndex) => [
                 'record' => $attendance,
                 'lesson_index' => $lessonIndex,
             ]);
@@ -88,12 +88,26 @@
             <thead><tr><th style="width: 16%;">Data</th><th>Conteúdo</th></tr></thead>
             <tbody>
                 @forelse($report['contents'] as $content)
-                    <tr><td>{{ $content->class_date->format('d/m/Y') }}</td><td>{{ $content->content }}</td></tr>
+                    <tr>
+                        <td>{{ $content->class_date->format('d/m/Y') }}</td>
+                        <td>
+                            {{ $content->content }}
+                            @if(in_array($content->class_date->toDateString(), $report['dateIssues']['content_without_attendance'], true))
+                                <strong> — Frequência pendente</strong>
+                            @endif
+                        </td>
+                    </tr>
                 @empty
                     <tr><td colspan="2">Nenhum conteúdo lançado.</td></tr>
                 @endforelse
             </tbody>
         </table>
+
+        @if($report['dateIssues']['attendance_without_content'])
+            <p><strong>Conteúdo pendente em</strong>
+                {{ collect($report['dateIssues']['attendance_without_content'])->map(fn ($date) => \Carbon\Carbon::parse($date)->format('d/m/Y'))->implode(', ') }}
+            </p>
+        @endif
 
         @foreach($attendanceColumnGroups as $attendanceGroup)
             @if(! $loop->first)

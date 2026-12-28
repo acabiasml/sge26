@@ -3721,6 +3721,45 @@ class TeacherDiaryTest extends TestCase
             ->assertHeader('content-type', 'application/pdf');
     }
 
+    public function test_diary_pdf_and_pending_dates_agree_before_and_after_attendance_is_recorded(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-04-02'));
+        [$teacher, $year, $class, $component, $period, $enrollment] = $this->diaryScenario();
+        $assignment = $class->componentAssignments()->sole();
+        $scope = [
+            'school_class_id' => $class->id, 'curriculum_component_id' => $component->id,
+            'academic_period_id' => $period->id, 'class_date' => '2026-04-01',
+        ];
+        DiaryContent::create($scope + ['content' => 'Atividade de leitura']);
+        $record = DiaryAttendanceRecord::create($scope + ['lesson_count' => 0]);
+        $record->entries()->create([
+            'student_enrollment_id' => $enrollment->id, 'status' => 'presente',
+            'attended_lessons' => 1, 'lesson_presence' => [true],
+        ]);
+        $data = null;
+        View::composer('reports.teacher-diary', function ($view) use (&$data): void {
+            $data = $view->getData();
+        });
+        $this->actingAs($teacher);
+        $pdf = route('teacher-diaries.pdf', [$class, $component, 'period' => $period->id]);
+        $show = route('teacher-diaries.show', [$class, $component, 'period' => $period->id]);
+        $expected = ['2026-04-01'];
+        $this->assertSame($expected, app(DiaryPeriodStatus::class)->pending($assignment, $period)['content_without_attendance']);
+        $this->get($show)->assertOk()->assertViewHas('diaryPending', fn ($pending) => $pending['content_without_attendance'] === $expected);
+        $this->get($pdf)->assertOk();
+        $html = view('reports.teacher-diary', $data)->render();
+        $this->assertStringContainsString('Frequência pendente', $html);
+        $this->assertStringNotContainsString('class="center attendance-mark"', $html);
+
+        $record->update(['lesson_count' => 1]);
+        $this->assertSame([], app(DiaryPeriodStatus::class)->pending($assignment, $period)['content_without_attendance']);
+        $this->get($show)->assertOk()->assertViewHas('diaryPending', fn ($pending) => $pending['content_without_attendance'] === []);
+        $this->get($pdf)->assertOk();
+        $html = view('reports.teacher-diary', $data)->render();
+        $this->assertStringNotContainsString('Frequência pendente', $html);
+        $this->assertSame(1, substr_count($html, 'class="center attendance-mark">*</td>'));
+    }
+
     public function test_teacher_cannot_access_unapproved_year_diary(): void
     {
         [$teacher, $year, $class, $component] = $this->diaryScenario(['approved_at' => null]);

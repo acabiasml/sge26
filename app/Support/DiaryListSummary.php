@@ -120,16 +120,19 @@ class DiaryListSummary
             $contentPace = $this->pace($contentToday, $expectedToday, $timeline, $lastContent?->toDateString());
             $attendancePace = $this->pace($attendanceToday, $expectedToday, $timeline, $lastAttendance?->toDateString());
             $periodIssues = $periods->map(function (AcademicPeriod $period) use ($component, $class, $records, $dayContents, $assessments, $key, $originGrades, $today): array {
-                $attendanceDates = $records->where('academic_period_id', $period->id)->filter(fn ($record) => $record->class_date->toDateString() <= $today)->toBase()->map(fn ($record) => $record->class_date->toDateString())->unique();
-                $contentDates = $dayContents->where('academic_period_id', $period->id)->filter(fn ($record) => $record->class_date->toDateString() <= $today)->toBase()->map(fn ($record) => $record->class_date->toDateString())->unique();
+                $issues = $this->status->dateIssues(
+                    $records->where('academic_period_id', $period->id),
+                    $dayContents->where('academic_period_id', $period->id),
+                    $today,
+                );
                 $missingGrades = $period->ends_at->copy()->startOfDay()->lte(now()->startOfDay())
                     ? $this->status->missingGrades($class->enrollments->filter(fn ($student) => $student->attendsComponent($component)), $assessments->get($key, collect())->where('academic_period_id', $period->id), $originGrades)
                     : 0;
 
                 return [
                     'period' => $period,
-                    'attendance_without_content' => $attendanceDates->diff($contentDates)->count(),
-                    'content_without_attendance' => $contentDates->diff($attendanceDates)->count(),
+                    'attendance_without_content' => count($issues['attendance_without_content']),
+                    'content_without_attendance' => count($issues['content_without_attendance']),
                     'missing_grades' => $missingGrades,
                 ];
             })->values();
