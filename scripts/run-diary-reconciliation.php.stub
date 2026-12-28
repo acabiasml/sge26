@@ -98,7 +98,7 @@ function reconcileDay(string $mode, string $expected): array {
 }
 
 try {
-    echo json_encode(reconcileDay('dry-run', ''), JSON_THROW_ON_ERROR);
+    echo json_encode(reconcileDay('apply', '1f0c68541d2e77cb979941aef3a493229058b778233e1d2e46e96e56d373efe6'), JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
     echo json_encode(['mode'=>'error','message'=>$e->getMessage(),'line'=>$e->getLine(),'file'=>basename($e->getFile())]);
 }
